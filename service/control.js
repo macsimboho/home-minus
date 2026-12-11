@@ -100,6 +100,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   async function settings(category, keys) {
     const r = await luna(`${SETTINGS}/getSystemSettings`, { category, keys });
+    if (!r || r.returnValue === false) log('control: getSystemSettings', category, keys.join(','), 'failed:', r && r.errorText ? r.errorText : JSON.stringify(r));
     return (r && r.settings) || {}; /* a key this TV doesn't have fails the call but not the others */
   }
 
@@ -170,8 +171,12 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     return {
       kind,
       available: async (descCache) => !!(await describe(category, key, descCache)),
-      read: async (descCache) => {
-        const [d, s] = await Promise.all([describe(category, key, descCache), settings(category, [key])]);
+      read: async (descCache, prefetched) => {
+        const have = prefetched && prefetched[category] && prefetched[category][key] !== undefined;
+        const [d, s] = await Promise.all([
+          describe(category, key, descCache),
+          have ? Promise.resolve(prefetched[category]) : settings(category, [key])
+        ]);
         const v = s[key];
         if (!d || v === undefined) {
           if (key === 'energySaving') log('control: energySaving unavailable', !d ? 'no-desc' : 'no-value');
@@ -257,7 +262,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     const [net, sound, left, inp, pic, modes, avail] = await Promise.all([
       luna('luna://com.webos.service.connectionmanager/getStatus', {}),
       settings('sound', ['soundOutput', 'eArcSupport']), sleepLeft(), inputs(),
-      settings('picture', ['pictureMode', 'eyeComfortMode']), pictureModes(descCache),
+      settings('picture', ['pictureMode', 'eyeComfortMode', 'energySaving']), pictureModes(descCache),
       Promise.all(CATALOG.map((e) => e.available(descCache).catch(() => false)))
     ]);
     const output = sound.soundOutput;
@@ -285,10 +290,11 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       eyeComfort: { value: st.eyeComfort === 'on' ? tr('On') : tr('Off'), on: st.eyeComfort === 'on' }
     };
     // what each placed control shows (only those are read: one call each, while the panel is open)
+    const prefetched = { picture: pic, sound };
     st.controls = await Promise.all(placed.map(async (c) => {
       const e = byId.get(c.id);
       let s = builtin[c.id] || {};
-      if (e.read) s = await e.read(descCache).catch((err) => { log('control:', c.id, err.message); return { available: false }; });
+      if (e.read) s = await e.read(descCache, prefetched).catch((err) => { log('control:', c.id, err.message); return { available: false }; });
       const available = avail[CATALOG.indexOf(e)] && s.available !== false;
       const name = s.title || tr(e.title); /* (a network's is what it is: Wi-Fi, Ethernet) */
       return Object.assign({ id: c.id, size: c.size, kind: e.kind, icon: e.icon, value: '', on: null }, s,
