@@ -11,7 +11,7 @@ const byKey = (pairs) => pairs.reduce((o, [k, v]) => Object.assign(o, { [k]: v }
 function fakeTv({ arc = true, livetv = true, wifi = 'Home Wi-Fi', wired = false, output = 'external_arc', earc = 'off', sleep = 0,
   readConfig, writeConfig, extra, has = Object.keys(DESC), sdr = true } = {}) {
   const tv = { soundOutput: output, eArcSupport: earc, sleepMinutes: sleep, pictureMode: 'expert1', eyeComfortMode: 'off',
-    soundMode: 'standard', backlight: 47, energySaving: 'off', gameOptimization: 'off', hdrDynamicToneMapping: 'on' }, calls = [];
+    soundMode: 'standard', backlight: 47, energySaving: 'off', aspectRatio: '16x9', gameOptimization: 'off', hdrDynamicToneMapping: 'on' }, calls = [];
   const luna = async (uri, params) => {
     calls.push({ uri, params });
     if (uri.endsWith('/getAllInputStatus')) {
@@ -48,6 +48,7 @@ const DESC = {
   soundMode: { values: ['aiSoundPlus', 'standard', 'movie', 'news'], hidden: ['bassBlast'] },
   backlight: { range: { min: 0, max: 100, interval: 1 } },
   energySaving: { values: ['auto', 'off', 'min', 'med', 'max', 'screen_off'] },
+  aspectRatio: { values: ['16x9', 'original', '4x3'] },
   gameOptimization: { values: ['on', 'off'] },
   hdrDynamicToneMapping: { values: ['on', 'off', 'HGIG'], hdr: true }
 };
@@ -198,7 +199,7 @@ test('control: state() caches listApps and deduplicates describe()', async () =>
 test('control: the default list is today\'s Control Center, and the catalogue offers what this TV has', async () => {
   const st = await fakeTv({ has: ['pictureMode', 'soundMode', 'backlight'] }).control.state();
   assert.deepEqual(st.controls.map((c) => `${c.id}:${c.size}`), ['power:large', 'network:wide', 'screenOff:wide', 'sound:wide', 'sleepTimer:wide',
-    'pictureMode:wide', 'eyeComfort:wide', 'energySaving:wide', 'lgQuickSettings:wide', 'inputs:small', 'recents:small', 'settings:small']);
+    'pictureMode:wide', 'eyeComfort:wide', 'energySaving:wide', 'aspectRatio:wide', 'lgQuickSettings:wide', 'inputs:small', 'recents:small', 'settings:small']);
   const cat = byKey(st.catalog.map((e) => [e.id, e]));
   assert.equal(cat.soundMode.available, true);
   assert.equal(cat.brightness.available, true);
@@ -213,8 +214,8 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
   const { control } = fakeTv();
   assert.deepEqual(control.clean([{ id: 'nothing' }, { id: 'sound', size: 'large' }, { id: 'sound', size: 'wide' }, { id: 'recents', size: 'wide' }]),
     [{ id: 'sound', size: 'wide' }, { id: 'recents', size: 'small' }, { id: 'settings', size: 'small' }]);
-  assert.equal(control.clean([]).length, 12, 'nothing usable: the default');
-  assert.equal(control.clean('not a list').length, 12);
+  assert.equal(control.clean([]).length, 13, 'nothing usable: the default');
+  assert.equal(control.clean('not a list').length, 13);
   const many = ['power', 'network', 'screenOff', 'sound', 'sleepTimer', 'pictureMode', 'eyeComfort', 'soundMode', 'brightness', 'energySaving',
     'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: id === 'power' ? 'large' : 'wide' }));
   assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');
@@ -228,7 +229,7 @@ test('control: the list is saved, read back, and reset', async () => {
   assert.deepEqual((await control.state()).controls.map((c) => c.id), ['soundMode', 'power', 'settings']);
   await control.act('reset');
   assert.equal(mem.cfg.controlCenter, undefined);
-  assert.equal((await control.state()).controls.length, 12);
+  assert.equal((await control.state()).controls.length, 13);
 });
 
 test('control: steppers go through what the TV offers and wrap; brightness steps up by levels', async () => {
@@ -254,6 +255,17 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   assert.equal(tv.energySaving, 'max', 'Auto -> Max');
   await control.act('run', 'energySaving');
   assert.equal(tv.energySaving, 'off', 'Max -> Off');
+});
+
+test('control: Aspect Ratio steps through active screen formats', async () => {
+  const mem = memoryConfig({ controlCenter: [{ id: 'aspectRatio', size: 'wide' }] });
+  const { control, tv } = fakeTv(mem);
+  assert.equal((await control.state()).controls[0].value, '16:9');
+  await control.act('run', 'aspectRatio');
+  assert.equal(tv.aspectRatio, 'original');
+  assert.equal((await control.state()).controls[0].value, 'Original');
+  await control.act('run', 'aspectRatio');
+  assert.equal(tv.aspectRatio, '4x3');
 });
 
 test('control: switches turn on and off; a setting the TV can\'t change now shows Not Available', async () => {

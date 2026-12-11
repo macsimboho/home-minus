@@ -42,6 +42,11 @@ const PICTURE_NAMES = {
 const SOUND_MODES = { aiSoundPlus: tn('AI Sound Pro'), aiSound: tn('AI Sound'), standard: tn('Standard'), movie: tn('Cinema'), news: tn('Clear Voice'),
   sports: tn('Sports'), music: tn('Music'), game: tn('Game') };
 const ENERGY = { auto: tn('Auto'), off: tn('Off'), min: tn('Minimum'), med: tn('Medium'), max: tn('Maximum') };
+const ASPECT_RATIOS = {
+  '16x9': '16:9', original: tn('Original'), full_wide: tn('Full Wide'), '4x3': '4:3', '14x9': '14:9',
+  zoom: tn('Zoom'), zoom2: tn('Zoom 2'), cinema_zoom: tn('Cinema Zoom'), just_scan: tn('Just Scan'),
+  vertical_zoom: tn('Vertical Zoom'), all_direction_zoom: tn('All-Direction Zoom')
+};
 const ON_OFF = { on: tn('On'), off: tn('Off') };
 const BRIGHTNESS = [20, 40, 60, 80, 100]; /* OLED Pixel Brightness, 0-100: the levels it steps through */
 
@@ -50,8 +55,8 @@ const BRIGHTNESS = [20, 40, 60, 80, 100]; /* OLED Pixel Brightness, 0-100: the l
 const UNITS = { small: 1, wide: 2, large: 4 };
 const MAX_UNITS = 28;
 const DEFAULT_LAYOUT = [['power', 'large'], ['network', 'wide'], ['screenOff', 'wide'], ['sound', 'wide'], ['sleepTimer', 'wide'],
-  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['lgQuickSettings', 'wide'], ['inputs', 'small'],
-  ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
+  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['aspectRatio', 'wide'], ['lgQuickSettings', 'wide'],
+  ['inputs', 'small'], ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
 
 /* extra: more catalogue entries ({ id, title, short, kind, icon, group, sizes, available(), read(), run() }),
  * like ambient.js's. short: a name for the tile, when the whole one doesn't fit a Wide tile (the
@@ -100,7 +105,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   async function settings(category, keys) {
     const r = await luna(`${SETTINGS}/getSystemSettings`, { category, keys });
-    if (!r || r.returnValue === false) log('control: getSystemSettings', category, keys.join(','), 'failed:', r && r.errorText ? r.errorText : JSON.stringify(r));
+    if (!r || (r.returnValue === false && !r.settings)) log('control: getSystemSettings', category, keys.join(','), 'failed:', r && r.errorText ? r.errorText : JSON.stringify(r));
     return (r && r.settings) || {}; /* a key this TV doesn't have fails the call but not the others */
   }
 
@@ -225,6 +230,8 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       setting('picture', 'backlight', { steps: BRIGHTNESS })),
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('picture', 'energySaving', { names: ENERGY, order: ['off', 'auto', 'max'], off: 'off' })), /* Off -> Auto -> Max */
+    Object.assign({ id: 'aspectRatio', title: tn('Aspect Ratio'), icon: 'tv', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+      setting('picture', 'aspectRatio', { names: ASPECT_RATIOS })),
     Object.assign({ id: 'gameOptimizer', title: tn('Game Optimizer'), icon: 'game', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('other', 'gameOptimization', { names: ON_OFF, kind: 'switch', off: 'off' })),
     Object.assign({ id: 'toneMapping', title: tn('Dynamic Tone Mapping'), short: tn('Tone Map'), icon: 'hdr', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
@@ -262,7 +269,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     const [net, sound, left, inp, pic, modes, avail] = await Promise.all([
       luna('luna://com.webos.service.connectionmanager/getStatus', {}),
       settings('sound', ['soundOutput', 'eArcSupport']), sleepLeft(), inputs(),
-      settings('picture', ['pictureMode', 'eyeComfortMode', 'energySaving']), pictureModes(descCache),
+      settings('picture', ['pictureMode', 'eyeComfortMode', 'energySaving', 'aspectRatio']), pictureModes(descCache),
       Promise.all(CATALOG.map((e) => e.available(descCache).catch(() => false)))
     ]);
     const output = sound.soundOutput;
