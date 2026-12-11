@@ -4,7 +4,7 @@
                          "id":  "com.github.pbalazaar.homeplus",
                          "description":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
                          "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/icon.png",
-                         "shortDescription":  "\u003cp\u003eA tvOS-style home screen for rooted LG TVs, in a Liquid Glass look\u003c/p\u003e\u003cp\u003eCustom fork (home-minus): Energy Saving Off-Auto-Max, Aspect Ratio switcher, LG Quick Settings tile, Eye Comfort fix, Ukrainian locale.\u003c/p\u003e",
+                         "shortDescription":  "\u003cp\u003eA tvOS-style home screen for rooted LG TVs, in a Liquid Glass look\u003c/p\u003e\u003cp\u003eCustom fork (home-minus): Energy Saving Off-Auto-Max, Aspect Ratio switcher, LG Quick Settings tile, Eye Comfort fix, webOS 6 root luna-send fallback, Ukrainian locale.\u003c/p\u003e",
                          "title":  "Home+ (home-minus)",
                          "manifest":  {
                                           "id":  "com.github.pbalazaar.homeplus",
@@ -16,9 +16,9 @@
                                           "sourceUrl":  "https://github.com/macsimboho/home-minus",
                                           "rootRequired":  true,
                                           "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.28.0_all.ipk",
-                                          "ipkSize":  1272564,
+                                          "ipkSize":  1272792,
                                           "ipkHash":  {
-                                                          "sha256":  "892d2a765adefee74af4d9cf5755ea6335a81f38dc2fa02f12ac27d1af578713"
+                                                          "sha256":  "beb7b5d550988badde4d367b66f22ad215381486dc3c4b4725fa01f6964f82d1"
                                                       }
                                       }
                      }
