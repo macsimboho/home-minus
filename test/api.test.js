@@ -330,7 +330,7 @@ test('api: a server that hangs up halfway through its reply doesn\'t keep Contin
 
 test('api: the Control Center\'s list and gallery, saved, stepped and reset', async () => {
   const st = (await call('GET', '/api/control')).json;
-  assert.equal(st.controls.length, 11, 'the default list');
+  assert.equal(st.controls.length, 12, 'the default list');
   assert.equal(st.controls[0].id, 'power');
   assert.ok(st.catalog.find((e) => e.id === 'soundMode').available);
   assert.equal(st.catalog.find((e) => e.id === 'ambientLight').available, false, 'no HyperHDR on the stand-in TV');
@@ -339,7 +339,7 @@ test('api: the Control Center\'s list and gallery, saved, stepped and reset', as
   const ran = await call('POST', '/api/control', { body: { action: 'run', value: 'soundMode' } });
   assert.equal(ran.json.controls[0].value, 'Clear Voice', 'the next sound mode');
   const reset = await call('POST', '/api/control', { body: { action: 'reset' } });
-  assert.equal(reset.json.controls.length, 11);
+  assert.equal(reset.json.controls.length, 12);
   assert.ok((await call('POST', '/api/control', { body: { action: 'run', value: 'nothing' } })).status >= 400);
 });
 

@@ -155,10 +155,53 @@ test('control: Eye Comfort turns on and off', async () => {
   await assert.rejects(control.act('eyeComfort', 'bright'), /on or off/);
 });
 
+test('control: Eye Comfort handles boolean/write-only webOS 6 responses', async () => {
+  const { control, tv } = fakeTv();
+  tv.eyeComfortMode = true;
+  assert.equal((await control.state()).eyeComfort, 'on');
+  assert.equal((await control.act('eyeComfort', 'next')).eyeComfort, 'off');
+  assert.equal(tv.eyeComfortMode, 'off');
+  // Simulate a TV that omits eyeComfortMode on getSystemSettings
+  const calls = [];
+  const woControl = createControl({
+    luna: async (uri, params) => {
+      calls.push({ uri, params });
+      if (uri.endsWith('/getSystemSettings')) return { returnValue: true, settings: {} };
+      return { returnValue: true };
+    },
+    log: () => {}
+  });
+  assert.equal((await woControl.act('eyeComfort', 'next')).eyeComfort, 'on');
+  assert.equal((await woControl.state()).eyeComfort, 'on');
+  assert.equal((await woControl.act('eyeComfort', 'next')).eyeComfort, 'off');
+  assert.equal((await woControl.state()).eyeComfort, 'off');
+});
+
+test('control: LG Quick Settings launches native Quick Settings UI', async () => {
+  const { control, calls } = fakeTv();
+  await control.act('lgQuickSettings');
+  assert.deepEqual(last(calls), { uri: 'luna://com.webos.service.systemUIManager/launch', params: { appId: 'com.webos.app.quicksettings' } });
+});
+
+test('control: state() caches listApps, deduplicates describe(), and remembers missing keys', async () => {
+  const { control, calls } = fakeTv({ has: ['pictureMode', 'energySaving'] });
+  await control.state();
+  const listApps1 = calls.filter((c) => c.uri.endsWith('/listApps')).length;
+  const esDesc1 = calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'energySaving').length;
+  const hdrDesc1 = calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'hdrDynamicToneMapping').length;
+  assert.equal(listApps1, 1);
+  assert.equal(esDesc1, 1, 'placed energySaving describes once for catalog + read');
+  assert.equal(hdrDesc1, 1);
+  calls.length = 0;
+  await control.state();
+  assert.equal(calls.filter((c) => c.uri.endsWith('/listApps')).length, 0, 'listApps cached');
+  assert.equal(calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'hdrDynamicToneMapping').length, 0, 'missing key not re-queried');
+});
+
 test('control: the default list is today\'s Control Center, and the catalogue offers what this TV has', async () => {
   const st = await fakeTv({ has: ['pictureMode', 'soundMode', 'backlight'] }).control.state();
   assert.deepEqual(st.controls.map((c) => `${c.id}:${c.size}`), ['power:large', 'network:wide', 'screenOff:wide', 'sound:wide', 'sleepTimer:wide',
-    'pictureMode:wide', 'eyeComfort:wide', 'inputs:small', 'recents:small', 'accessibility:small', 'settings:small']);
+    'pictureMode:wide', 'eyeComfort:wide', 'energySaving:wide', 'lgQuickSettings:wide', 'inputs:small', 'recents:small', 'settings:small']);
   const cat = byKey(st.catalog.map((e) => [e.id, e]));
   assert.equal(cat.soundMode.available, true);
   assert.equal(cat.brightness.available, true);
@@ -173,8 +216,8 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
   const { control } = fakeTv();
   assert.deepEqual(control.clean([{ id: 'nothing' }, { id: 'sound', size: 'large' }, { id: 'sound', size: 'wide' }, { id: 'recents', size: 'wide' }]),
     [{ id: 'sound', size: 'wide' }, { id: 'recents', size: 'small' }, { id: 'settings', size: 'small' }]);
-  assert.equal(control.clean([]).length, 11, 'nothing usable: the default');
-  assert.equal(control.clean('not a list').length, 11);
+  assert.equal(control.clean([]).length, 12, 'nothing usable: the default');
+  assert.equal(control.clean('not a list').length, 12);
   const many = ['power', 'network', 'screenOff', 'sound', 'sleepTimer', 'pictureMode', 'eyeComfort', 'soundMode', 'brightness', 'energySaving',
     'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: id === 'power' ? 'large' : 'wide' }));
   assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');
@@ -188,7 +231,7 @@ test('control: the list is saved, read back, and reset', async () => {
   assert.deepEqual((await control.state()).controls.map((c) => c.id), ['soundMode', 'power', 'settings']);
   await control.act('reset');
   assert.equal(mem.cfg.controlCenter, undefined);
-  assert.equal((await control.state()).controls.length, 11);
+  assert.equal((await control.state()).controls.length, 12);
 });
 
 test('control: steppers go through what the TV offers and wrap; brightness steps up by levels', async () => {
@@ -207,9 +250,13 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   tv.backlight = 100;
   await control.act('run', 'brightness');
   assert.equal(tv.backlight, 20, 'and the top level wraps to the first');
-  tv.energySaving = 'max';
+  tv.energySaving = 'off';
   await control.act('run', 'energySaving');
-  assert.equal(tv.energySaving, 'auto', 'LG\'s screen-off level is left out: Screen Off does that');
+  assert.equal(tv.energySaving, 'auto', 'Off -> Auto');
+  await control.act('run', 'energySaving');
+  assert.equal(tv.energySaving, 'max', 'Auto -> Max');
+  await control.act('run', 'energySaving');
+  assert.equal(tv.energySaving, 'off', 'Max -> Off');
 });
 
 test('control: switches turn on and off; a setting the TV can\'t change now shows Not Available', async () => {

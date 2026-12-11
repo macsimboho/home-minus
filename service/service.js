@@ -1945,7 +1945,7 @@ const media = {
 const keysPage = require('./keys')({ tmdb, trakt, youtube, jellyfin: media.jellyfin, emby: media.emby, log, emit });
 const about = require('./about')({ version: pkg.version, language: lang.tag });
 const ambient = require('./ambient')({ luna, log });
-const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
+const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient, openQuickSettings: quickSettings }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
 const picCapture = ambient.find((c) => c.id === 'screenCapture'); /* Blur Over Video pauses it */
 
 // An app's own clickable recommendations, or TMDB's popular/trending fallback,

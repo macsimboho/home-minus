@@ -383,6 +383,7 @@ FocusScope {
         switch (t.cid) {
         case "power": run({ action: "powerOff" }); close(); return;
         case "screenOff": run({ action: "screenOff" }); close(); return;
+        case "lgQuickSettings": run({ action: "lgQuickSettings" }); close(); return;
         case "pictureMode": openList(1); return;
         case "inputs": openList(2); return;
         case "network":

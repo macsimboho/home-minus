@@ -489,6 +489,9 @@ void cc_activate(void)
     } else if (!strcmp(c->id, "screenOff")) {
         cc_post("{\"action\":\"screenOff\"}");
         cc_close();
+    } else if (!strcmp(c->id, "lgQuickSettings")) {
+        cc_post("{\"action\":\"lgQuickSettings\"}");
+        cc_close();
     } else if (!strcmp(c->id, "network")) { /* LG's network settings, as its own Quick Settings open them */
         cc_close();
         launch_app("com.webos.app.firstuse-overlay", "{\"target\":\"network\"}", NULL);

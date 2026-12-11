@@ -50,15 +50,47 @@ const BRIGHTNESS = [20, 40, 60, 80, 100]; /* OLED Pixel Brightness, 0-100: the l
 const UNITS = { small: 1, wide: 2, large: 4 };
 const MAX_UNITS = 28;
 const DEFAULT_LAYOUT = [['power', 'large'], ['network', 'wide'], ['screenOff', 'wide'], ['sound', 'wide'], ['sleepTimer', 'wide'],
-  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['inputs', 'small'], ['recents', 'small'], ['accessibility', 'small'],
-  ['settings', 'small']].map(([id, size]) => ({ id, size }));
+  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['lgQuickSettings', 'wide'], ['inputs', 'small'],
+  ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
 
 /* extra: more catalogue entries ({ id, title, short, kind, icon, group, sizes, available(), read(), run() }),
  * like ambient.js's. short: a name for the tile, when the whole one doesn't fit a Wide tile (the
  * gallery and a control's options use the whole one: its `name`) */
-module.exports = function createControl({ luna, log, readConfig = () => ({}), writeConfig = () => {}, extra = [] }) {
+module.exports = function createControl({ luna, log, readConfig = () => ({}), writeConfig = () => {}, extra = [], openQuickSettings } = {}) {
   // the other outputs this TV has used (Optical, Bluetooth...), so Sound can switch back to them
   const used = new Set(readConfig().soundOutputs || []);
+  let lastEyeComfort = ''; /* fallback when a TV writes eyeComfortMode but omits it on getSystemSettings */
+  let eyeReadMode = ''; /* remembered read path: 'bundled' | 'solo' | 'dim' | 'writeOnly' */
+  let liveTvAt = 0, liveTvPresent = false;
+  const LIVETV_TTL_MS = 5 * 60 * 1000;
+  const missingDescs = new Set(); /* setting keys this TV reported it does not have */
+  function parseEyeComfort(v) {
+    if (v === true || v === 1) return 'on';
+    if (v === false || v === 0) return 'off';
+    if (typeof v === 'string') {
+      const s = v.trim().toLowerCase();
+      if (s === 'on' || s === 'true' || s === '1') return 'on';
+      if (s === 'off' || s === 'false' || s === '0') return 'off';
+    }
+    return '';
+  }
+  async function readEyeComfort(fromPic) {
+    let parsed = parseEyeComfort(fromPic);
+    if (parsed) { eyeReadMode = 'bundled'; lastEyeComfort = parsed; return parsed; }
+    if (eyeReadMode === 'writeOnly') return lastEyeComfort;
+    if (eyeReadMode !== 'dim') {
+      // Query alone (some webOS 6 builds omit eyeComfortMode when bundled with pictureMode)
+      const solo = await settings('picture', ['eyeComfortMode']);
+      parsed = parseEyeComfort(solo.eyeComfortMode);
+      if (parsed) { eyeReadMode = 'solo'; lastEyeComfort = parsed; return parsed; }
+    }
+    // Try with 2D dimension (some webOS 6 picture keys require dimension on read)
+    const dim = await luna(`${SETTINGS}/getSystemSettings`, { category: 'picture', dimension: { _3dStatus: '2d' }, keys: ['eyeComfortMode'] });
+    parsed = parseEyeComfort(dim && dim.settings && dim.settings.eyeComfortMode);
+    if (parsed) { eyeReadMode = 'dim'; lastEyeComfort = parsed; return parsed; }
+    eyeReadMode = 'writeOnly';
+    return lastEyeComfort;
+  }
   function remember(out) {
     if (!out || TOGGLE.includes(out) || !OUTPUT_NAMES[out] || used.has(out)) return;
     used.add(out);
@@ -74,14 +106,24 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   // how webOS describes a setting: the values it offers now (visible and active, as LG's Quick
   // Settings list them), or its range; whether it can be changed now (HDR settings can't while
-  // SDR plays); null when this TV doesn't have it
-  async function describe(category, key) {
-    const r = await luna(`${SETTINGS}/getSystemSettingDesc`, { category, keys: [key] });
-    const d = r && r.returnValue !== false && r.results && r.results[0];
-    if (!d) return null;
-    const v = d.values || {};
-    return { values: (v.arrayExt || []).filter((m) => m.visible && m.active).map((m) => m.value), range: v.range || null,
-      usable: !(d.ui && d.ui.active === false) };
+  // SDR plays); null when this TV doesn't have it. Missing keys are remembered for this session,
+  // and descCache deduplicates calls within a single state() pass.
+  async function describe(category, key, descCache) {
+    const id = `${category}:${key}`;
+    if (missingDescs.has(id)) return null;
+    if (descCache && descCache.has(id)) return descCache.get(id);
+    const p = luna(`${SETTINGS}/getSystemSettingDesc`, { category, keys: [key] }).then((r) => {
+      const d = r && r.returnValue !== false && r.results && r.results[0];
+      if (!d) {
+        if (r && r.returnValue === false) missingDescs.add(id);
+        return null;
+      }
+      const v = d.values || {};
+      return { values: (v.arrayExt || []).filter((m) => m.visible && m.active).map((m) => m.value), range: v.range || null,
+        usable: !(d.ui && d.ui.active === false) };
+    });
+    if (descCache) descCache.set(id, p);
+    return p;
   }
 
   // minutes until the sleep timer turns the TV off (0: it's off), and its step (LG shows the
@@ -91,18 +133,25 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     return r && r.returnValue !== false ? (Number(r.sleepTimeMinute) || 0) + (Number(r.sleepTimeSecond) || 0) / 60 : 0;
   }
   // the picture modes LG offers for what's on now (as its Quick Settings list them)
-  async function pictureModes() {
-    const d = await describe('picture', 'pictureMode');
+  async function pictureModes(descCache) {
+    const d = await describe('picture', 'pictureMode', descCache);
     return ((d && d.values) || []).map((id) => ({ id, label: tr(PICTURE_NAMES[id] || id) }));
   }
   const sleepStep = (left) => (left > 0 ? SLEEP.find((m) => m !== 'off' && left <= Number(m)) || '240' : 'off');
 
   // the inputs: Live TV, then LG's names for the HDMI ports (a CEC device's, like
-  // "HW-Q990F") and what's behind them ("PS5")
+  // "HW-Q990F") and what's behind them ("PS5"). Live TV presence is cached to avoid
+  // fetching the full app list on every Control Center open and tap.
+  async function hasLiveTv() {
+    const now = Date.now();
+    if (liveTvAt && now - liveTvAt < LIVETV_TTL_MS) return liveTvPresent;
+    const apps = await luna('luna://com.webos.applicationManager/listApps', {});
+    liveTvPresent = ((apps && apps.apps) || []).some((a) => a.id === 'com.webos.app.livetv');
+    if (apps && apps.returnValue !== false) liveTvAt = now;
+    return liveTvPresent;
+  }
   async function inputs() {
-    const [r, apps] = await Promise.all([luna('luna://com.webos.service.eim/getAllInputStatus', {}),
-      luna('luna://com.webos.applicationManager/listApps', {})]);
-    const live = ((apps && apps.apps) || []).some((a) => a.id === 'com.webos.app.livetv');
+    const [r, live] = await Promise.all([luna('luna://com.webos.service.eim/getAllInputStatus', {}), hasLiveTv()]);
     return {
       list: (live ? [{ appId: 'com.webos.app.livetv', label: tr('Live TV'), device: '', plugged: true }] : []).concat(
         ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
@@ -121,13 +170,14 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   // A control over one TV setting: OK steps through the values the TV offers (and wraps), or turns a
   // switch on and off. names: LG's names for the values; steps: for a range, the levels it steps
-  // through; off: the value that means it's off, for one that's on or off (tvOS shows which).
-  function setting(category, key, { names = {}, steps = null, kind = 'stepper', skip = [], off } = {}) {
+  // through; order: when given, keep and step only through those values in that order; off: the value
+  // that means it's off, for one that's on or off (tvOS shows which).
+  function setting(category, key, { names = {}, steps = null, kind = 'stepper', skip = [], order = null, off } = {}) {
     return {
       kind,
-      available: async () => !!(await describe(category, key)),
-      read: async () => {
-        const [d, s] = await Promise.all([describe(category, key), settings(category, [key])]);
+      available: async (descCache) => !!(await describe(category, key, descCache)),
+      read: async (descCache) => {
+        const [d, s] = await Promise.all([describe(category, key, descCache), settings(category, [key])]);
         const v = s[key];
         if (!d || v === undefined) return { available: false };
         return { available: d.usable, value: tr(names[v] || String(v)), on: off === undefined ? null : v !== off };
@@ -139,7 +189,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         let v;
         if (steps) v = steps.find((n) => n > Number(cur)) || steps[0]; /* a value in between goes up to the next level */
         else {
-          const values = d.values.filter((x) => !skip.includes(x));
+          const values = order ? order.filter((x) => d.values.includes(x)) : d.values.filter((x) => !skip.includes(x));
           if (!values.length) throw new Error(`the TV offers no ${key} now`);
           v = next(values, cur);
         }
@@ -159,6 +209,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     { id: 'network', title: tn('Wi-Fi'), kind: 'opens', icon: 'wifi', group: tn('TV'), sizes: ['wide'], available: always },
     { id: 'sleepTimer', title: tn('Sleep Timer'), kind: 'stepper', icon: 'timer', group: tn('TV'), sizes: ['wide', 'small'], available: always,
       run: () => act('sleepTimer', 'next') },
+    { id: 'lgQuickSettings', title: tn('LG Quick Settings'), short: tn('Quick Settings'), kind: 'action', icon: 'controls', group: tn('TV'), sizes: ['wide', 'small'], available: always },
     { id: 'inputs', title: tn('Inputs'), kind: 'list', icon: 'input', group: tn('TV'), sizes: ['small'], available: always },
     { id: 'pictureMode', title: tn('Picture'), kind: 'list', icon: 'picture', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always },
     { id: 'eyeComfort', title: tn('Eye Comfort'), kind: 'switch', icon: 'eye', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always,
@@ -170,7 +221,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     Object.assign({ id: 'brightness', title: tn('OLED Brightness'), short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('picture', 'backlight', { steps: BRIGHTNESS })),
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
-      setting('picture', 'energySaving', { names: ENERGY, skip: ['screen_off', 'screenOff'], off: 'off' })), /* Screen Off does that */
+      setting('picture', 'energySaving', { names: ENERGY, order: ['off', 'auto', 'max'], off: 'off' })), /* Off -> Auto -> Max */
     Object.assign({ id: 'gameOptimizer', title: tn('Game Optimizer'), icon: 'game', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('other', 'gameOptimization', { names: ON_OFF, kind: 'switch', off: 'off' })),
     Object.assign({ id: 'toneMapping', title: tn('Dynamic Tone Mapping'), short: tn('Tone Map'), icon: 'hdr', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
@@ -204,23 +255,25 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   async function state() {
     const placed = layout();
+    const descCache = new Map();
     const [net, sound, left, inp, pic, modes, avail] = await Promise.all([
       luna('luna://com.webos.service.connectionmanager/getStatus', {}),
       settings('sound', ['soundOutput', 'eArcSupport']), sleepLeft(), inputs(),
-      settings('picture', ['pictureMode', 'eyeComfortMode']), pictureModes(),
-      Promise.all(CATALOG.map((e) => e.available().catch(() => false)))
+      settings('picture', ['pictureMode', 'eyeComfortMode']), pictureModes(descCache),
+      Promise.all(CATALOG.map((e) => e.available(descCache).catch(() => false)))
     ]);
     const output = sound.soundOutput;
     const wifi = net && net.wifi && net.wifi.state === 'connected' ? net.wifi.ssid || net.wifi.displayName || tr('Wi-Fi') : '';
     const wired = !!(net && net.wired && net.wired.state === 'connected');
     remember(output);
     const outputs = [...new Set([...TOGGLE, ...used])];
+    const eyeComfort = await readEyeComfort(pic.eyeComfortMode);
     const st = {
       network: wifi ? { kind: 'wifi', name: wifi } : { kind: wired ? 'wired' : 'none', name: wired ? tr('Connected') : tr('Not Connected') },
       sound: { output: output || '', label: output === 'external_arc' && sound.eArcSupport === 'on' ? 'HDMI eARC' : output ? tr(OUTPUT_NAMES[output] || output) : '', outputs },
       sleepTimer: left > 0 ? String(Math.ceil(left)) : 'off', /* minutes left */
       picture: { mode: pic.pictureMode || '', label: pic.pictureMode ? tr(PICTURE_NAMES[pic.pictureMode] || pic.pictureMode) : '', modes },
-      eyeComfort: pic.eyeComfortMode || '',
+      eyeComfort,
       inputs: inp.list
     };
     // the built-in controls' lines, from the state above. on: whether what it shows is on
@@ -237,7 +290,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     st.controls = await Promise.all(placed.map(async (c) => {
       const e = byId.get(c.id);
       let s = builtin[c.id] || {};
-      if (e.read) s = await e.read().catch((err) => { log('control:', c.id, err.message); return { available: false }; });
+      if (e.read) s = await e.read(descCache).catch((err) => { log('control:', c.id, err.message); return { available: false }; });
       const available = avail[CATALOG.indexOf(e)] && s.available !== false;
       const name = s.title || tr(e.title); /* (a network's is what it is: Wi-Fi, Ethernet) */
       return Object.assign({ id: c.id, size: c.size, kind: e.kind, icon: e.icon, value: '', on: null }, s,
@@ -259,6 +312,13 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         return ok(await luna(`${POWER}/powerOff`, { reason: 'remoteKey' }));
       case 'screenOff': /* "active": any key brings the picture back ("passive" can't) */
         return ok(await luna(`${POWER}/turnOffScreen`, { standbyMode: 'active' }));
+      case 'lgQuickSettings': {
+        const r = openQuickSettings
+          ? await openQuickSettings()
+          : await luna('luna://com.webos.service.systemUIManager/launch', { appId: 'com.webos.app.quicksettings' });
+        if (r && r.returnValue !== false) return r;
+        return ok(await luna('luna://com.webos.applicationManager/launch', { id: 'com.webos.app.quicksettings' }));
+      }
       case 'sound': {
         const cur = (await settings('sound', ['soundOutput'])).soundOutput;
         remember(cur);
@@ -279,10 +339,11 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         return { pictureMode: value };
       }
       case 'eyeComfort': {
-        const cur = (await settings('picture', ['eyeComfortMode'])).eyeComfortMode;
+        const cur = await readEyeComfort();
         const v = value === 'next' ? (cur === 'on' ? 'off' : 'on') : String(value || '');
         if (v !== 'on' && v !== 'off') throw new Error('Eye Comfort is on or off');
         ok(await luna(`${SETTINGS}/setSystemSettings`, { category: 'picture', settings: { eyeComfortMode: v } }));
+        lastEyeComfort = v;
         return { eyeComfort: v };
       }
       case 'input': {
