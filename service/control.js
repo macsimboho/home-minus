@@ -63,7 +63,6 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
   let eyeReadMode = ''; /* remembered read path: 'bundled' | 'solo' | 'dim' | 'writeOnly' */
   let liveTvAt = 0, liveTvPresent = false;
   const LIVETV_TTL_MS = 5 * 60 * 1000;
-  const missingDescs = new Set(); /* setting keys this TV reported it does not have */
   function parseEyeComfort(v) {
     if (v === true || v === 1) return 'on';
     if (v === false || v === 0) return 'off';
@@ -106,18 +105,13 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
 
   // how webOS describes a setting: the values it offers now (visible and active, as LG's Quick
   // Settings list them), or its range; whether it can be changed now (HDR settings can't while
-  // SDR plays); null when this TV doesn't have it. Missing keys are remembered for this session,
-  // and descCache deduplicates calls within a single state() pass.
+  // SDR plays); null when this TV doesn't have it. descCache deduplicates calls within a single state() pass.
   async function describe(category, key, descCache) {
     const id = `${category}:${key}`;
-    if (missingDescs.has(id)) return null;
     if (descCache && descCache.has(id)) return descCache.get(id);
     const p = luna(`${SETTINGS}/getSystemSettingDesc`, { category, keys: [key] }).then((r) => {
       const d = r && r.returnValue !== false && r.results && r.results[0];
-      if (!d) {
-        if (r && r.returnValue === false) missingDescs.add(id);
-        return null;
-      }
+      if (!d) return null;
       const v = d.values || {};
       return { values: (v.arrayExt || []).filter((m) => m.visible && m.active).map((m) => m.value), range: v.range || null,
         usable: !(d.ui && d.ui.active === false) };
@@ -179,7 +173,11 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       read: async (descCache) => {
         const [d, s] = await Promise.all([describe(category, key, descCache), settings(category, [key])]);
         const v = s[key];
-        if (!d || v === undefined) return { available: false };
+        if (!d || v === undefined) {
+          if (key === 'energySaving') log('control: energySaving unavailable', !d ? 'no-desc' : 'no-value');
+          return { available: false };
+        }
+        if (!d.usable && key === 'energySaving') log('control: energySaving locked by current mode');
         return { available: d.usable, value: tr(names[v] || String(v)), on: off === undefined ? null : v !== off };
       },
       run: async () => {

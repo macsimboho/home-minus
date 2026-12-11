@@ -183,19 +183,16 @@ test('control: LG Quick Settings launches native Quick Settings UI', async () =>
   assert.deepEqual(last(calls), { uri: 'luna://com.webos.service.systemUIManager/launch', params: { appId: 'com.webos.app.quicksettings' } });
 });
 
-test('control: state() caches listApps, deduplicates describe(), and remembers missing keys', async () => {
+test('control: state() caches listApps and deduplicates describe()', async () => {
   const { control, calls } = fakeTv({ has: ['pictureMode', 'energySaving'] });
   await control.state();
   const listApps1 = calls.filter((c) => c.uri.endsWith('/listApps')).length;
   const esDesc1 = calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'energySaving').length;
-  const hdrDesc1 = calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'hdrDynamicToneMapping').length;
   assert.equal(listApps1, 1);
   assert.equal(esDesc1, 1, 'placed energySaving describes once for catalog + read');
-  assert.equal(hdrDesc1, 1);
   calls.length = 0;
   await control.state();
   assert.equal(calls.filter((c) => c.uri.endsWith('/listApps')).length, 0, 'listApps cached');
-  assert.equal(calls.filter((c) => c.uri.endsWith('/getSystemSettingDesc') && c.params.keys[0] === 'hdrDynamicToneMapping').length, 0, 'missing key not re-queried');
 });
 
 test('control: the default list is today\'s Control Center, and the catalogue offers what this TV has', async () => {
