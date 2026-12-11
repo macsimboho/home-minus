@@ -14,6 +14,7 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const dns = require('dns');
+const { execFile } = require('child_process');
 const pkg = require('./package.json');
 const { requestJSON, onThisTV, requestOptions } = require('./net');
 const Service = require('webos-service');
@@ -60,6 +61,22 @@ const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
 // waiting for good: after 15 s the call answers itself as the TV answers a refusal, which every
 // caller handles (tests: HOMEPLUS_LUNA_TIMEOUT_MS).
 const LUNA_TIMEOUT_MS = Number(process.env.HOMEPLUS_LUNA_TIMEOUT_MS) || 15000;
+const LUNA_SEND_BIN = '/usr/bin/luna-send';
+let lunaSendQueue = Promise.resolve();
+function lunaSendFallback(uri, params) {
+  const run = () => new Promise((resolve) => {
+    execFile(LUNA_SEND_BIN, ['-n', '1', uri, JSON.stringify(params || {})], { timeout: LUNA_TIMEOUT_MS }, (err, out) => {
+      try {
+        resolve(JSON.parse(String(out || '').trim()));
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  });
+  const p = lunaSendQueue.then(run, run);
+  lunaSendQueue = p.catch(() => {});
+  return p;
+}
 function luna(uri, params) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -68,7 +85,13 @@ function luna(uri, params) {
     }, LUNA_TIMEOUT_MS);
     service.call(uri, params || {}, (m) => {
       clearTimeout(timer);
-      resolve(m.payload);
+      const p = m.payload;
+      if (p && p.returnValue === false && /access denied/i.test(String(p.errorText || '')) &&
+          process.getuid && process.getuid() === 0 && fs.existsSync(LUNA_SEND_BIN)) {
+        lunaSendFallback(uri, params).then((r) => resolve(r || p));
+        return;
+      }
+      resolve(p);
     });
   });
 }
@@ -286,7 +309,6 @@ function homeTarget(cfg) {
 // service, or setHomeOverride {"mode":"watch"} / {"enabled":false}, restores LG's home.
 
 const LG_HOME = 'com.webos.app.home';
-const { execFile } = require('child_process');
 let redirectTarget = null; // path we mounted over, if any
 
 function redirectPage(target) {
