@@ -16,9 +16,9 @@
                                           "sourceUrl":  "https://github.com/macsimboho/home-minus",
                                           "rootRequired":  true,
                                           "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.28.0_all.ipk",
-                                          "ipkSize":  1272200,
+                                          "ipkSize":  1272278,
                                           "ipkHash":  {
-                                                          "sha256":  "d31501a76411180f1862044cdc08389a83aa30860806a670d4fb3d905d1ef817"
+                                                          "sha256":  "e09e6de83f8fad912c76a7e09324981cf070cc0a41744d0d42fea790500ec9b8"
                                                       }
                                       }
                      }
