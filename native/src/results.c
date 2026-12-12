@@ -131,6 +131,9 @@ int handle_result(Result *r)
         if (r->body && strstr(r->body, "\"keys\"")) net_get_json("/api/keys", TAG_KEYS_STATUS, 0, 0); /* pasted on a phone */
         if (r->body && strstr(r->body, "\"screensaver\"")) net_get_json("/api/screensavers", TAG_SCREENSAVERS, 0, 0);
         if (r->body && strstr(r->body, "\"weather\"")) net_get_json("/api/weather", TAG_WEATHER, 0, 0);
+        if (r->body && strstr(r->body, "\"search\"")) {
+            search_run();
+        }
         if (r->body && strstr(r->body, "\"language\"")) language_ask(); /* the TV's changed, or one was picked over another app */
         if (r->body && strstr(r->body, "\"featured\"")) /* an app's Top Shelf changed (YouTube's subscriptions): asked again when on show */
             for (int i = 0; i < S.napps; i++) if (S.apps[i].feat) S.apps[i].feat_refresh = 1;
@@ -213,6 +216,12 @@ int handle_result(Result *r)
             if (c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
             S.orbit_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "pixelShift"));
             saver_set_mode(o ? jstr(o, "screensaver") : "");
+            wp_set_mode(o ? jstr(o, "wallpaper") : "");
+            wp_set_file(o ? jstr(o, "wallpaperFile") : "");
+            {
+                cJSON *wd = o ? cJSON_GetObjectItem(o, "wallpaperDim") : NULL;
+                if (wd && cJSON_IsNumber(wd)) wp_set_dim((int)wd->valuedouble);
+            }
             int woff = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "weather"));
             if (woff != S.weather_off) { S.weather_off = woff; weather_rebuild(); }
             S.suppress_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "suppressStockHome"));
@@ -324,6 +333,21 @@ int handle_result(Result *r)
     }
     case TAG_SVC_RESTART:
         toast(T("Home+ service restarted"), 3000);
+        break;
+    case TAG_TVSTATUS:
+        on_tvstatus(r);
+        break;
+    case TAG_BT_CONN:
+        on_bt_conn(r);
+        break;
+    case TAG_SEARCH:
+        on_search(r);
+        break;
+    case TAG_SEARCH_OPEN:
+        on_search_open(r);
+        break;
+    case TAG_WALLPAPER_IMG:
+        on_wallpaper_img(r);
         break;
     case TAG_ICON:
         if (r->generation != S.generation || r->index >= S.napps) return 0; /* (an old list's) */

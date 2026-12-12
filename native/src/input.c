@@ -9,7 +9,9 @@
 /* the top bar: Weather (if shown), Inputs pill, clock/Control Center capsule flush to dock's right edge */
 float top_btn_w(int i)
 {
+    if (i == TOP_SEARCH) return BAR;
     if (i == TOP_WEATHER) return S.weather_w ? S.weather_w + 54 : BAR;
+    if (i == TOP_STATUS) return S.status_pill_w > 0 ? 20 + 26 + 10 + S.status_pill_w + 20 : BAR;
     if (i == TOP_INPUTS) return S.inputs_pill_w ? 22 + 28 + 10 + S.inputs_pill_w + 22 : BAR;
     return S.clock_w + 24 + 14 + TOP_DOT + 5;
 }
@@ -17,7 +19,12 @@ float top_btn_x(int i)
 {
     float sx = RIGHT - top_btn_w(TOP_SETTINGS);
     float ix = sx - 16 - top_btn_w(TOP_INPUTS);
-    if (i == TOP_WEATHER) return ix - 16 - top_btn_w(TOP_WEATHER);
+    float stx = ix - 16 - top_btn_w(TOP_STATUS);
+    float wx = weather_shown() ? stx - 16 - top_btn_w(TOP_WEATHER) : stx;
+    float srx = wx - 16 - top_btn_w(TOP_SEARCH);
+    if (i == TOP_SEARCH) return srx;
+    if (i == TOP_WEATHER) return wx;
+    if (i == TOP_STATUS) return stx;
     return i == TOP_INPUTS ? ix : sx;
 }
 float top_w(void) { return top_btn_w(TOP_SETTINGS); }
@@ -85,7 +92,9 @@ float focus_x(void)
 static void activate(void)
 {
     if (S.zone == ZONE_TOP) {
-        if (S.top_index == TOP_WEATHER) weather_open_sheet();
+        if (S.top_index == TOP_SEARCH) search_open_sheet();
+        else if (S.top_index == TOP_WEATHER) weather_open_sheet();
+        else if (S.top_index == TOP_STATUS) tvstatus_open_sheet();
         else if (S.top_index == TOP_INPUTS) input_key();
         else cc_open();
         return;
@@ -127,7 +136,8 @@ static void activate(void)
         return;
     }
     if (S.focus < S.nitems && S.items[S.focus] < 0) {
-        open_hidden_sheet();
+        if (S.items[S.focus] <= -2) folder_open_sheet(-(S.items[S.focus] + 2));
+        else open_hidden_sheet();
         return;
     }
     App *a = item_app(S.focus);
@@ -151,9 +161,13 @@ void move_focus(int dx, int dy)
             S.focus = top_down_tile();
         } else if (dx < 0) {
             if (S.top_index == TOP_SETTINGS) S.top_index = TOP_INPUTS;
-            else if (S.top_index == TOP_INPUTS && weather_shown()) S.top_index = TOP_WEATHER;
+            else if (S.top_index == TOP_INPUTS) S.top_index = TOP_STATUS;
+            else if (S.top_index == TOP_STATUS) S.top_index = weather_shown() ? TOP_WEATHER : TOP_SEARCH;
+            else if (S.top_index == TOP_WEATHER) S.top_index = TOP_SEARCH;
         } else if (dx > 0) {
-            if (S.top_index == TOP_WEATHER) S.top_index = TOP_INPUTS;
+            if (S.top_index == TOP_SEARCH) S.top_index = weather_shown() ? TOP_WEATHER : TOP_STATUS;
+            else if (S.top_index == TOP_WEATHER) S.top_index = TOP_STATUS;
+            else if (S.top_index == TOP_STATUS) S.top_index = TOP_INPUTS;
             else if (S.top_index == TOP_INPUTS) S.top_index = TOP_SETTINGS;
         }
         return;
@@ -365,6 +379,7 @@ void on_key_down(SDL_KeyboardEvent *e)
     }
     if (S.sheet.open) {
         if (origin_key(k, digit_key(&e->keysym))) return; /* Stremio Origin's code being typed */
+        if (search_kb_key(k)) return;
         if (settings_keydown(k)) return;
         if (k == SDLK_UP && S.sheet.index > 0) S.sheet.index--;
         else if (k == SDLK_DOWN && S.sheet.index < S.sheet.n - 1) S.sheet.index++;
@@ -377,6 +392,7 @@ void on_key_down(SDL_KeyboardEvent *e)
             if (S.sheet.page == PAGE_KEYS) keys_close();
             if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
             if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
+            if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
             if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
             else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
             else sheet_dismiss();
@@ -414,7 +430,7 @@ void on_key_down(SDL_KeyboardEvent *e)
     case WEBOS_KEY_YELLOW: if (!S.moving) open_app_sheet(); break;
     case WEBOS_KEY_BLUE:
         if (S.moving) { S.moving = 0; save_layout(); }
-        else if (S.zone == ZONE_GRID && item_app(S.focus)) S.moving = 1;
+        else if (S.zone == ZONE_GRID && (item_app(S.focus) || item_folder(S.focus))) S.moving = 1;
         break;
     default:
         if (is_back(k)) {
@@ -445,7 +461,10 @@ void ok_release(void)
         S.at_page = S.sheet.page; /* a Settings action rebuilds its page in place */
         S.at_index = S.sheet.index;
         S.at_parent_index = S.sheet.parent_index;
-        if (!S.at_page || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID) sheet_dismiss(); /* else its page is rebuilt */
+        if (!S.at_page || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID) {
+            if (S.at_page == PAGE_SEARCH || S.at_page == PAGE_SEARCH_KB) search_close();
+            sheet_dismiss(); /* else its page is rebuilt */
+        }
         if (it.act == ACT_LAUNCH_ID) launch(it.id, NULL);
         else run_action(it.act, it.arg, it.id);
     } else if (S.cc.open) {
@@ -524,6 +543,12 @@ int pointer_at(int mx, int my, int apply)
             if (apply) S.sheet.index = i, S.origin_key = key;
             return 1;
         }
+        if (i >= 0 && S.sheet.it[i].kb_row) { /* Search QWERTY keyboard row: letter under pointer */
+            int col = search_kb_at(S.sheet.it[i].kb_row, S.sheet.px + PAD, S.sheet.pw - 2 * PAD, (float)mx);
+            if (col < 0) return 0;
+            if (apply) S.sheet.index = i, S.search_kb_col = col;
+            return 1;
+        }
         if (i >= 0 && apply) S.sheet.index = i;
         return i >= 0;
     }
@@ -543,6 +568,7 @@ int pointer_at(int mx, int my, int apply)
     if (S.scrolled < 0.5f) { /* the top bar and Continue Watching are only there at the top */
         for (int b = 0; b < TOP_COUNT; b++) {
             if (b == TOP_WEATHER && !weather_shown()) continue;
+            if (b == TOP_STATUS && !tvstatus_shown()) continue;
             float bx = top_btn_x(b), bw = top_btn_w(b);
             if (mx >= bx && mx < bx + bw && my >= TOP_Y && my < TOP_Y + BAR) {
                 if (apply) {

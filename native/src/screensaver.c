@@ -73,11 +73,14 @@ void saver_parse_list(const char *json)
     int count = S.nsaver_files;
     cJSON_Delete(o);
     if (S.saver_idx >= S.nsaver_files) S.saver_idx = 0;
+    wp_sync_tex();
     /* Update screensaver QR sheet if open */
     if (S.sheet.open && S.sheet.page == PAGE_SCREENSAVER) {
         char body[256];
         text_fmt(body, sizeof body, T("Scan this with your phone to upload screensaver photos.\nPhotos saved on TV: %d"), count);
         sheet_body(body);
+    } else if (S.sheet.open && S.sheet.page == PAGE_WALLPAPER) {
+        wp_open_picker();
     }
 }
 

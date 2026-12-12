@@ -823,14 +823,22 @@ void draw_shelf_art(Uint8 alpha, int backdrop)
 {
     if (!alpha) return;
     float t = S.pic_a;
-    r_fill(0, 0, 0, alpha);
-    if (t < 1) {
-        float under = 1 - t;
-        if (pic_has_image(S.pic_under) && pic_has_image(S.pic_top))
-            under /= 1 - BACKDROP_IMAGE_OPACITY * t;
-        draw_pic(S.pic_under, (Uint8)(alpha * under));
+    if (S.wp_mode != WP_DEFAULT) {
+        wp_draw_bg(alpha);
+        if (t < 1 && (S.pic_under.kind == PIC_ART || S.pic_under.kind == PIC_RAIL || S.pic_under.kind == PIC_HELD))
+            draw_pic(S.pic_under, (Uint8)(alpha * (1 - t)));
+        if (S.pic_top.kind == PIC_ART || S.pic_top.kind == PIC_RAIL || S.pic_top.kind == PIC_HELD)
+            draw_pic(S.pic_top, (Uint8)(alpha * t));
+    } else {
+        r_fill(0, 0, 0, alpha);
+        if (t < 1) {
+            float under = 1 - t;
+            if (pic_has_image(S.pic_under) && pic_has_image(S.pic_top))
+                under /= 1 - BACKDROP_IMAGE_OPACITY * t;
+            draw_pic(S.pic_under, (Uint8)(alpha * under));
+        }
+        draw_pic(S.pic_top, (Uint8)(alpha * t));
     }
-    draw_pic(S.pic_top, (Uint8)(alpha * t));
     draw_scrims(alpha);
     if (t < 1 && S.pic_under.kind == PIC_GLOW) draw_app_bigtile(&S.apps[S.pic_under.i], (Uint8)(alpha * (1 - smooth01(0, 0.5f, t))), backdrop);
     if (S.pic_top.kind == PIC_GLOW) draw_app_bigtile(&S.apps[S.pic_top.i], (Uint8)(alpha * smooth01(0.3f, 1, t)), backdrop);

@@ -103,6 +103,7 @@ int settings_steps(Action act)
     case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC: case ACT_SUPPRESS_HOME:
     case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO: case ACT_CC_TOGGLE: case ACT_CC_RESET:
     case ACT_SVC_RESTART: case ACT_TRIM_SYSTEM: case ACT_BG_AIRPLAY: case ACT_BG_EPG: case ACT_BG_IOT:
+    case ACT_WP_MODE: case ACT_WP_DIM:
         return 1;
     default:
         return 0;
@@ -195,6 +196,16 @@ void settings_page(int page, int index)
             T("Shown when idle: geometric visuals, custom photos or black."));
         row(T("Screensaver Photos"), "", ACT_SCREENSAVER_QR, 0, 1,
             T("Upload your own photos from a phone using a QR code."));
+        {
+            char wpd[16];
+            text_fmt(wpd, sizeof wpd, T("%d%%"), S.wp_dim);
+            row(T("Home Wallpaper"), wp_label(S.wp_mode), ACT_WP_MODE, 0, 0,
+                T("Background behind tiles: dark, colour gradient or custom photo."));
+            row(T("Choose Wallpaper Photo"), S.wp_file, ACT_WP_PICK, 0, 1,
+                T("Pick an uploaded photo for the home screen background."));
+            row(T("Wallpaper Dim"), wpd, ACT_WP_DIM, 0, 0,
+                T("Darkens the wallpaper so tiles and text stay legible."));
+        }
         if (S.is_oled) row(T("Pixel Shift"), S.orbit_off ? T("Off") : T("On"), ACT_ORBIT, 0, 0, T("The picture moves a pixel every minute."));
         row(T("Calm Colours"), S.vivid_covers ? T("Off") : T("On"), ACT_CALM, 0, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 0,

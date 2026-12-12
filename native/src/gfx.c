@@ -256,6 +256,22 @@ static int icon_inside(int kind, float x, float y)
                 sd_segment(x, y, px, 0.22f, px, 0.34f) < T * 0.5f) return 1;
         }
         return 0;
+    case ICON_SEARCH: { /* magnifying glass: ring + handle */
+        float rr = sqrtf((x + 0.08f) * (x + 0.08f) + (y + 0.08f) * (y + 0.08f));
+        if (fabsf(rr - 0.25f) < T * 0.52f) return 1;
+        return sd_segment(x, y, 0.10f, 0.10f, 0.35f, 0.35f) < T * 0.55f;
+    }
+    case ICON_BELL: { /* notification bell: dome + bottom bar + clapper */
+        if (sd_segment(x, y, -0.30f, 0.16f, 0.30f, 0.16f) < T * 0.52f) return 1;
+        if (x * x + (y - 0.28f) * (y - 0.28f) < 0.065f * 0.065f) return 1;
+        if (y >= -0.02f && y <= 0.16f && fabsf(fabsf(x) - (0.20f + 0.08f * ((y + 0.02f) / 0.18f))) < T * 0.48f) return 1;
+        float rr = sqrtf(x * x + (y + 0.03f) * (y + 0.03f));
+        if (y <= -0.02f && fabsf(rr - 0.20f) < T * 0.50f) return 1;
+        return x * x + (y + 0.28f) * (y + 0.28f) < 0.045f * 0.045f;
+    }
+    case ICON_FOLDER: /* rounded folder silhouette outline */
+        if (in_ring_rrect(x, y, 0, 0.04f, 0.36f, 0.25f, 0.06f, T)) return 1;
+        return sd_segment(x, y, -0.32f, -0.22f, -0.06f, -0.22f) < T * 0.5f;
     }
     return 0;
 }

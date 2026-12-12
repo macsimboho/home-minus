@@ -24,7 +24,7 @@ void sheet_close(void)
         tex_free(&S.sheet.it[i].tex);
         tex_free(&S.sheet.it[i].val);
         tex_free(&S.sheet.it[i].desc);
-        S.sheet.it[i].chevron = S.sheet.it[i].check = S.sheet.it[i].swatches = S.sheet.it[i].keypad = 0;
+        S.sheet.it[i].chevron = S.sheet.it[i].check = S.sheet.it[i].swatches = S.sheet.it[i].keypad = S.sheet.it[i].kb_row = 0;
     }
     S.sheet.open = 0;
     S.sheet.n = 0;
@@ -178,6 +178,10 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
     Uint8 a = (Uint8)(ca * k);
     if (it->keypad) { /* the code sheet's keys (origin.c) */
         draw_keypad(bx, y, bw, focused, a);
+        return;
+    }
+    if (it->kb_row) { /* Search sheet's QWERTY keyboard rows (features.c) */
+        draw_search_kb(bx, y, bw, it->kb_row, focused, a);
         return;
     }
     /* Settings rows (a value or a page): label on the left, value and › on the right */

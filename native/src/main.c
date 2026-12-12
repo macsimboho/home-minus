@@ -28,6 +28,7 @@ void request_data(void)
     net_events(TAG_EVENTS); /* the Settings key, through the service (once) */
     net_get_json("/api/prefs", TAG_PREFS, 0, 0);
     net_get_json("/api/weather", TAG_WEATHER, 0, 0);
+    net_get_json("/api/tvstatus", TAG_TVSTATUS, 0, 0);
     net_get_json("/api/screensavers", TAG_SCREENSAVERS, 0, 0);
     language_ask(); /* (changed while Home+ was away: what it says is made again in that one) */
     /* the Control Center's controls, quietly (1), so their glyphs are made at rest (cc_warm), not as it opens */
@@ -252,10 +253,15 @@ static int load_assets(void)
     home_texts();
     S.top_tex[TOP_SETTINGS] = gfx_icon(ICON_CONTROLS, 64); /* the Control Center's glyph: drawn at 30 px, 64 stays sharp */
     S.top_tex[TOP_INPUTS] = gfx_icon(ICON_INPUT, 64);
+    S.top_tex[TOP_STATUS] = gfx_icon(ICON_BELL, 64);
+    S.top_tex[TOP_SEARCH] = gfx_icon(ICON_SEARCH, 64);
     S.cc.picked = S.cc.ran = -1; /* the controls come from the service (their glyphs are made when first drawn) */
     S.chevron = gfx_icon(ICON_CHEVRON, 64);
     S.top_w[TOP_SETTINGS] = S.top_h[TOP_SETTINGS] = 30;
     S.top_w[TOP_INPUTS] = S.top_h[TOP_INPUTS] = 28;
+    S.top_w[TOP_STATUS] = S.top_h[TOP_STATUS] = 26;
+    S.top_w[TOP_SEARCH] = S.top_h[TOP_SEARCH] = 28;
+    S.wp_dim = 45;
     saver_init();
     return 1;
 }
@@ -387,7 +393,10 @@ int main(int argc, char **argv)
                 else if (S.ptr_dismiss && S.sheet.open) {
                     if (S.sheet.page == PAGE_UPDATES) updates_keep();
                     else if (S.sheet.page == PAGE_LANGUAGE_OFFER) language_offer_answer(0);
-                    else sheet_dismiss();
+                    else {
+                        if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
+                        sheet_dismiss();
+                    }
                 }
                 else if (S.ptr_dismiss && S.cc.open) cc_close();
                 S.ptr_press = S.ptr_dismiss = 0;

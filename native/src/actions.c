@@ -115,7 +115,7 @@ void run_action(Action act, int arg, const char *id)
     case ACT_RECS: /* the app's own recommendations in its Top Shelf, hidden or back */
         if (chosen) recs_toggle(chosen);
         break;
-    case ACT_MOVE: S.moving = 1; break;
+    case ACT_MOVE: S.moving = 1; if (S.sheet.open) sheet_dismiss(); break;
     case ACT_DELETE_ASK: { /* tvOS's question */
         char t[ID_LEN + 32];
         text_fmt(t, sizeof t, T("Delete \xE2\x80\x9C%s\xE2\x80\x9D?"), chosen->title);
@@ -513,6 +513,107 @@ void run_action(Action act, int arg, const char *id)
     case ACT_SVC_RESTART:
         toast(T("Restarting service\xE2\x80\xA6"), 4000);
         net_post("/api/service/restart", "{}", TAG_SVC_RESTART);
+        break;
+    case ACT_CANCEL:
+        if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
+        break;
+    case ACT_FOLDER_OPEN:
+        folder_open_sheet(arg);
+        break;
+    case ACT_ADD_TO_FOLDER:
+        folder_pick_app(id);
+        break;
+    case ACT_FOLDER_PUT:
+        folder_put(arg, id);
+        sheet_dismiss();
+        break;
+    case ACT_FOLDER_NEW:
+        folder_new(id);
+        sheet_dismiss();
+        break;
+    case ACT_FOLDER_REMOVE_APP:
+        folder_remove_app(arg, id);
+        break;
+    case ACT_FOLDER_RENAME:
+        folder_rename_sheet(arg);
+        break;
+    case ACT_FOLDER_SET_NAME:
+        folder_set_name(arg, id);
+        break;
+    case ACT_FOLDER_DELETE:
+        folder_delete(arg);
+        break;
+    case ACT_TVSTATUS_BT:
+        tvstatus_bt_toggle(arg);
+        break;
+    case ACT_TVSTATUS_REFRESH:
+        net_get_json("/api/tvstatus", TAG_TVSTATUS, 0, 0);
+        break;
+    case ACT_SEARCH_KB:
+        search_open_kb();
+        break;
+    case ACT_SEARCH_QR:
+        if (arg) { search_close(); search_open_sheet(); }
+        else search_open_qr();
+        break;
+    case ACT_SEARCH_KEY:
+        search_kb_activate(arg ? arg : S.sheet.it[S.sheet.index].kb_row);
+        break;
+    case ACT_SEARCH_CLEAR:
+        S.search_q[0] = 0;
+        search_run();
+        search_open_sheet();
+        break;
+    case ACT_SEARCH_YOUTUBE:
+        search_close();
+        sheet_dismiss();
+        if (id && id[0]) {
+            char hint[240];
+            text_fmt(hint, sizeof hint, T("Search for \xE2\x80\x9C%s\xE2\x80\x9D in %s"), id, "YouTube");
+            launch("youtube.leanback.v4", hint);
+        }
+        break;
+    case ACT_WP_MODE: {
+        static const int modes[] = { WP_DEFAULT, WP_AURORA, WP_MIDNIGHT, WP_SUNSET, WP_PHOTO };
+        static const char *const keys[] = { "default", "aurora", "midnight", "sunset", "photo" };
+        int n = 5, k = 0;
+        while (k < n && modes[k] != S.wp_mode) k++;
+        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
+        wp_set_mode(keys[nxt]);
+        char body[48];
+        snprintf(body, sizeof body, "{\"wallpaper\":\"%s\"}", keys[nxt]);
+        net_post("/api/prefs", body, 0);
+        settings_again();
+        break;
+    }
+    case ACT_WP_DIM: {
+        static const int dims[] = { 0, 25, 45, 65 };
+        int n = 4, k = 2;
+        for (int i = 0; i < n; i++) if (dims[i] == S.wp_dim) k = i;
+        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
+        wp_set_dim(dims[nxt]);
+        char body[48];
+        snprintf(body, sizeof body, "{\"wallpaperDim\":%d}", dims[nxt]);
+        net_post("/api/prefs", body, 0);
+        settings_again();
+        break;
+    }
+    case ACT_WP_PICK:
+        wp_open_picker();
+        break;
+    case ACT_WP_SELECT:
+        wp_set_file(id);
+        wp_set_mode("photo");
+        {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "wallpaper", "photo");
+            cJSON_AddStringToObject(o, "wallpaperFile", id ? id : "");
+            char *body = cJSON_PrintUnformatted(o);
+            net_post("/api/prefs", body, 0);
+            free(body);
+            cJSON_Delete(o);
+        }
+        wp_open_picker();
         break;
     default: break;
     }

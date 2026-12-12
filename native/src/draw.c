@@ -42,7 +42,9 @@ void home_texts(void)
     static const char *const top_hints[TOP_COUNT] = {
         TN("OK opens Control Center"),
         TN("OK opens Inputs"),
-        TN("OK opens Weather")
+        TN("OK opens TV Status"),
+        TN("OK opens Weather"),
+        TN("OK opens Search")
     };
     for (int i = 0; i < TOP_COUNT; i++) {
         tex_free(&S.top_hint[i]);
@@ -223,7 +225,21 @@ static void draw_clock(Uint8 alpha, int backdrop)
 {
     if (!alpha) return;
     float o_cc = fminf(fmaxf(S.cc.t, 0), 1);
-    /* Weather widget pill (interactive, left of Inputs pill) */
+    /* Search button pill (leftmost in top bar) */
+    if (o_cc < 0.99f) {
+        float k = S.top_s[TOP_SEARCH], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k, sa = alpha / 255.0f * (1 - o_cc);
+        float w0 = top_btn_w(TOP_SEARCH), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_SEARCH) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
+        if (k > 0.01f) { float dx, dy; sway(&dx, &dy); cx += dx * k; cy += dy * k; }
+        float sx = cx - pw / 2, sy = cy - ph / 2;
+        if (k > 0.01f && !backdrop) r_shadow(sx, sy, pw, ph, ph / 2, 16, 6, 0.35f * k * sa);
+        panel(backdrop, sx, sy, pw, ph, ph / 2, 1, k, sa);
+        if (g > 0.01f) r_shape(sx, sy, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * (1 - o_cc) * g), 0, 1, 1);
+        Uint8 col = (Uint8)(255 - 227 * g);
+        float is = S.top_w[TOP_SEARCH] * sc;
+        if (S.top_tex[TOP_SEARCH])
+            r_image(S.top_tex[TOP_SEARCH], cx - is / 2, cy - is / 2, is, is, col, col, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * 0.92f), 0);
+    }
+    /* Weather widget pill */
     if (weather_shown() && o_cc < 0.99f) {
         float k = S.top_s[TOP_WEATHER], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k, wa = alpha / 255.0f * (1 - o_cc);
         float w0 = top_btn_w(TOP_WEATHER), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_WEATHER) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
@@ -246,6 +262,28 @@ static void draw_clock(Uint8 alpha, int backdrop)
         Uint8 tc = (Uint8)(255 - 227 * g);
         r_image(S.weather_tex, wx + 38 * sc, cy - S.weather_h / 2.0f, (float)S.weather_w, (float)S.weather_h,
                 tc, tc, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
+    }
+    /* TV Status pill (USB / Bluetooth / Notifications) */
+    if (tvstatus_shown() && o_cc < 0.99f) {
+        float k = S.top_s[TOP_STATUS], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k, ba = alpha / 255.0f * (1 - o_cc);
+        float w0 = top_btn_w(TOP_STATUS), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_STATUS) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
+        if (k > 0.01f) { float dx, dy; sway(&dx, &dy); cx += dx * k; cy += dy * k; }
+        float x = cx - pw / 2, y = cy - ph / 2;
+        if (k > 0.01f && !backdrop) r_shadow(x, y, pw, ph, ph / 2, 16, 6, 0.35f * k * ba);
+        panel(backdrop, x, y, pw, ph, ph / 2, 1, k, ba);
+        if (g > 0.01f) r_shape(x, y, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * (1 - o_cc) * g), 0, 1, 1);
+        Uint8 col = (Uint8)(255 - 227 * g);
+        float is = S.top_w[TOP_STATUS] * sc;
+        float ix = S.status_pill_w > 0 ? x + 20 * sc : cx - is / 2;
+        if (S.top_tex[TOP_STATUS])
+            r_image(S.top_tex[TOP_STATUS], ix, cy - is / 2, is, is, col, col, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * 0.92f), 0);
+        if (S.notif_count > 0 || S.usb_count > 0) {
+            Uint8 nr = S.notif_count > 0 ? 255 : 48, ng = S.notif_count > 0 ? 90 : 209, nb = S.notif_count > 0 ? 80 : 88;
+            r_shape(ix + is - 5 * sc, cy - is / 2 - 2 * sc, 9 * sc, 9 * sc, 4.5f * sc, nr, ng, nb, (Uint8)(245 * (1 - o_cc) * alpha / 255.0f), 0, 1, 1);
+        }
+        if (S.status_pill_tex)
+            r_image(S.status_pill_tex, ix + is + 10 * sc, cy - S.status_pill_h / 2.0f, (float)S.status_pill_w, (float)S.status_pill_h,
+                    col, col, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
     }
     /* Inputs switcher widget pill (left of Clock capsule) */
     if (o_cc < 0.99f) {
@@ -319,6 +357,7 @@ int app_shown(int i)
 static void draw_tile(int i, int backdrop)
 {
     App *a = item_app(i);
+    Folder *fld = item_folder(i);
     float bx = LEFT + (i % COLS) * (TILE_W + GAP_X);
     float by = GRID_TOP + (i / COLS) * ROW_H + S.scroll;
     if (!tile_on_screen(i)) return;
@@ -346,7 +385,7 @@ static void draw_tile(int i, int backdrop)
         if (a) glass_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
         else r_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
     }
-    if (!a) {
+    if (!a && !fld) {
         static Tex *ht;
         static int hw, hh;
         static unsigned seen; /* (made again in another language) */
@@ -354,6 +393,8 @@ static void draw_tile(int i, int backdrop)
         if (lang_stale(&seen)) tex_free(&ht);
         if (!ht) ht = text_render(S.f_semi, 28, T("\xE2\x80\xA2 \xE2\x80\xA2 \xE2\x80\xA2   Hidden"), TILE_W - 32, &hw, &hh);
         draw_text(ht, hw, hh, x + (w - hw) / 2, y + (h - hh) / 2, 205);
+    } else if (fld) {
+        folder_draw_tile(i, -(S.items[i] + 2), x, y, w, h, rad, k, backdrop);
     } else if (draw_face(a, x, y, w, h, rad, sc, 255, k, backdrop, S.scrolled)) { /* opaque, the icon's own colour (or a look's) */
     } else if (a->icon_state == 1) { /* its icon is on its way: a placeholder */
         float bw = w * 0.46f, bh = h * 0.15f;
@@ -405,12 +446,14 @@ static void draw_tile(int i, int backdrop)
             r_shape(hx, hy, hw * fminf(p, 1), 4, 2, 255, 255, 255, 230, 0, 1, 1);
         }
     }
-    if (a && k > 0.01f && !backdrop && (i >= COLS || launching)) { /* like tvOS, the top row has no names */
-        ensure_label(a);
+    if ((a || fld) && k > 0.01f && !backdrop && (fld || i >= COLS || launching)) { /* like tvOS, top row apps have no names; folders show name on focus */
+        if (a) ensure_label(a);
+        else folder_rebuild_label(fld);
         float ly = i < COLS ? DOCK_Y + S.scroll + DOCK_H + 6 : by + TILE_H + 26; /* "Opening…" under the dock */
-        Tex *lt = launching && S.launch_tex ? S.launch_tex : a->label;
-        int lw = lt == a->label ? a->lw : S.launch_w, lh = lt == a->label ? a->lh : S.launch_h;
-        draw_text(lt, lw, lh, bx + (TILE_W - lw) / 2, ly, (Uint8)(TEXT_STATIC * fminf(k, 1)));
+        Tex *lt = launching && S.launch_tex ? S.launch_tex : a ? a->label : fld->label;
+        int lw = lt == (a ? a->label : NULL) ? a->lw : lt == (fld ? fld->label : NULL) ? fld->lw : S.launch_w;
+        int lh = lt == (a ? a->label : NULL) ? a->lh : lt == (fld ? fld->label : NULL) ? fld->lh : S.launch_h;
+        if (lt) draw_text(lt, lw, lh, bx + (TILE_W - lw) / 2, ly, (Uint8)(TEXT_STATIC * fminf(k, 1)));
     }
 }
 
@@ -563,12 +606,12 @@ static void draw_prompts(void)
         keys[0] = P_DOWN_ICON; labs[0] = P_APPS;
         keys[1] = P_OPEN_KEY; labs[1] = S.zone == ZONE_TOP ? P_SELECT : P_OK;
         count = 2;
-    } else if (S.focus == 0 && item_app(0)) {
+    } else if (S.focus == 0 && (item_app(0) || item_folder(0))) {
         keys[0] = P_BACK_ICON; labs[0] = P_RECENTS;
         keys[1] = P_HOLD_KEY; labs[1] = P_OPTS; hold[1] = 1;
         keys[2] = P_OPEN_KEY; labs[2] = P_OK;
         count = 3;
-    } else if (item_app(S.focus)) {
+    } else if (item_app(S.focus) || item_folder(S.focus)) {
         keys[0] = P_HOLD_KEY; labs[0] = P_OPTS; hold[0] = 1;
         keys[1] = P_OPEN_KEY; labs[1] = P_OK;
         count = 2;

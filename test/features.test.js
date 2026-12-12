@@ -14,6 +14,8 @@ const createScreensaver = require('../service/screensaver');
 const createSettings = require('../service/settings');
 const createSysInfo = require('../service/sysinfo');
 const createSysTrim = require('../service/systrim');
+const createTvStatus = require('../service/tvstatus');
+const createSearch = require('../service/search');
 const { requestOptions } = require('../service/net');
 const remove = require('../service/remove');
 const { configStore } = require('./helpers');
@@ -279,4 +281,65 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iepg.service')));
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iot-client.service')));
   assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=100')));
+});
+
+test('tvstatus: filters USB drives, paired BT audio, and notifications + connectBt', async () => {
+  const calls = [];
+  const st = createTvStatus({
+    log: () => {},
+    luna: async (uri, params) => {
+      calls.push({ uri, params });
+      if (uri.endsWith('/listDevices')) {
+        return {
+          devices: [
+            { deviceId: 'INTERNAL_STORAGE_CAMERA', deviceType: 'internal camera', deviceName: 'cam' },
+            { deviceId: 'USB_1', deviceType: 'usb', deviceName: 'KINGSTON', deviceUri: '/tmp/usb/sda1' }
+          ]
+        };
+      }
+      if (uri.endsWith('/device/getStatus')) {
+        return {
+          devices: [
+            { name: 'LGE MR21', address: 'b0:4b:bf:88:aa:ff', typeOfDevice: 'ble', paired: true, connectedProfiles: ['hid'] },
+            { name: 'HD 350BT', address: '00:1b:66:f6:45:4f', typeOfDevice: 'bredr', paired: true, connectedProfiles: ['a2dp'] },
+            { name: 'JBL JR POP', address: '28:37:13:09:65:9c', typeOfDevice: 'bredr', paired: true, connectedProfiles: [] }
+          ]
+        };
+      }
+      if (uri.endsWith('/getNotification')) return { notifications: [{ id: '1', title: 'USB Connected', message: 'Ready' }] };
+      return { returnValue: true };
+    }
+  });
+  const s = await st.summary();
+  assert.equal(s.usb.length, 1);
+  assert.equal(s.usb[0].name, 'KINGSTON');
+  assert.equal(s.bt.length, 2, 'excludes LGE MR21 BLE remote');
+  assert.equal(s.btConnected.length, 1);
+  assert.equal(s.btConnected[0].name, 'HD 350BT');
+  assert.equal(s.notifCount, 1);
+
+  const c = await st.connectBt('28:37:13:09:65:9c', true);
+  assert.equal(c.returnValue, true);
+  assert.deepEqual(calls[calls.length - 1], { uri: 'luna://com.webos.service.bluetooth2/a2dp/connect', params: { address: '28:37:13:09:65:9c' } });
+});
+
+test('search: matches installed apps + tmdb titles and serves phone keyboard QR', async (t) => {
+  const sr = createSearch({
+    apps: async () => [
+      { id: 'youtube.leanback.v4', title: 'YouTube' },
+      { id: 'com.tbsniller.smarttwitchwebostv.hls', title: 'SmartTwitch' },
+      { id: 'org.jellyfin.webos', title: 'Jellyfin' }
+    ],
+    tmdb: { search: async (q) => (q === 'you' ? [{ id: '42', title: 'You', kind: 'TV', meta: 'TV · 2018' }] : []) },
+    log: () => {},
+    lan: () => '192.168.0.195'
+  });
+  const res = await sr.runQuery('you');
+  assert.equal(res.apps[0].id, 'youtube.leanback.v4');
+  assert.equal(res.titles[0].title, 'You');
+
+  const qrInfo = await sr.open();
+  t.after(() => sr.close());
+  assert.equal(qrInfo.open, true);
+  assert.ok(sr.qrPng().length > 100);
 });

@@ -410,5 +410,21 @@ module.exports = function createTmdb({ readConfig, writeConfig, log, region: tvR
     return status();
   }
 
-  return { featured, detailsByImdb, detailsByTitle, status, setKey, setRegion, forget };
+  async function search(q) {
+    const query = String(q || '').trim();
+    if (!key() || query.length < 2) return [];
+    const r = await get('/search/multi', { query, language: language() || 'en-US', include_adult: 'false' }, key(), 5000).catch(() => null);
+    if (!r || r.status !== 200 || !r.json || !Array.isArray(r.json.results)) return [];
+    return r.json.results
+      .filter((x) => x && (x.media_type === 'movie' || x.media_type === 'tv') && (x.title || x.name))
+      .slice(0, 8)
+      .map((x) => {
+        const title = x.title || x.name;
+        const yr = String(x.release_date || x.first_air_date || '').slice(0, 4);
+        const kind = x.media_type === 'tv' ? 'TV' : 'Movie';
+        return { id: String(x.id || ''), title, kind, meta: yr ? `${kind} · ${yr}` : kind };
+      });
+  }
+
+  return { featured, detailsByImdb, detailsByTitle, status, setKey, setRegion, forget, search };
 };

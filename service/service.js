@@ -2005,6 +2005,8 @@ homeSuppress.start();
 const sysTrim = require('./systrim')({ luna, log, readConfig, isRoot, foreground: () => lastForeground });
 sysTrim.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
+const tvStatus = require('./tvstatus')({ luna, log });
+const search = require('./search')({ apps: apiApps, tmdb, log, emit: () => emit('search'), openApp });
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
 // TMDB's key, Trakt's and YouTube's clients, a manual Jellyfin server address, and Emby's sign-in, entered on a phone: a page on the local network while the launcher shows its QR code
@@ -2347,6 +2349,25 @@ async function handleApi(req, res) {
       return res.end(qrBuf);
     }
     if (url.pathname === '/api/time/sync' && req.method === 'POST') return sendJSON(res, 200, await timeSync.syncNow(true));
+    if (url.pathname === '/api/tvstatus') return sendJSON(res, 200, await tvStatus.summary());
+    if (url.pathname === '/api/tvstatus/bt' && req.method === 'POST') {
+      const b = await readBody(req);
+      return sendJSON(res, 200, await tvStatus.connectBt(b.address, !!b.connect));
+    }
+    if (url.pathname === '/api/search') return sendJSON(res, 200, await search.runQuery(url.searchParams.get('q') || ''));
+    if (url.pathname === '/api/search/open' && req.method === 'POST') {
+      try { return sendJSON(res, 200, await search.open()); } catch (e) { return sendJSON(res, 200, { open: false, errorText: lang.shown(e) }); }
+    }
+    if (url.pathname === '/api/search/close' && req.method === 'POST') {
+      search.close();
+      return sendJSON(res, 200, search.status());
+    }
+    if (url.pathname === '/api/search/qr') {
+      const qrBuf = search.qrPng();
+      if (!qrBuf) return sendJSON(res, 404, { returnValue: false, errorText: 'search page isn\'t open' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': qrBuf.length, 'Cache-Control': 'no-store' });
+      return res.end(qrBuf);
+    }
     if (url.pathname === '/api/sysinfo') return sendJSON(res, 200, await sysinfo.summary());
     if (url.pathname === '/api/sysinfo/clear' && req.method === 'POST') return sendJSON(res, 200, await sysinfo.clearMemory());
     if (url.pathname === '/api/service/restart' && req.method === 'POST') {
@@ -2413,10 +2434,24 @@ async function handleApi(req, res) {
       const l = req.method === 'POST' ? await readBody(req) : null;
       const cfg = readConfig();
       if (l) {
-        cfg.layout = { order: Array.isArray(l.order) ? l.order.map(String) : [], hidden: Array.isArray(l.hidden) ? l.hidden.map(String) : [] };
+        const folders = Array.isArray(l.folders) ? l.folders.slice(0, 12).map((f) => ({
+          id: String((f && f.id) || '').slice(0, 24),
+          name: String((f && f.name) || '').slice(0, 64),
+          apps: (f && Array.isArray(f.apps) ? f.apps : []).slice(0, 32).map(String)
+        })).filter((f) => f.id) : [];
+        cfg.layout = {
+          order: Array.isArray(l.order) ? l.order.map(String) : [],
+          hidden: Array.isArray(l.hidden) ? l.hidden.map(String) : [],
+          folders
+        };
         writeConfig(cfg);
       }
-      return sendJSON(res, 200, cfg.layout || { order: [], hidden: [] });
+      const cur = cfg.layout || { order: [], hidden: [] };
+      return sendJSON(res, 200, {
+        order: Array.isArray(cur.order) ? cur.order : [],
+        hidden: Array.isArray(cur.hidden) ? cur.hidden : [],
+        folders: Array.isArray(cur.folders) ? cur.folders : []
+      });
     }
     if (url.pathname === '/api/language') { /* (the config is read once the body is in, as /api/home's) */
       if (req.method === 'POST') setLanguage(await readBody(req));

@@ -17,6 +17,9 @@ const DIM_DEFAULT = 2, OFF_DEFAULT = 10; /* home.h: IDLE_DIM_MS, IDLE_OFF_MS */
 const DETAILS = [['off', tn('Off')], ['compact', tn('Compact')], ['full', tn('Full')]];
 const SCREENSAVERS = [['mystify', tn('Mystify')], ['aurora', tn('Aurora')], ['geometry', tn('Geometry')],
   ['custom', tn('Custom Photos')], ['black', tn('Black Screen')], ['off', tn('Off')]];
+const WALLPAPERS = [['default', tn('Default')], ['aurora', tn('Aurora')], ['midnight', tn('Midnight')],
+  ['sunset', tn('Sunset')], ['photo', tn('Custom Photo')]];
+const WP_DIMS = [0, 25, 45, 65];
 const LOOKS = [['default', tn('Default'), tn('Each app’s own colours.')], ['dark', tn('Dark'), tn('Each logo on a dark tile.')],
   ['clear', tn('Clear'), tn('Frosted glass, with white logos.')], ['tinted', tn('Tinted'), tn('Glass in a colour, with the logo in a pale tint of it.')]];
 const TINTS = [[tn('Red'), '#ff453a'], [tn('Orange'), '#ff9f0a'], [tn('Yellow'), '#ffd60a'], [tn('Green'), '#30d158'], [tn('Teal'), '#40c8e0'],
@@ -90,6 +93,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     const dim = p.dimMinutes || DIM_DEFAULT, off = p.offMinutes || OFF_DEFAULT;
     const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
     const saver = SCREENSAVERS.find(([id]) => id === p.screensaver) || SCREENSAVERS[0];
+    const wp = WALLPAPERS.find(([id]) => id === p.wallpaper) || WALLPAPERS[0];
+    const wpDim = WP_DIMS.indexOf(Number(p.wallpaperDim)) >= 0 ? Number(p.wallpaperDim) : 45;
     const rows = [
       step('dimAfter', tr('Dim After'), minutes(p.dimMinutes, DIM_DEFAULT), tr('With no key pressed, all but the focused tile dims.'),
         (dir) => setPrefs({ dimMinutes: along(DIM, dim, dir) })),
@@ -97,7 +102,12 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         (dir) => setPrefs({ offMinutes: along(OFF, off, dir) })),
       step('screensaver', tr('Screensaver'), tr(saver[1]), tr('Shown when idle: geometric visuals, custom photos or black.'),
         (dir) => setPrefs({ screensaver: along(SCREENSAVERS.map(([id]) => id), saver[0], dir) })),
-      inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display')
+      inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display'),
+      step('wallpaper', tr('Home Wallpaper'), tr(wp[1]), tr('Background behind tiles: dark, colour gradient or custom photo.'),
+        (dir) => setPrefs({ wallpaper: along(WALLPAPERS.map(([id]) => id), wp[0], dir) })),
+      inHome('wallpaperPhoto', tr('Choose Wallpaper Photo'), String(p.wallpaperFile || ''), tr('Pick an uploaded photo for the home screen background.'), 'display'),
+      step('wallpaperDim', tr('Wallpaper Dim'), tr('%d%%', wpDim), tr('Darkens the wallpaper so tiles and text stay legible.'),
+        (dir) => setPrefs({ wallpaperDim: along(WP_DIMS, wpDim, dir) }))
     ];
     if (oled) {
       rows.push(onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'));

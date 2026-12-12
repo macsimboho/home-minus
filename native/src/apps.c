@@ -10,16 +10,31 @@
 void rebuild_items(void)
 {
     int used[MAX_APPS] = { 0 };
+    int used_f[MAX_FOLDERS] = { 0 };
     S.nitems = 0;
     for (int o = 0; o < S.norder; o++) {
+        int matched = 0;
+        for (int f = 0; f < S.nfolders; f++) {
+            if (!used_f[f] && !strcmp(S.folders[f].id, S.order[o])) {
+                used_f[f] = 1;
+                S.items[S.nitems++] = -2 - f;
+                matched = 1;
+                break;
+            }
+        }
+        if (matched) continue;
         for (int i = 0; i < S.napps; i++) {
             if (!used[i] && !strcmp(S.apps[i].id, S.order[o])) {
                 used[i] = 1;
-                if (!is_hidden(S.apps[i].id) && !S.apps[i].deleted) S.items[S.nitems++] = i;
+                if (!is_hidden(S.apps[i].id) && !S.apps[i].deleted && folder_has_app(S.apps[i].id) < 0)
+                    S.items[S.nitems++] = i;
             }
         }
     }
-    for (int i = 0; i < S.napps; i++) if (!used[i] && !is_hidden(S.apps[i].id) && !S.apps[i].deleted) S.items[S.nitems++] = i;
+    for (int f = 0; f < S.nfolders; f++) if (!used_f[f]) S.items[S.nitems++] = -2 - f;
+    for (int i = 0; i < S.napps; i++)
+        if (!used[i] && !is_hidden(S.apps[i].id) && !S.apps[i].deleted && folder_has_app(S.apps[i].id) < 0)
+            S.items[S.nitems++] = i;
     int any_hidden = 0;
     for (int i = 0; i < S.napps; i++) if (is_hidden(S.apps[i].id)) any_hidden = 1;
     if (any_hidden) S.items[S.nitems++] = -1;
@@ -28,14 +43,21 @@ void rebuild_items(void)
 
 void save_layout(void)
 {
-    /* order = what's on screen, then hidden apps (their position doesn't matter) */
+    /* order = what's on screen (apps + folders), then hidden apps */
     S.norder = 0;
-    for (int i = 0; i < S.nitems; i++) if (S.items[i] >= 0) copy_id(S.order[S.norder++], S.apps[S.items[i]].id);
+    for (int i = 0; i < S.nitems; i++) {
+        if (S.items[i] >= 0) copy_id(S.order[S.norder++], S.apps[S.items[i]].id);
+        else if (S.items[i] <= -2) {
+            Folder *f = item_folder(i);
+            if (f) snprintf(S.order[S.norder++], ID_LEN, "%s", f->id);
+        }
+    }
     for (int i = 0; i < S.napps; i++) if (is_hidden(S.apps[i].id)) copy_id(S.order[S.norder++], S.apps[i].id);
 
     cJSON *o = cJSON_CreateObject(), *ord = cJSON_AddArrayToObject(o, "order"), *hid = cJSON_AddArrayToObject(o, "hidden");
     for (int i = 0; i < S.norder; i++) cJSON_AddItemToArray(ord, cJSON_CreateString(S.order[i]));
     for (int i = 0; i < S.nhidden; i++) cJSON_AddItemToArray(hid, cJSON_CreateString(S.hidden[i]));
+    folders_serialize(o);
     char *body = cJSON_PrintUnformatted(o);
     net_post("/api/layout", body, 0);
     free(body);
@@ -52,6 +74,7 @@ void parse_layout(const char *json)
         if (cJSON_IsString(v) && S.norder < MAX_APPS) snprintf(S.order[S.norder++], ID_LEN, "%s", v->valuestring);
     cJSON_ArrayForEach(v, cJSON_GetObjectItem(o, "hidden"))
         if (cJSON_IsString(v) && S.nhidden < MAX_APPS) snprintf(S.hidden[S.nhidden++], ID_LEN, "%s", v->valuestring);
+    folders_parse(o);
     cJSON_Delete(o);
     S.layout_loaded = 1;
     if (S.napps) { /* the apps arrived first (the requests race): put them in this order now */
@@ -231,10 +254,16 @@ App *app_by_id(const char *id)
 
 void open_app_sheet(void)
 {
+    Folder *f = item_folder(S.focus);
+    if (f && S.zone == 0) {
+        folder_sheet_opts(-(S.items[S.focus] + 2));
+        return;
+    }
     App *a = item_app(S.focus);
     if (!a || S.zone != 0) return;
     sheet_open(a->title);
     sheet_add(T("Move"), ACT_MOVE, 0, 0);
+    sheet_add_app(T("Add to Folder"), ACT_ADD_TO_FOLDER, a->id, 0);
     int src = media_source(a);
     if (src && !(src == SRC_STREMIO ? S.rail_stremio : S.src_connected[src])) {
         char t[96];

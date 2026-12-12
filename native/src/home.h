@@ -104,6 +104,7 @@
 #define MAX_APPS 128
 #define MAX_RAIL 16
 #define MAX_SHEET 64
+#define MAX_FOLDERS 12
 #define MAX_LANGUAGES 32
 #define ID_LEN 160
 
@@ -113,7 +114,8 @@ enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, 
        TAG_PREFS, TAG_EVENTS, TAG_DELETED, TAG_KEYS, TAG_KEYS_STATUS, TAG_RECS, TAG_YOUTUBE_LINK, TAG_YOUTUBE_STATUS,
        TAG_SO_PAIR, TAG_SO_STATUS, TAG_SO_CODE, TAG_UPDATES, TAG_UPDATE_ACTION, TAG_LANGUAGE,
        TAG_WEATHER, TAG_WEATHER_OPEN, TAG_SCREENSAVERS, TAG_SCREENSAVER_OPEN, TAG_SCREENSAVER_IMG, TAG_TIME_SYNC,
-       TAG_SYSINFO, TAG_SYSINFO_CLEAR, TAG_SVC_RESTART };
+       TAG_SYSINFO, TAG_SYSINFO_CLEAR, TAG_SVC_RESTART,
+       TAG_TVSTATUS, TAG_BT_CONN, TAG_SEARCH, TAG_SEARCH_OPEN, TAG_WALLPAPER_IMG };
 
 /* Media sources: each one's Continue Watching is the Top Shelf of its own app */
 enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
@@ -152,7 +154,8 @@ typedef struct {
 
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
-       PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES };
+       PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
+       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -173,8 +176,9 @@ static const char *const LOOK_NAME[] = { TN("Default"), TN("Dark"), TN("Clear"),
 #define TINT_INDIGO 6
 /* the top bar: the clock capsule, with Settings in the circle at its end (Recents is
  * Back on the first app, or Red; Inputs are the remote's Input key) */
-enum { TOP_SETTINGS, TOP_INPUTS, TOP_WEATHER, TOP_COUNT };
+enum { TOP_SETTINGS, TOP_INPUTS, TOP_STATUS, TOP_WEATHER, TOP_SEARCH, TOP_COUNT };
 enum { SAVER_MYSTIFY = 1, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
+enum { WP_DEFAULT = 0, WP_AURORA, WP_MIDNIGHT, WP_SUNSET, WP_PHOTO };
 #define MAX_RUNNING 32
 #define MAX_SYS 16
 
@@ -228,7 +232,11 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
                ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_SUPPRESS_HOME,
                ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE,
-               ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT } Action;
+               ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT,
+               ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE,
+               ACT_TVSTATUS_BT, ACT_TVSTATUS_REFRESH,
+               ACT_SEARCH_KB, ACT_SEARCH_QR, ACT_SEARCH_KEY, ACT_SEARCH_BACKSPACE, ACT_SEARCH_CLEAR, ACT_SEARCH_YOUTUBE,
+               ACT_WP_MODE, ACT_WP_DIM, ACT_WP_PICK, ACT_WP_SELECT } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -258,7 +266,15 @@ typedef struct {
     Tex *desc;   /* Settings: a line on what the row does, under its name */
     int dw, dh;
     int keypad;  /* the code sheet's digits, a row of keys: Left and Right pick one, OK types it (origin.c) */
+    int kb_row;  /* search on-screen keyboard row (1..3) */
 } SheetItem;
+
+typedef struct {
+    char id[24], name[64], apps[32][ID_LEN];
+    int n;
+    Tex *label;
+    int lw, lh;
+} Folder;
 
 typedef struct {
     SDL_Window *win;
@@ -279,7 +295,9 @@ typedef struct {
     App apps[MAX_APPS];
     int napps, generation; /* generation: bumps when the app list is rebuilt */
     char apps_sig[4096];
-    int items[MAX_APPS + 1], nitems; /* indices into apps; -1 = "Hidden" tile */
+    int items[MAX_APPS + MAX_FOLDERS + 1], nitems; /* indices into apps; -1 = Hidden; <= -2 = folder -(i+2) */
+    Folder folders[MAX_FOLDERS];
+    int nfolders;
 
     char order[MAX_APPS][ID_LEN];
     int norder;
@@ -333,8 +351,15 @@ typedef struct {
     Uint32 saver_switch_at;
     int weather_off, weather_ok, weather_temp, weather_feels, weather_hum, weather_wind, weather_tmin, weather_tmax, weather_d1min, weather_d1max, weather_has_d1;
     char weather_kind[16], weather_city[48], weather_cond[64], weather_rest[192], weather_d1cond[64];
-    Tex *weather_tex, *inputs_pill_tex;
-    int weather_w, weather_h, inputs_pill_w, inputs_pill_h;
+    Tex *weather_tex, *inputs_pill_tex, *status_pill_tex;
+    int weather_w, weather_h, inputs_pill_w, inputs_pill_h, status_pill_w, status_pill_h;
+    int wp_mode, wp_dim, wp_gen, wp_loading, wp_w, wp_h;
+    char wp_file[64];
+    Tex *wp_tex;
+    int usb_count, bt_conn_count, bt_total, notif_count;
+    char usb_name[64], bt_name[64];
+    char search_q[96];
+    int search_kb_col;
     int sounds_off, suppress_off, trim_off, bg_airplay, bg_epg_off, bg_iot_off; /* focus sounds / root trim toggles */
     Uint32 idle_dim_ms, idle_off_ms; /* OLED idle stages (0 = default) */
     int noflash_active, noflash_available; /* available: LG's home page can be replaced, or the key filter can take Home */
@@ -907,5 +932,50 @@ void perf_rest(void);
 void perf_window(const SDL_Event *e);
 void perf_back(void);
 void perf_memory(const char *when);
+
+/* features.c: Folders, Home Wallpaper, TV Status & Notifications, Search */
+Folder *item_folder(int item);
+int folder_has_app(const char *id);
+void folders_parse(cJSON *layout);
+void folders_serialize(cJSON *layout);
+void folder_rebuild_label(Folder *f);
+void folder_draw_tile(int item_i, int fi, float x, float y, float w, float h, float rad, float k, int backdrop);
+void folder_open_sheet(int fi);
+void folder_sheet_opts(int fi);
+void folder_pick_app(const char *app_id);
+void folder_put(int fi, const char *app_id);
+void folder_new(const char *app_id);
+void folder_remove_app(int fi, const char *app_id);
+void folder_rename_sheet(int fi);
+void folder_set_name(int fi, const char *name);
+void folder_delete(int fi);
+
+void wp_set_mode(const char *mode);
+void wp_set_dim(int dim);
+void wp_set_file(const char *file);
+const char *wp_label(int mode);
+void wp_sync_tex(void);
+void on_wallpaper_img(Result *r);
+void wp_open_picker(void);
+void wp_draw_bg(Uint8 alpha);
+
+int tvstatus_shown(void);
+void tvstatus_rebuild(void);
+void on_tvstatus(Result *r);
+void on_bt_conn(Result *r);
+void tvstatus_open_sheet(void);
+void tvstatus_bt_toggle(int idx);
+
+void search_open_sheet(void);
+void search_open_kb(void);
+void search_open_qr(void);
+void search_close(void);
+void search_run(void);
+void on_search(Result *r);
+void on_search_open(Result *r);
+int search_kb_key(SDL_Keycode k);
+void draw_search_kb(float bx, float y, float bw, int row, int focused, Uint8 a);
+int search_kb_at(int row, float bx, float bw, float mx);
+void search_kb_activate(int row);
 
 #endif
