@@ -215,6 +215,7 @@ int handle_result(Result *r)
             saver_set_mode(o ? jstr(o, "screensaver") : "");
             int woff = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "weather"));
             if (woff != S.weather_off) { S.weather_off = woff; weather_rebuild(); }
+            S.suppress_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "suppressStockHome"));
             int vivid = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "calmColours"));
             if (vivid != S.vivid_covers) { /* (changed in Settings over another app: covers are made from the icons) */
                 S.vivid_covers = vivid;

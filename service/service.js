@@ -1272,6 +1272,7 @@ async function onForeground(appId) {
   const cfg = readConfig();
   const target = homeTarget(cfg);
   if (appId === target) takeoverLanded = true;
+  if (appId === NATIVE_ID) homeSuppress.scheduleSoon(2500);
   if (cfg.defaultHomeEnabled) return; // system Home handles Home; an explicit LG Home launch stays usable
   if (['off', 'chooser'].includes(homeMode(cfg))) return; // Home button left alone (fresh install, turned off, removed, or Home Chooser's)
   if (!homeApps(cfg).includes(appId)) return;
@@ -1999,6 +2000,8 @@ const timeSync = require('./timesync')({ luna, log });
 timeSync.start();
 const weather = require('./weather')({ log, readConfig, writeConfig, emit });
 weather.start();
+const homeSuppress = require('./homesuppress')({ luna, log, readConfig, isRoot, homeChooser, foreground: () => lastForeground });
+homeSuppress.start();
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
 // TMDB's key, Trakt's and YouTube's clients, a manual Jellyfin server address, and Emby's sign-in, entered on a phone: a page on the local network while the launcher shows its QR code
@@ -2202,6 +2205,7 @@ function setPrefs(b) {
   writeConfig(cfg);
   if (typeof b.ccBlurVideo === 'boolean') frameBlur = b.ccBlurVideo; /* (the panel open now too) */
   if (b.reduceTransparency === false) startFrames();
+  if (b.suppressStockHome === true) homeSuppress.scheduleSoon(500);
   return cfg.prefs;
 }
 

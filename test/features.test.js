@@ -9,6 +9,7 @@ const http = require('http');
 
 const createTimeSync = require('../service/timesync');
 const createWeather = require('../service/weather');
+const createHomeSuppress = require('../service/homesuppress');
 const createScreensaver = require('../service/screensaver');
 const createSettings = require('../service/settings');
 const { requestOptions } = require('../service/net');
@@ -139,4 +140,50 @@ test('settings: hides OLED options on non-OLED TVs', async () => {
   assert.equal(display.name, 'Display');
   assert.equal(display.rows.some((r) => r.id === 'pixelShift'), false);
   assert.equal(display.rows.some((r) => r.id === 'screensaver'), true);
+});
+
+test('homesuppress: closes stock Home safely only when all guards hold', async () => {
+  const killed = [];
+  const baseDeps = {
+    luna: async () => ({
+      running: [
+        { id: 'com.github.pbalazaar.homeplus', processid: '15247' },
+        { id: 'com.webos.app.home', processid: '9775' }
+      ]
+    }),
+    log: () => {},
+    readConfig: () => ({ prefs: {} }),
+    isRoot: () => true,
+    homeChooser: { installed: () => true },
+    foreground: () => 'com.github.pbalazaar.homeplus',
+    killPid: (pid, sig) => killed.push({ pid, sig }),
+    readChoice: () => 'com.github.pbalazaar.homeplus',
+    readCmdline: (pid) => (pid === 9775 ? '/usr/bin/com.webos.app.home' : '')
+  };
+
+  // Refuses if Home Chooser choice isn't Home+
+  let hs = createHomeSuppress(Object.assign({}, baseDeps, { readChoice: () => 'com.webos.app.home' }));
+  assert.equal((await hs.checkOnce(true)).reason, 'not-owner');
+  assert.equal(killed.length, 0);
+
+  // Refuses if stock Home is foregrounded
+  hs = createHomeSuppress(Object.assign({}, baseDeps, { foreground: () => 'com.webos.app.home' }));
+  assert.equal((await hs.checkOnce(true)).reason, 'stock-foreground');
+  assert.equal(killed.length, 0);
+
+  // Refuses if Home+ isn't running
+  hs = createHomeSuppress(Object.assign({}, baseDeps, { luna: async () => ({ running: [{ id: 'com.webos.app.home', processid: '9775' }] }) }));
+  assert.equal((await hs.checkOnce(true)).reason, 'homeplus-not-running');
+  assert.equal(killed.length, 0);
+
+  // Refuses if PID cmdline doesn't match
+  hs = createHomeSuppress(Object.assign({}, baseDeps, { readCmdline: () => '/usr/bin/other' }));
+  assert.equal((await hs.checkOnce(true)).reason, 'pid-mismatch');
+  assert.equal(killed.length, 0);
+
+  // Sends SIGTERM when all safety guards pass
+  hs = createHomeSuppress(baseDeps);
+  const res = await hs.checkOnce(true);
+  assert.equal(res.closed, true);
+  assert.deepEqual(killed, [{ pid: 9775, sig: 'SIGTERM' }]);
 });

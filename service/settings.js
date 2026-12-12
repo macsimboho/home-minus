@@ -146,7 +146,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         () => setPrefs({ weather: p.weather === false })),
       inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
       step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
-        () => (syncTime ? syncTime(true) : Promise.resolve()))
+        () => (syncTime ? syncTime(true) : Promise.resolve())),
+      onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome')
     ]);
     if (hidden) rows.push(inHome('hidden', tr('Hidden Apps'), String(hidden), tr('Apps you’ve hidden, to show them again.'), 'general'));
     return { rows };

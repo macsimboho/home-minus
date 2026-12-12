@@ -478,6 +478,11 @@ void run_action(Action act, int arg, const char *id)
         toast(T("Syncing time\xE2\x80\xA6"), 2500);
         net_post("/api/time/sync", "{}", TAG_TIME_SYNC);
         break;
+    case ACT_SUPPRESS_HOME:
+        S.suppress_off = !S.suppress_off;
+        net_post("/api/prefs", S.suppress_off ? "{\"suppressStockHome\":false}" : "{\"suppressStockHome\":true}", 0);
+        settings_again();
+        break;
     default: break;
     }
 }

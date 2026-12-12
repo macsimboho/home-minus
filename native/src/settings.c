@@ -100,7 +100,7 @@ int settings_steps(Action act)
     switch (act) {
     case ACT_HOME_TOGGLE: case ACT_HOME_MODE: case ACT_DEFAULT_HOME: case ACT_STARTUP: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
     case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
-    case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC:
+    case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC: case ACT_SUPPRESS_HOME:
     case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO: case ACT_CC_TOGGLE: case ACT_CC_RESET:
         return 1;
     default:
@@ -251,6 +251,8 @@ void settings_page(int page, int index)
             T("Search and choose your city for the forecast."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
+        row(T("Free Stock Home RAM"), S.suppress_off ? T("Off") : T("On"), ACT_SUPPRESS_HOME, 0, 0,
+            T("Closes hidden LG Home in background while Home+ is active."));
         if (S.nhidden) {
             snprintf(v, sizeof v, "%d", S.nhidden);
             row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
