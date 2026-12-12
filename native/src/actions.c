@@ -483,6 +483,26 @@ void run_action(Action act, int arg, const char *id)
         net_post("/api/prefs", S.suppress_off ? "{\"suppressStockHome\":false}" : "{\"suppressStockHome\":true}", 0);
         settings_again();
         break;
+    case ACT_TRIM_SYSTEM:
+        S.trim_off = !S.trim_off;
+        net_post("/api/prefs", S.trim_off ? "{\"trimSystem\":false}" : "{\"trimSystem\":true}", 0);
+        settings_again();
+        break;
+    case ACT_BG_AIRPLAY:
+        S.bg_airplay = !S.bg_airplay;
+        net_post("/api/prefs", S.bg_airplay ? "{\"bgAirplay\":true}" : "{\"bgAirplay\":false}", 0);
+        settings_again();
+        break;
+    case ACT_BG_EPG:
+        S.bg_epg_off = !S.bg_epg_off;
+        net_post("/api/prefs", S.bg_epg_off ? "{\"bgEpg\":false}" : "{\"bgEpg\":true}", 0);
+        settings_again();
+        break;
+    case ACT_BG_IOT:
+        S.bg_iot_off = !S.bg_iot_off;
+        net_post("/api/prefs", S.bg_iot_off ? "{\"bgIot\":false}" : "{\"bgIot\":true}", 0);
+        settings_again();
+        break;
     case ACT_SYSINFO:
         sysinfo_open();
         break;

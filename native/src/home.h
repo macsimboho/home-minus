@@ -227,7 +227,8 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_YOUTUBE_LINK, ACT_YOUTUBE_UNLINK, ACT_SO_PAIR, ACT_SO_DIGIT, ACT_SO_CANCEL, ACT_SO_FORGET,
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
                ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_SUPPRESS_HOME,
-               ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE } Action;
+               ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE,
+               ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -334,7 +335,7 @@ typedef struct {
     char weather_kind[16], weather_city[48], weather_cond[64], weather_rest[192], weather_d1cond[64];
     Tex *weather_tex, *inputs_pill_tex;
     int weather_w, weather_h, inputs_pill_w, inputs_pill_h;
-    int sounds_off, suppress_off; /* focus sounds / stock home RAM trim switched off in Settings */
+    int sounds_off, suppress_off, trim_off, bg_airplay, bg_epg_off, bg_iot_off; /* focus sounds / root trim toggles */
     Uint32 idle_dim_ms, idle_off_ms; /* OLED idle stages (0 = default) */
     int noflash_active, noflash_available; /* available: LG's home page can be replaced, or the key filter can take Home */
     int settings_key, settings_key_available; /* the remote's Settings key opens the Control Center (key filter, LG Input Hook) */

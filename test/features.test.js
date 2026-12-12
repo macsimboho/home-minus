@@ -13,6 +13,7 @@ const createHomeSuppress = require('../service/homesuppress');
 const createScreensaver = require('../service/screensaver');
 const createSettings = require('../service/settings');
 const createSysInfo = require('../service/sysinfo');
+const createSysTrim = require('../service/systrim');
 const { requestOptions } = require('../service/net');
 const remove = require('../service/remove');
 const { configStore } = require('./helpers');
@@ -235,4 +236,41 @@ test('sysinfo: reports summary and closes safe background apps via clearMemory',
 
   const tile = await sys.control.read();
   assert.equal(tile.value, '355 MB free');
+});
+
+test('systrim: trims safe services + airplay by default only on root, and toggles cleanly', async () => {
+  const cmds = [];
+  const closed = [];
+  const baseDeps = {
+    luna: async (uri, params) => { closed.push({ uri, params }); return { returnValue: true }; },
+    log: () => {},
+    readConfig: () => ({ prefs: {} }),
+    foreground: () => 'com.github.pbalazaar.homeplus',
+    exec: async (bin, args) => { cmds.push([bin].concat(args)); return { ok: true, code: 0 }; }
+  };
+
+  const nonRoot = createSysTrim(Object.assign({}, baseDeps, { isRoot: () => false }));
+  assert.equal((await nonRoot.applyAll()).reason, 'not-root');
+  assert.equal(cmds.length, 0);
+
+  const root = createSysTrim(Object.assign({}, baseDeps, { isRoot: () => true }));
+  const res = await root.applyAll(null);
+  assert.equal(res.applied, true);
+  assert.equal(res.trimSystem, true);
+  assert.equal(res.bgAirplay, false);
+  assert.equal(res.bgEpg, true);
+  assert.equal(res.bgIot, true);
+  assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('preload-manager.service')));
+  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=60') && c.includes('vm.page-cluster=0')));
+  assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('airplay-adaptor.service')));
+  assert.ok(!cmds.some((c) => c.includes('iepg.service')), 'EPG stays on by default');
+  assert.ok(!cmds.some((c) => c.includes('iot-client.service')), 'ThinQ IoT stays on by default');
+  assert.deepEqual(closed[0], { uri: 'luna://com.webos.applicationManager/closeByAppId', params: { id: 'airplay' } });
+
+  cmds.length = 0;
+  await root.onPrefChange({ bgAirplay: true, bgEpg: false, bgIot: false, trimSystem: false });
+  assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'start' && c.includes('airplay-adaptor.service')));
+  assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iepg.service')));
+  assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iot-client.service')));
+  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=100')));
 });

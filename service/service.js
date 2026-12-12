@@ -2002,6 +2002,8 @@ const weather = require('./weather')({ log, readConfig, writeConfig, emit });
 weather.start();
 const homeSuppress = require('./homesuppress')({ luna, log, readConfig, isRoot, homeChooser, foreground: () => lastForeground });
 homeSuppress.start();
+const sysTrim = require('./systrim')({ luna, log, readConfig, isRoot, foreground: () => lastForeground });
+sysTrim.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
@@ -2207,6 +2209,9 @@ function setPrefs(b) {
   if (typeof b.ccBlurVideo === 'boolean') frameBlur = b.ccBlurVideo; /* (the panel open now too) */
   if (b.reduceTransparency === false) startFrames();
   if (b.suppressStockHome === true) homeSuppress.scheduleSoon(500);
+  if (typeof b.trimSystem === 'boolean' || typeof b.bgAirplay === 'boolean' || typeof b.bgEpg === 'boolean' || typeof b.bgIot === 'boolean') {
+    sysTrim.onPrefChange(b).catch(() => {});
+  }
   return cfg.prefs;
 }
 
