@@ -57,11 +57,17 @@ module.exports = function createSysTrim({
   }
 
   async function disableAirplay() {
+    if (foreground() === 'airplay') return;
     await stopUnits(AIRPLAY_UNITS);
-    if (foreground() !== 'airplay' && luna) {
+    if (luna) await luna('luna://airplay.service/exit', {}).catch(() => null);
+    await exec('killall', ['-KILL', 'airplay', 'homekit'], 3000);
+    if (luna) {
       await luna('luna://com.webos.applicationManager/closeByAppId', { id: 'airplay' }).catch(() => null);
+      const r = await luna('luna://com.webos.applicationManager/running', {}).catch(() => null);
+      const ap = (r && Array.isArray(r.running) ? r.running : []).find((a) => a && a.id === 'airplay');
+      const pid = ap && Number(ap.webprocessid || ap.processid);
+      if (pid > 1) await exec('kill', ['-KILL', String(pid)], 3000);
     }
-    await exec('killall', ['-TERM', 'airplay', 'homekit'], 3000);
   }
 
   async function disableIot() {

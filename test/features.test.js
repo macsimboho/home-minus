@@ -242,7 +242,11 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   const cmds = [];
   const closed = [];
   const baseDeps = {
-    luna: async (uri, params) => { closed.push({ uri, params }); return { returnValue: true }; },
+    luna: async (uri, params) => {
+      if (uri.endsWith('/running')) return { running: [{ id: 'airplay', webprocessid: '9833' }] };
+      closed.push({ uri, params });
+      return { returnValue: true };
+    },
     log: () => {},
     readConfig: () => ({ prefs: {} }),
     foreground: () => 'com.github.pbalazaar.homeplus',
@@ -263,9 +267,11 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('preload-manager.service')));
   assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=60') && c.includes('vm.page-cluster=0')));
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('airplay-adaptor.service')));
+  assert.ok(cmds.some((c) => c[0] === 'killall' && c[1] === '-KILL' && c.includes('homekit')));
+  assert.ok(cmds.some((c) => c[0] === 'kill' && c[1] === '-KILL' && c[2] === '9833'));
   assert.ok(!cmds.some((c) => c.includes('iepg.service')), 'EPG stays on by default');
   assert.ok(!cmds.some((c) => c.includes('iot-client.service')), 'ThinQ IoT stays on by default');
-  assert.deepEqual(closed[0], { uri: 'luna://com.webos.applicationManager/closeByAppId', params: { id: 'airplay' } });
+  assert.ok(closed.some((x) => x.uri.endsWith('/closeByAppId') && x.params.id === 'airplay'));
 
   cmds.length = 0;
   await root.onPrefChange({ bgAirplay: true, bgEpg: false, bgIot: false, trimSystem: false });
