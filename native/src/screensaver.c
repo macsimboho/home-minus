@@ -322,3 +322,55 @@ void on_weather_open(Result *r)
     S.qr_gen++;
     net_get_image("/api/weather/qr", TAG_QR, 0, S.qr_gen, 0, 0, 0, PRIO_NOW);
 }
+
+void sysinfo_open(void)
+{
+    int was_same = S.sheet.open && S.sheet.page == PAGE_SYSINFO;
+    int idx = was_same ? S.sheet.index : 0;
+    int parent = was_same ? S.sheet.parent : (S.at_page ? S.at_page : PAGE_ABOUT);
+    int p_idx = was_same ? S.sheet.parent_index : S.at_index;
+    sheet_open(T("System Status"));
+    sheet_body(T("Checking TV status\xE2\x80\xA6"));
+    S.sheet.page = PAGE_SYSINFO;
+    S.sheet.parent = parent;
+    S.sheet.parent_index = p_idx;
+    S.sheet.wide = 1;
+    sheet_add(T("Free Memory"), ACT_SYSINFO_CLEAR, 0, 0);
+    sheet_add(T("Refresh"), ACT_SYSINFO, 0, 0);
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+    if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+    net_get_json("/api/sysinfo", TAG_SYSINFO, 0, 0);
+}
+
+void on_sysinfo(Result *r)
+{
+    if (!S.sheet.open || S.sheet.page != PAGE_SYSINFO) return;
+    cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+    if (!o) {
+        sheet_body(T("Couldn\xE2\x80\x99t read system status."));
+        return;
+    }
+    const char *model = jstr(o, "model");
+    const char *ip = jstr(o, "ip");
+    const char *uptime = jstr(o, "uptime");
+    int avail = (int)jnum(o, "availMb");
+    int total = (int)jnum(o, "totalMb");
+    int swap_u = (int)jnum(o, "swapUsedMb");
+    int swap_t = (int)jnum(o, "swapTotalMb");
+    cJSON *df = cJSON_GetObjectItem(o, "diskFreeMb");
+    cJSON *dt = cJSON_GetObjectItem(o, "diskTotalMb");
+    int has_disk = df && dt && cJSON_IsNumber(df) && cJSON_IsNumber(dt);
+    int d_free = has_disk ? (int)df->valuedouble : 0;
+    int d_tot = has_disk ? (int)dt->valuedouble : 0;
+
+    char l1[192], l2[192], l3[128], l4[128], body[640];
+    text_fmt(l1, sizeof l1, T("Model: %s  \xC2\xB7  IP: %s"), model[0] ? model : "-", ip[0] ? ip : "-");
+    text_fmt(l2, sizeof l2, T("Free RAM: %d / %d MB  \xC2\xB7  Swap: %d / %d MB"), avail, total, swap_u, swap_t);
+    if (has_disk) text_fmt(l3, sizeof l3, T("Storage Free: %d / %d MB"), d_free, d_tot);
+    else l3[0] = 0;
+    text_fmt(l4, sizeof l4, T("Uptime: %s"), uptime[0] ? uptime : "-");
+    if (l3[0]) text_fmt(body, sizeof body, "%s\n%s\n%s\n%s", l1, l2, l3, l4);
+    else text_fmt(body, sizeof body, "%s\n%s\n%s", l1, l2, l4);
+    cJSON_Delete(o);
+    sheet_body(body);
+}

@@ -483,6 +483,17 @@ void run_action(Action act, int arg, const char *id)
         net_post("/api/prefs", S.suppress_off ? "{\"suppressStockHome\":false}" : "{\"suppressStockHome\":true}", 0);
         settings_again();
         break;
+    case ACT_SYSINFO:
+        sysinfo_open();
+        break;
+    case ACT_SYSINFO_CLEAR:
+        toast(T("Freeing memory\xE2\x80\xA6"), 2500);
+        net_post("/api/sysinfo/clear", "{}", TAG_SYSINFO_CLEAR);
+        break;
+    case ACT_SVC_RESTART:
+        toast(T("Restarting service\xE2\x80\xA6"), 4000);
+        net_post("/api/service/restart", "{}", TAG_SVC_RESTART);
+        break;
     default: break;
     }
 }

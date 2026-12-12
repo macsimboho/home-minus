@@ -102,6 +102,7 @@ int settings_steps(Action act)
     case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
     case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC: case ACT_SUPPRESS_HOME:
     case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO: case ACT_CC_TOGGLE: case ACT_CC_RESET:
+    case ACT_SVC_RESTART:
         return 1;
     default:
         return 0;
@@ -300,6 +301,8 @@ void settings_page(int page, int index)
         else text_fmt(keys, sizeof keys, "%s", T("Every remote key so far is one Home+ knows."));
         text_fmt(about, sizeof about, "%s\n%s\n%s", home, keys, T("MIT licence \xC2\xB7 github.com/pbalazaar/home-plus"));
         sheet_body(about);
+        row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
+        row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home+ service."));
         settings_row(T("Check for Updates"), S.svc_version, ACT_UPDATE_CHECK, 0, 1, 0);
         settings_desc(T("Check for a newer Home+ release."));
         settings_row(T("Automatic Update Checks"), S.updates_automatic ? T("On") : T("Off"), ACT_UPDATE_AUTO, 0, 0, 0);

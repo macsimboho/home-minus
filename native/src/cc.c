@@ -11,7 +11,7 @@ static const struct { const char *name; int icon; } CC_ICONS[] = { /* the servic
     { "sound", ICON_SOUND }, { "timer", ICON_TIMER }, { "input", ICON_INPUT }, { "recents", ICON_RECENTS },
     { "access", ICON_ACCESS }, { "settings", ICON_SETTINGS }, { "picture", ICON_PICTURE }, { "eye", ICON_EYE },
     { "soundMode", ICON_SOUND_MODE }, { "brightness", ICON_BRIGHTNESS }, { "energy", ICON_ENERGY }, { "game", ICON_GAME },
-    { "hdr", ICON_HDR }, { "ambient", ICON_AMBIENT }, { "capture", ICON_CAPTURE }, { "tv", ICON_TV },
+    { "hdr", ICON_HDR }, { "ambient", ICON_AMBIENT }, { "capture", ICON_CAPTURE }, { "tv", ICON_TV }, { "ram", ICON_RAM },
 };
 
 /* a control's name and value (whole: a long one scrolls while it has focus) */

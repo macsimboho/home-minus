@@ -46,7 +46,7 @@ function along(list, cur, dir) {
 const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dflt));
 
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
-  language = () => ({ languages: [] }), isOled = () => true, syncTime, control } = {}) { /* (/api/language's answer: English alone, without) */
+  language = () => ({ languages: [] }), isOled = () => true, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
   const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
   const inHome = (id, label, value, desc, page) => ({ id, kind: 'home', label, value, desc, page });
   // a pref that's on or off
@@ -176,7 +176,10 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   }
 
   const about = () => ({
-    rows: (updates ? [
+    rows: [
+      inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'about'),
+      step('restartService', tr('Restart Service'), '', tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
+    ].concat(updates ? [
       inHome('checkUpdates', tr('Check for Updates'), `Home+ ${version}`, tr('Check for a newer Home+ release.'), 'updates'),
       step('automaticUpdates', tr('Automatic Update Checks'), updates.state().automatic ? tr('On') : tr('Off'),
         tr('Check daily. Updates are installed in the Homebrew Channel.'), () => updates.act({ action: 'automatic', enabled: !updates.state().automatic }))

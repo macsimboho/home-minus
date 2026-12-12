@@ -56,7 +56,7 @@ const BRIGHTNESS = [20, 40, 60, 80, 100]; /* OLED Pixel Brightness, 0-100: the l
 const UNITS = { small: 1, wide: 2, large: 4 };
 const MAX_UNITS = 28;
 const DEFAULT_LAYOUT = [['power', 'large'], ['network', 'wide'], ['screenOff', 'wide'], ['sound', 'wide'], ['sleepTimer', 'wide'],
-  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['aspectRatio', 'wide'], ['lgQuickSettings', 'wide'],
+  ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['aspectRatio', 'wide'], ['clearRam', 'wide'], ['lgQuickSettings', 'wide'],
   ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
 
 /* extra: more catalogue entries ({ id, title, short, kind, icon, group, sizes, available(), read(), run() }),

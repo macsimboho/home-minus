@@ -264,8 +264,14 @@ test('settings: TV Settings opens LG\'s apps', async () => {
 test('settings: About says what the launcher says, and its QR codes, notices and Remove Home+ open in Home+', async () => {
   const about = await setup().page('about');
   assert.equal(about.body, 'Home+ 1.2.3, set up with Homebrew Channel\nMIT licence · github.com/pbalazaar/home-plus');
-  assert.deepEqual(about.rows.map((r) => [r.id, r.kind, r.page, !!r.destructive]), [['github', 'home', 'about', false],
-    ['report', 'home', 'about', false], ['acknowledgements', 'home', 'about', false], ['remove', 'home', 'about', true]]);
+  assert.deepEqual(about.rows.map((r) => [r.id, r.kind, r.page, !!r.destructive]), [
+    ['sysinfo', 'home', 'about', false],
+    ['restartService', 'step', undefined, false],
+    ['github', 'home', 'about', false],
+    ['report', 'home', 'about', false],
+    ['acknowledgements', 'home', 'about', false],
+    ['remove', 'home', 'about', true]
+  ]);
 });
 
 test('settings: only what\'s offered can be changed', async () => {

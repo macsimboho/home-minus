@@ -12,6 +12,7 @@ const createWeather = require('../service/weather');
 const createHomeSuppress = require('../service/homesuppress');
 const createScreensaver = require('../service/screensaver');
 const createSettings = require('../service/settings');
+const createSysInfo = require('../service/sysinfo');
 const { requestOptions } = require('../service/net');
 const remove = require('../service/remove');
 const { configStore } = require('./helpers');
@@ -186,4 +187,52 @@ test('homesuppress: closes stock Home safely only when all guards hold', async (
   const res = await hs.checkOnce(true);
   assert.equal(res.closed, true);
   assert.deepEqual(killed, [{ pid: 9775, sig: 'SIGTERM' }]);
+});
+
+test('sysinfo: reports summary and closes safe background apps via clearMemory', async () => {
+  const closedIds = [];
+  let hsCalls = 0;
+  let avail = 310;
+  const sys = createSysInfo({
+    luna: async (uri, params) => {
+      if (uri.endsWith('/running')) {
+        return {
+          running: [
+            { id: 'com.github.pbalazaar.homeplus' },
+            { id: 'com.webos.app.home' },
+            { id: 'com.webos.app.hdmi1' },
+            { id: 'youtube.leanback.v4' },
+            { id: 'netflix' }
+          ]
+        };
+      }
+      if (uri.endsWith('/closeByAppId')) {
+        closedIds.push(params.id);
+        avail += 45;
+        return { returnValue: true };
+      }
+      return { returnValue: true };
+    },
+    log: () => {},
+    device: () => ({ modelName: '43UP77006LB' }),
+    foreground: () => 'youtube.leanback.v4',
+    homeSuppress: { checkOnce: async () => { hsCalls++; return { closed: true }; } },
+    readMem: () => ({ availMb: avail, totalMb: 1071, swapUsedMb: 120, swapTotalMb: 512 }),
+    readDisk: async () => ({ freeMb: 850, totalMb: 1200 })
+  });
+
+  const s = await sys.summary();
+  assert.equal(s.model, '43UP77006LB');
+  assert.equal(s.availMb, 310);
+  assert.equal(s.diskFreeMb, 850);
+
+  const cleared = await sys.clearMemory();
+  assert.equal(cleared.returnValue, true);
+  assert.deepEqual(closedIds, ['netflix']);
+  assert.equal(hsCalls, 1);
+  assert.equal(cleared.closed, 2);
+  assert.equal(cleared.freedMb, 45);
+
+  const tile = await sys.control.read();
+  assert.equal(tile.value, '355 MB free');
 });

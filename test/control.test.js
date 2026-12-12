@@ -214,8 +214,8 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
   const { control } = fakeTv();
   assert.deepEqual(control.clean([{ id: 'nothing' }, { id: 'sound', size: 'large' }, { id: 'sound', size: 'wide' }, { id: 'recents', size: 'wide' }]),
     [{ id: 'sound', size: 'wide' }, { id: 'recents', size: 'small' }, { id: 'settings', size: 'small' }]);
-  assert.equal(control.clean([]).length, 12, 'nothing usable: the default');
-  assert.equal(control.clean('not a list').length, 12);
+  assert.equal(control.clean([]).length, 13, 'nothing usable: the default');
+  assert.equal(control.clean('not a list').length, 13);
   const many = ['power', 'network', 'screenOff', 'sound', 'sleepTimer', 'pictureMode', 'eyeComfort', 'soundMode', 'brightness', 'energySaving',
     'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: id === 'power' ? 'large' : 'wide' }));
   assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');

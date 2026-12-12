@@ -303,6 +303,24 @@ int handle_result(Result *r)
         toast(ok ? T("Clock updated") : T("Couldn\xE2\x80\x99t reach a time server"), 3000);
         break;
     }
+    case TAG_SYSINFO:
+        on_sysinfo(r);
+        break;
+    case TAG_SYSINFO_CLEAR: {
+        cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+        int closed = o ? (int)jnum(o, "closed") : 0;
+        int avail = o ? (int)jnum(o, "availMb") : 0;
+        cJSON_Delete(o);
+        char msg[128];
+        if (closed > 0) text_fmt(msg, sizeof msg, T("Closed %d background apps (%d MB free)"), closed, avail);
+        else text_fmt(msg, sizeof msg, T("Memory checked (%d MB free)"), avail);
+        toast(msg, 3500);
+        if (S.sheet.open && S.sheet.page == PAGE_SYSINFO) net_get_json("/api/sysinfo", TAG_SYSINFO, 0, 0);
+        break;
+    }
+    case TAG_SVC_RESTART:
+        toast(T("Home+ service restarted"), 3000);
+        break;
     case TAG_ICON:
         if (r->generation != S.generation || r->index >= S.napps) return 0; /* (an old list's) */
         {

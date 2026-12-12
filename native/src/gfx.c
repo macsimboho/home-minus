@@ -247,6 +247,15 @@ static int icon_inside(int kind, float x, float y)
         return sd_segment(x, y, 0, 0.01f, 0, -0.22f) < 0.058f ||
                sd_segment(x, y, 0, 0.01f, 0.18f, 0.08f) < 0.058f;
     }
+    case ICON_RAM: /* microchip / memory icon: outline + top/bottom pins + core */
+        if (in_ring_rrect(x, y, 0, 0, 0.27f, 0.22f, 0.06f, T)) return 1;
+        if (in_rrect(x, y, 0, 0, 0.11f, 0.08f, 0.02f)) return 1;
+        for (int p = -1; p <= 1; p++) {
+            float px = p * 0.14f;
+            if (sd_segment(x, y, px, -0.34f, px, -0.22f) < T * 0.5f ||
+                sd_segment(x, y, px, 0.22f, px, 0.34f) < T * 0.5f) return 1;
+        }
+        return 0;
     }
     return 0;
 }

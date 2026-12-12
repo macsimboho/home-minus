@@ -2002,13 +2002,14 @@ const weather = require('./weather')({ log, readConfig, writeConfig, emit });
 weather.start();
 const homeSuppress = require('./homesuppress')({ luna, log, readConfig, isRoot, homeChooser, foreground: () => lastForeground });
 homeSuppress.start();
+const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
 // TMDB's key, Trakt's and YouTube's clients, a manual Jellyfin server address, and Emby's sign-in, entered on a phone: a page on the local network while the launcher shows its QR code
 const keysPage = require('./keys')({ tmdb, trakt, youtube, jellyfin: media.jellyfin, emby: media.emby, log, emit });
 const about = require('./about')({ version: pkg.version, language: lang.tag });
 const ambient = require('./ambient')({ luna, log });
-const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient, openQuickSettings: quickSettings, isOled: () => deviceInfo.isOled }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
+const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient.concat([sysinfo.control]), openQuickSettings: quickSettings, isOled: () => deviceInfo.isOled }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
 const picCapture = ambient.find((c) => c.id === 'screenCapture'); /* Blur Over Video pauses it */
 
 // An app's own clickable recommendations, or TMDB's popular/trending fallback,
@@ -2219,7 +2220,8 @@ const settings = require('./settings')({
   accounts: () => ({ stremio: stremioStatus(), trakt: trakt.status(), jellyfin: media.jellyfin.status(), plex: media.plex.status(), emby: media.emby.status(),
     tmdb: tmdb.status(), youtube: youtube.status(), stremioOrigin: stremioOrigin.status() }),
   version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled,
-  syncTime: (force) => timeSync.syncNow(force), control
+  syncTime: (force) => timeSync.syncNow(force), control,
+  restartService: () => { log('service restart requested'); setTimeout(() => process.exit(0), 200); }
 });
 
 async function handleApi(req, res) {
@@ -2340,6 +2342,14 @@ async function handleApi(req, res) {
       return res.end(qrBuf);
     }
     if (url.pathname === '/api/time/sync' && req.method === 'POST') return sendJSON(res, 200, await timeSync.syncNow(true));
+    if (url.pathname === '/api/sysinfo') return sendJSON(res, 200, await sysinfo.summary());
+    if (url.pathname === '/api/sysinfo/clear' && req.method === 'POST') return sendJSON(res, 200, await sysinfo.clearMemory());
+    if (url.pathname === '/api/service/restart' && req.method === 'POST') {
+      log('service restart requested');
+      sendJSON(res, 200, { returnValue: true });
+      setTimeout(() => process.exit(0), 200);
+      return;
+    }
     const code = /^\/api\/about\/qr\/([^/]+)$/.exec(url.pathname);
     if (code) { /* QR codes for a phone: Home+'s GitHub page, compatibility report, translation correction (about.js) */
       const png = about.qrPng(code[1]);
