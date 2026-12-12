@@ -55,7 +55,7 @@ int update(float dt)
     language_tick();
     updates_tick();
     int row = S.focus / COLS;
-    approach(&S.scrolled, row > 0 ? 1.0f : 0.0f, 10, dt, &anim);
+    float scrolled_target = row > 0 ? 1.0f : 0.0f;
     S.scroll_target = row == 0 ? 0 : 380 - (GRID_TOP + row * ROW_H);
     if (row > 0) {
         /* don't scroll past the point where the last row (and its label) sits at the
@@ -65,6 +65,7 @@ int update(float dt)
         if (S.scroll_target < lowest) S.scroll_target = lowest;
     }
     spring(&S.scroll, &S.scroll_v, S.scroll_target, 0.5f, 1.0f, dt, &anim);
+    spring(&S.scrolled, &S.scrolled_v, scrolled_target, 0.5f, 1.0f, dt, &anim);
 
     /* the Top Shelf belongs to the last top-row app focused, also while it shows
      * Continue Watching: scrolled below the dock, its picture stays behind, blurred */

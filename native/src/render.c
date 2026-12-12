@@ -205,7 +205,7 @@ static const char *FS_GLASS =
     "uniform float u_focus;\n"
     "uniform vec4 u_tint;\n"
     "uniform float u_alpha;\n"
-    "uniform vec2 u_behind;\n" /* what it sits on, as shown: how blurred, and how bright next to the backdrop */
+    "uniform vec4 u_behind;\n" /* x: how blurred, y: how bright next to backdrop, z: flatten into blurred backdrop */
     "vec2 to_uv(vec2 p) { return vec2(p.x / u_view.x, 1.0 - p.y / u_view.y); }\n"
     "void main() {\n"
     "    vec2 h = u_rect.zw * 0.5;\n"
@@ -217,12 +217,13 @@ static const char *FS_GLASS =
     "    float band = clamp(min(h.x, h.y) * 0.9, 6.0, 24.0);\n" /* width of the rounded bevel: narrow, like tvOS's */
     "    vec3 col;\n"
     "    float bevel = 0.0, facing = 0.0, rim = 0.0;\n"
+    "    float glass = 1.0 - u_behind.z;\n"
     "    if (depth < band) {\n"
     "        vec2 n = vec2(sd_round(p + vec2(1.0, 0.0), h, u_radius) - sd_round(p - vec2(1.0, 0.0), h, u_radius),\n"
     "                      sd_round(p + vec2(0.0, 1.0), h, u_radius) - sd_round(p - vec2(0.0, 1.0), h, u_radius));\n"
     "        n /= max(length(n), 0.0001);\n" /* outward normal */
     "        float t = clamp(1.0 - depth / band, 0.0, 1.0);\n" /* 1 at the rim, 0 past the bevel */
-    "        bevel = t * t;\n" /* a gentle profile: the picture bends without smearing into streaks */
+    "        bevel = t * t * glass;\n" /* a gentle profile: the picture bends without smearing into streaks */
     "        vec2 sp = v_px - n * (bevel * band * 0.9 * u_lens);\n" /* sample further in: the edge magnifies */
     "        vec2 uv = to_uv(sp);\n"
     "        col = texture2D(u_soft, uv).rgb;\n"
@@ -233,7 +234,7 @@ static const char *FS_GLASS =
     "            col = mix(col, sharp, clear);\n"
     "        }\n"
     "        facing = dot(n, u_light);\n"
-    "        rim = 1.0 - smoothstep(0.0, 2.5, depth);\n"
+    "        rim = (1.0 - smoothstep(0.0, 2.5, depth)) * glass;\n"
     "    } else {\n" /* past the bevel (and the rim, at most 2.5 px in): the backdrop straight through */
     "        vec2 uv = to_uv(v_px);\n"
     "        col = texture2D(u_soft, uv).rgb;\n"
@@ -243,7 +244,7 @@ static const char *FS_GLASS =
     "    col *= u_behind.y;\n"
     "    col *= 1.0 - 0.10 * bevel * u_legible;\n" /* saturated tiles pulled into the rim stay quiet */
     "    float lum = dot(col, vec3(0.299, 0.587, 0.114));\n"
-    "    col *= 1.0 - 0.35 * smoothstep(0.35, 0.75, lum) * (0.5 + 0.5 * u_legible);\n"
+    "    col *= 1.0 - 0.35 * smoothstep(0.35, 0.75, lum) * (0.5 + 0.5 * u_legible) * glass;\n"
     "    col = mix(col, u_tint.rgb, u_tint.a);\n"
     /* a faint rim, even all round; it only flares where it faces the light (a corner,
      * with light from a corner), with a weaker glint on the far side. No band of
@@ -903,7 +904,7 @@ void r_glass(const Glass *g)
 {
     if (g->alpha <= 0 || g->w <= 0 || g->h <= 0) return;
     if (noting(7, NULL, (float[]){ g->x, g->y, g->w, g->h, g->radius, g->legible, g->lens, g->light_x, g->light_y, g->focus,
-                                   g->alpha, g->tr, g->tg, g->tb, g->ta, g->blurred, g->dimmed, R.used }, 18))
+                                   g->alpha, g->tr, g->tg, g->tb, g->ta, g->blurred, g->dimmed, g->flat, R.used }, 19))
         return;
     use(&R.glass);
     bind_tex(1, R.soft[R.used].tex);
@@ -917,7 +918,7 @@ void r_glass(const Glass *g)
     gl.Uniform1f(R.glass.focus, g->focus);
     gl.Uniform4f(R.glass.tint, g->tr / 255.0f, g->tg / 255.0f, g->tb / 255.0f, g->ta / 255.0f);
     gl.Uniform1f(R.glass.alpha, g->alpha);
-    gl.Uniform2f(R.glass.behind, g->blurred, 1 - g->dimmed);
+    gl.Uniform4f(R.glass.behind, g->blurred, 1 - g->dimmed, g->flat, 0);
     quad(&R.glass, g->x, g->y, g->w, g->h);
 }
 

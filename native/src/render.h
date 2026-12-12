@@ -106,6 +106,7 @@ typedef struct {
     Uint8 tr, tg, tb, ta;    /* tint mixed over the glass */
     float blurred, dimmed;   /* what it sits on, as shown: blurred (0..1) and dimmed (0..1) next to the
                                 backdrop it refracts; 0, 0: the backdrop itself */
+    float flat;              /* 0..1: 0 normal Liquid Glass, 1 pure blurred backdrop (no bevel/rim/contrast) */
 } Glass;
 void r_glass(const Glass *g);
 /* The light glass catches (r_glass's rim glint, glow and shade, the light coming from light_x, light_y) over

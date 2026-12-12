@@ -379,7 +379,7 @@ typedef struct {
     char origin_title[64], origin_typed[5];
     int moving;
     float scroll, scroll_v, scroll_target; /* grid y offset */
-    float scrolled;              /* 0 at the top row, 1 below it */
+    float scrolled, scrolled_v;            /* 0 at the top row, 1 below it */
     int shelf_cur;               /* the item whose Top Shelf it is */
     /* The Top Shelf shows a page: an app's own (its name), or one of its carousel's titles
      * (rail -1: the app's own; -2: none, its carousel left). The next page waits until its

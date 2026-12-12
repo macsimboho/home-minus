@@ -88,7 +88,7 @@ void glass(const Glass *g)
     float a = g->alpha * (g->lens < 1 ? g->lens : 1);
     r_shape(g->x, g->y, g->w, g->h, g->radius, 38, 38, 44, (Uint8)(245 * a), 0, 1, 1);
     if (g->focus > 0.01f) r_shape(g->x, g->y, g->w, g->h, g->radius, 255, 255, 255, (Uint8)(60 * g->focus * a), 0, 1, 1);
-    r_shape(g->x, g->y, g->w, g->h, g->radius, 255, 255, 255, (Uint8)(50 * a), 1.5f, 1, 1); /* a hairline edge */
+    r_shape(g->x, g->y, g->w, g->h, g->radius, 255, 255, 255, (Uint8)(50 * a * (1 - g->flat)), 1.5f, 1, 1); /* a hairline edge */
 }
 
 /* A shadow under glass at full strength: only what shows around it (Reduce Transparency's panel lets a little through) */
@@ -460,30 +460,47 @@ static void draw_tile(int i, int backdrop)
 /* Everything below the overlays. backdrop: the copy the glass refracts. */
 static void draw_scene(int backdrop)
 {
-    Uint8 shelf_a = (Uint8)(255 * (1 - S.scrolled));
+    float t = S.scrolled, dock_y = DOCK_Y + S.scroll, dock_a = 1 - t;
+    Uint8 shelf_a = (Uint8)(S.reduce_transparency ? 255 * dock_a : 255);
     /* The backdrop (what glass refracts, and what's blurred below the dock) keeps the
      * picture at full strength and never holds its own blur: blurring last frame's blur
      * smeared it wider every frame. */
-    draw_shelf_art(backdrop ? 255 : shelf_a, backdrop);
-    if (S.scrolled > 0.004f && !backdrop) { /* below the dock the picture stays, blurred and dimmed, so the apps stand out */
-        r_backdrop_image(1, (Uint8)(255 * S.scrolled), (Uint8)(BLUR_DIM * S.scrolled));
+    if (backdrop || t < 0.999f) draw_shelf_art(backdrop ? 255 : shelf_a, backdrop);
+    if (!backdrop && (t >= 0.999f || (S.reduce_transparency && t > 0.004f))) {
+        /* below the dock the picture stays, blurred and dimmed, so the apps stand out */
+        Uint8 ba = (Uint8)(t >= 0.999f ? 255 : 255 * t);
+        Uint8 bd = (Uint8)(t >= 0.999f ? BLUR_DIM : BLUR_DIM * t);
+        r_backdrop_image(1, ba, bd);
     }
     /* the shelf's content leaves faster than the grid arrives, drifting up behind it */
     r_translate(0, 0.35f * S.scroll);
-    draw_shelf_content((Uint8)(255 * fmaxf(0, 1 - 2.5f * S.scrolled)), backdrop);
+    draw_shelf_content((Uint8)(255 * fmaxf(0, 1 - 2.5f * t)), backdrop);
     r_translate(0, 0);
-    /* Scrolling down, the dock's glass grows to the screen's edges and frosts over: it
-     * becomes the blurred background the grid sits on, crossfading into it at the end.
-     * (Its stand-in in the backdrop stays out meanwhile: blurred, it made a white band.) */
-    float dock_y = DOCK_Y + S.scroll, dock_a = 1 - S.scrolled, t = smooth01(0, 1, S.scrolled);
+    /* Scrolling down, the dock's glass grows on the same spring to the screen's edges,
+     * gently frosts and dims, and melts into the fullscreen blurred backdrop with no seam. */
     if (t < 0.999f) {
-        float gx = DOCK_X * (1 - t), gy = dock_y * (1 - t), gw = W - 2 * gx, gh = dock_y + DOCK_H + (H - dock_y - DOCK_H) * t - gy;
-        float rad = (TILE_R + PAD) * (1 - t), ga = t < 0.75f ? 1 : 1 - (t - 0.75f) / 0.25f;
-        if (!backdrop && t <= 0.004f) glass_shadow(gx, gy, gw, gh, rad, 40, 14, 0.3f); /* only at rest: it'd be a big moving blur */
-        /* clear while it's the dock (its icons are opaque), frosted as soon as it moves: growing
-         * towards the whole screen, the clear glass's sharp, colour-split edge (four texture
-         * reads a pixel against one) dropped frames on the TV */
-        if (!backdrop || t <= 0.004f) panel(backdrop, gx, gy, gw, gh, rad, smooth01(0, 0.15f, t), 0, ga);
+        float gx = DOCK_X * (1 - t), gy = DOCK_Y * (1 - t), gw = W - 2 * gx;
+        float gb = (DOCK_Y + DOCK_H) * (1 - t) + H * t, gh = gb - gy;
+        float rad = (TILE_R + PAD) * (1 - t);
+        float sa = 0.3f * fmaxf(0, 1 - 4 * t);
+        if (!backdrop && sa > 0.004f) glass_shadow(gx, gy, gw, gh, rad, 40, 14, sa);
+        if (!backdrop) {
+            if (S.reduce_transparency) {
+                float ga = 1 - smooth01(0.65f, 1.0f, t);
+                if (ga > 0.004f) {
+                    Glass g = { gx, gy, gw, gh, rad, 1, 1, -0.6f, -0.8f, 0, ga, 0, 0, 0, 0, 0, 0, smooth01(0.40f, 0.96f, t) };
+                    glass(&g);
+                }
+            } else {
+                float leg = smooth01(0, 0.55f, t);
+                float flat = smooth01(0.40f, 0.96f, t);
+                Glass g = { gx, gy, gw, gh, rad, leg, 1.0f - flat, -0.6f, -0.8f, 0, 1,
+                            0, 0, 0, 0, 0, (BLUR_DIM / 255.0f) * t, flat };
+                glass(&g);
+            }
+        } else if (t <= 0.004f) {
+            panel(backdrop, gx, gy, gw, gh, rad, 0, 0, 1);
+        }
     }
     if (!backdrop && S.chevron_a > 0.004f && dock_a > 0.004f) { /* tvOS's chevron, 30 px above the dock */
         float cs = 56, cx = (W - cs) / 2, cy = dock_y - 30 - cs / 2;
