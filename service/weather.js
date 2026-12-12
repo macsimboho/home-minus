@@ -4,6 +4,7 @@
 
 const https = require('https');
 const http = require('http');
+const { requestOptions } = require('./net');
 
 const DEFAULT_LOC = { city: 'Kyiv', lat: 50.4501, lon: 30.5234 };
 const TTL_MS = 30 * 60 * 1000;
@@ -13,7 +14,7 @@ function fetchJson(url) {
     const mod = url.startsWith('https:') ? https : http;
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const req = mod.get(url, { timeout: 5000 }, (res) => {
+    const req = mod.request(requestOptions(url, { method: 'GET', timeout: 5000 }), (res) => {
       if (res.statusCode !== 200) { res.resume(); return finish(null); }
       let buf = '';
       res.setEncoding('utf8');
@@ -24,6 +25,7 @@ function fetchJson(url) {
     });
     req.on('timeout', () => { req.destroy(); finish(null); });
     req.on('error', () => finish(null));
+    req.end();
   });
 }
 

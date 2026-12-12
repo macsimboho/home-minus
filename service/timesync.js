@@ -5,6 +5,7 @@
 
 const https = require('https');
 const http = require('http');
+const { requestOptions } = require('./net');
 
 const PROBES = [
   'https://clients3.google.com/generate_204',
@@ -17,7 +18,7 @@ function fetchDateEpoch(url) {
     const mod = url.startsWith('https:') ? https : http;
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const req = mod.request(url, { method: 'HEAD', timeout: 4000 }, (res) => {
+    const req = mod.request(requestOptions(url, { method: 'HEAD', timeout: 4000 }), (res) => {
       res.resume();
       const raw = res.headers && res.headers.date;
       const ms = raw ? Date.parse(raw) : NaN;

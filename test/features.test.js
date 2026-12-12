@@ -11,6 +11,8 @@ const createTimeSync = require('../service/timesync');
 const createWeather = require('../service/weather');
 const createScreensaver = require('../service/screensaver');
 const createSettings = require('../service/settings');
+const { requestOptions } = require('../service/net');
+const remove = require('../service/remove');
 const { configStore } = require('./helpers');
 
 test('timesync: calls setSystemTime when TV clock drift exceeds 15s', async () => {
@@ -61,7 +63,7 @@ test('weather: resolves city + forecast via Open-Meteo and caches location', asy
 
 test('screensaver: QR upload endpoint stores and deletes photos', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-saver-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => remove.rmSync(dir, { recursive: true, force: true }));
   let emitted = 0;
   const sv = createScreensaver({ dir: () => dir, log: () => {}, emit: () => { emitted++; } });
   const info = await sv.open();
@@ -71,7 +73,7 @@ test('screensaver: QR upload endpoint stores and deletes photos', async (t) => {
 
   const sample = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(0x41)]);
   await new Promise((resolve, reject) => {
-    const req = http.request(`${info.url}/upload`, { method: 'POST', headers: { 'X-Filename': 'test-photo.jpg' } }, (res) => {
+    const req = http.request(requestOptions(`${info.url}/upload`, { method: 'POST', headers: { 'X-Filename': 'test-photo.jpg', 'Content-Length': sample.length } }), (res) => {
       assert.equal(res.statusCode, 200);
       res.resume();
       res.on('end', resolve);
