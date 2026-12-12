@@ -510,13 +510,13 @@ static void draw_toast(void)
 static void draw_prompts(void)
 {
     if (S.sheet.open || S.recents.open || S.cc.t > 0.05f || S.saver_a > 0.05f || S.idle_stage >= 2 || S.launching) return;
-    enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY, P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_N };
+    enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY,
+           P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_HOLD_TRACK, P_HOLD_ARC, P_MINI_CLOCK, P_N };
     static Tex *pt[P_N];
     static int pw[P_N], ph[P_N];
     static unsigned seen;
     if (lang_stale(&seen)) {
-        for (int i = 0; i <= P_OPEN_KEY; i++) tex_free(&pt[i]);
-        pt[P_HOLD_KEY] = NULL;
+        for (int i = 0; i <= P_HOLD_KEY; i++) tex_free(&pt[i]);
     }
     if (!pt[P_OK]) {
         pt[P_OK] = text_render(S.f_medium, 21, T("Open"), 180, &pw[P_OK], &ph[P_OK]);
@@ -527,16 +527,21 @@ static void draw_prompts(void)
         pt[P_APPS] = text_render(S.f_medium, 21, T("Apps"), 180, &pw[P_APPS], &ph[P_APPS]);
         pt[P_SELECT] = text_render(S.f_medium, 21, T("Select"), 180, &pw[P_SELECT], &ph[P_SELECT]);
         pt[P_OPEN_KEY] = text_render(S.f_bold, 16, T("OK"), 80, &pw[P_OPEN_KEY], &ph[P_OPEN_KEY]);
+        pt[P_HOLD_KEY] = text_render(S.f_bold, 13, T("OK"), 80, &pw[P_HOLD_KEY], &ph[P_HOLD_KEY]);
     }
-    if (!pt[P_HOLD_KEY]) {
-        pt[P_HOLD_KEY] = pt[P_OPEN_KEY];
-        pw[P_HOLD_KEY] = pw[P_OPEN_KEY], ph[P_HOLD_KEY] = ph[P_OPEN_KEY];
+    if (!pt[P_BACK_ICON]) {
         pt[P_BACK_ICON] = gfx_icon(ICON_REM_BACK, 48);
         pt[P_DPAD_ICON] = gfx_icon(ICON_REM_DPAD, 48);
         pt[P_DOWN_ICON] = gfx_icon(ICON_REM_DOWN, 48);
+        pt[P_HOLD_TRACK] = gfx_icon(ICON_HOLD_TRACK, 64);
+        pt[P_HOLD_ARC] = gfx_icon(ICON_HOLD_ARC, 64);
+        pt[P_MINI_CLOCK] = gfx_icon(ICON_MINI_CLOCK, 48);
         pw[P_BACK_ICON] = ph[P_BACK_ICON] = 22;
         pw[P_DPAD_ICON] = ph[P_DPAD_ICON] = 24;
         pw[P_DOWN_ICON] = ph[P_DOWN_ICON] = 20;
+        pw[P_HOLD_TRACK] = ph[P_HOLD_TRACK] = 40;
+        pw[P_HOLD_ARC] = ph[P_HOLD_ARC] = 40;
+        pw[P_MINI_CLOCK] = ph[P_MINI_CLOCK] = 16;
     }
     int keys[3], labs[3], hold[3] = { 0 }, count = 0;
     if (S.moving) {
@@ -560,22 +565,40 @@ static void draw_prompts(void)
     if (!count) return;
     float alpha = 1.0f - fminf(fmaxf(S.toast_t, 0), 1);
     if (alpha < 0.05f) return;
-    float h = 40, y = H - 50, rx = RIGHT;
+    float hp = 0.0f; /* live feedback as user actually holds OK */
+    if (S.ok_down && !S.ok_long) {
+        hp = fminf(1.0f, fmaxf(0.0f, (SDL_GetTicks() - S.ok_down - 180) / (float)(LONG_PRESS_MS - 180)));
+    }
+    float h = 44, y = H - 54, rx = RIGHT;
     for (int i = count - 1; i >= 0; i--) {
         int ki = keys[i], li = labs[i];
-        float kbw = fmaxf(34.0f, pw[ki] + 16), kbh = 26;
-        float pad_l = hold[i] ? 10 : 7;
-        float item_w = pad_l + kbw + 10 + pw[li] + 16;
+        float kbw = hold[i] ? 30.0f : fmaxf(34.0f, pw[ki] + 16), kbh = hold[i] ? 30.0f : 26.0f;
+        float slot_w = hold[i] ? 40.0f : kbw;
+        float pad_l = hold[i] ? 7.0f : 8.0f;
+        float item_w = pad_l + slot_w + 10 + pw[li] + 16;
         float ix = rx - item_w;
         r_shape(ix, y, item_w, h, h / 2, 16, 18, 26, (Uint8)(165 * alpha), 0, 1, 1);
         r_shape(ix, y, item_w, h, h / 2, 255, 255, 255, (Uint8)(38 * alpha), 1.0f, 1, 1);
-        float kx = ix + pad_l, ky = y + (h - kbh) / 2;
-        if (hold[i]) { /* outer halo ring around OK pill signals Hold OK cleanly */
-            r_shape(kx - 4, ky - 4, kbw + 8, kbh + 8, 12, 255, 255, 255, (Uint8)(195 * alpha), 2.0f, 1, 1);
+        float sx = ix + pad_l, cy = y + h / 2.0f;
+        float kx = sx + (slot_w - kbw) / 2.0f, ky = cy - kbh / 2.0f;
+        if (hold[i]) {
+            float ring_d = 40.0f, rkx = sx + (slot_w - ring_d) / 2.0f, rky = cy - ring_d / 2.0f;
+            Uint8 tr = hp > 0.02f ? (Uint8)(255 - 239 * hp) : 255;
+            Uint8 tg = hp > 0.02f ? (Uint8)(255 - 23 * hp) : 255;
+            Uint8 tb = hp > 0.02f ? (Uint8)(255 - 11 * hp) : 255;
+            r_image(pt[P_HOLD_TRACK], rkx, rky, ring_d, ring_d, tr, tg, tb, (Uint8)((55 + 200 * hp) * alpha), 0);
+            r_image(pt[P_HOLD_ARC], rkx, rky, ring_d, ring_d, tr, tg, tb, (Uint8)(240 * alpha), 0);
+            r_shape(kx, ky, kbw, kbh, kbw / 2.0f, 240, 242, 246, (Uint8)(235 * alpha), 0, 1, 1);
+            r_image(pt[ki], kx + (kbw - pw[ki]) / 2.0f, ky + (kbh - ph[ki]) / 2.0f, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
+            /* mini clock badge seated cleanly in the open top-right quadrant of the arc */
+            float mcx = sx + slot_w - 13.0f, mcy = cy - 17.0f;
+            r_shape(mcx - 1, mcy - 1, 18, 18, 9, 16, 18, 26, (Uint8)(245 * alpha), 0, 1, 1);
+            r_image(pt[P_MINI_CLOCK], mcx, mcy, 16, 16, tr, tg, tb, (Uint8)(245 * alpha), 0);
+        } else {
+            r_shape(kx, ky, kbw, kbh, 9, 240, 242, 246, (Uint8)(230 * alpha), 0, 1, 1);
+            r_image(pt[ki], kx + (kbw - pw[ki]) / 2.0f, ky + (kbh - ph[ki]) / 2.0f, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
         }
-        r_shape(kx, ky, kbw, kbh, 9, 240, 242, 246, (Uint8)(230 * alpha), 0, 1, 1);
-        r_image(pt[ki], kx + (kbw - pw[ki]) / 2, ky + (kbh - ph[ki]) / 2, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
-        r_image(pt[li], kx + kbw + 10, y + (h - ph[li]) / 2, (float)pw[li], (float)ph[li], 240, 242, 246, (Uint8)(220 * alpha), 0);
+        r_image(pt[li], sx + slot_w + 10, y + (h - ph[li]) / 2.0f, (float)pw[li], (float)ph[li], 240, 242, 246, (Uint8)(220 * alpha), 0);
         rx = ix - 12;
     }
 }

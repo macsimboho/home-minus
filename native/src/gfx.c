@@ -233,6 +233,20 @@ static int icon_inside(int kind, float x, float y)
     }
     case ICON_REM_DOWN: /* LG D-pad down chevron */
         return sd_segment(x, y, -0.26f, -0.10f, 0, 0.16f) < 0.058f || sd_segment(x, y, 0, 0.16f, 0.26f, -0.10f) < 0.058f;
+    case ICON_HOLD_TRACK: { /* full circular progress track */
+        float rr = sqrtf(x * x + y * y);
+        return fabsf(rr - 0.43f) < 0.036f;
+    }
+    case ICON_HOLD_ARC: { /* 270-degree open arc, top-right open for mini clock, clean flush ends (no end bulb) */
+        float rr = sqrtf(x * x + y * y);
+        return fabsf(rr - 0.43f) < 0.038f && !(x > -0.02f && y < 0.02f);
+    }
+    case ICON_MINI_CLOCK: { /* crisp mini clock face + hands */
+        float rr = sqrtf(x * x + y * y);
+        if (fabsf(rr - 0.37f) < 0.072f) return 1;
+        return sd_segment(x, y, 0, 0.01f, 0, -0.22f) < 0.058f ||
+               sd_segment(x, y, 0, 0.01f, 0.18f, 0.08f) < 0.058f;
+    }
     }
     return 0;
 }
