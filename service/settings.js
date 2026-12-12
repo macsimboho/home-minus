@@ -144,6 +144,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
       step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 })),
       step('weatherWidget', tr('Weather Widget'), p.weather === false ? tr('Off') : tr('On'), tr('Show current temperature next to the clock.'),
         () => setPrefs({ weather: p.weather === false })),
+      inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
       step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
         () => (syncTime ? syncTime(true) : Promise.resolve()))
     ]);

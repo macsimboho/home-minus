@@ -247,6 +247,8 @@ void settings_page(int page, int index)
         row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 0, T("The clock at the top right."));
         row(T("Weather Widget"), S.weather_off ? T("Off") : T("On"), ACT_WEATHER_PREF, 0, 0,
             T("Show current temperature next to the clock."));
+        row(T("Weather Location"), S.weather_city, ACT_WEATHER_QR, 0, 1,
+            T("Search and choose your city for the forecast."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
         if (S.nhidden) {

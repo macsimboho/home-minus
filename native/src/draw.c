@@ -41,7 +41,8 @@ void home_texts(void)
     }
     static const char *const top_hints[TOP_COUNT] = {
         TN("OK opens Control Center"),
-        TN("OK opens Inputs")
+        TN("OK opens Inputs"),
+        TN("OK opens Weather")
     };
     for (int i = 0; i < TOP_COUNT; i++) {
         tex_free(&S.top_hint[i]);
@@ -222,19 +223,29 @@ static void draw_clock(Uint8 alpha, int backdrop)
 {
     if (!alpha) return;
     float o_cc = fminf(fmaxf(S.cc.t, 0), 1);
-    /* Weather pill (passive, left of Inputs pill) */
-    if (!S.weather_off && S.weather_ok && S.weather_tex && o_cc < 0.99f) {
-        float wa = alpha / 255.0f * (1 - o_cc);
-        float wpw = S.weather_w + 54, wx = top_btn_x(TOP_INPUTS) - 16 - wpw, wy = TOP_Y;
-        if (!backdrop) r_shadow(wx, wy, wpw, BAR, BAR / 2.0f, 12, 4, 0.22f * wa);
-        panel(backdrop, wx, wy, wpw, BAR, BAR / 2.0f, 1, 0, wa);
+    /* Weather widget pill (interactive, left of Inputs pill) */
+    if (weather_shown() && o_cc < 0.99f) {
+        float k = S.top_s[TOP_WEATHER], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k, wa = alpha / 255.0f * (1 - o_cc);
+        float w0 = top_btn_w(TOP_WEATHER), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_WEATHER) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
+        if (k > 0.01f) {
+            float dx, dy;
+            sway(&dx, &dy);
+            cx += dx * k;
+            cy += dy * k;
+        }
+        float wx = cx - pw / 2, wy = cy - ph / 2;
+        if (!backdrop) r_shadow(wx, wy, pw, ph, ph / 2, k > 0.01f ? 16 : 12, k > 0.01f ? 6 : 4, (0.22f + 0.13f * k) * wa);
+        panel(backdrop, wx, wy, pw, ph, ph / 2, 1, k, wa);
+        if (g > 0.01f) r_shape(wx, wy, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * (1 - o_cc) * g), 0, 1, 1);
         Uint8 dr = 255, dg = 205, db = 80;
         if (!strcmp(S.weather_kind, "rain") || !strcmp(S.weather_kind, "storm")) dr = 110, dg = 185, db = 255;
         else if (!strcmp(S.weather_kind, "snow")) dr = 220, dg = 238, db = 255;
         else if (!strcmp(S.weather_kind, "cloud")) dr = 200, dg = 208, db = 220;
         else if (!strcmp(S.weather_kind, "moon")) dr = 165, dg = 175, db = 255;
-        r_shape(wx + 20, wy + (BAR - 10) / 2.0f, 10, 10, 5, dr, dg, db, (Uint8)(235 * wa), 0, 1, 1);
-        draw_text(S.weather_tex, S.weather_w, S.weather_h, wx + 38, wy + (BAR - S.weather_h) / 2.0f, (Uint8)(TEXT_STATIC * wa));
+        r_shape(wx + 20 * sc, cy - 5 * sc, 10 * sc, 10 * sc, 5 * sc, dr, dg, db, (Uint8)(235 * (1 - o_cc) * alpha / 255.0f), 0, 1, 1);
+        Uint8 tc = (Uint8)(255 - 227 * g);
+        r_image(S.weather_tex, wx + 38 * sc, cy - S.weather_h / 2.0f, (float)S.weather_w, (float)S.weather_h,
+                tc, tc, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
     }
     /* Inputs switcher widget pill (left of Clock capsule) */
     if (o_cc < 0.99f) {

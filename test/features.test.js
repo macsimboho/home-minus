@@ -61,6 +61,38 @@ test('weather: resolves city + forecast via Open-Meteo and caches location', asy
   assert.ok(fetched.some((u) => u.includes('open-meteo.com')));
 });
 
+test('weather: searchCity + setLocation updates city, forecast and triggers QR server', async (t) => {
+  const store = configStore({});
+  let emitted = 0;
+  const w = createWeather({
+    log: () => {},
+    readConfig: store.readConfig,
+    writeConfig: store.writeConfig,
+    emit: (ev) => { if (ev === 'weather') emitted++; },
+    getJson: async (url) => {
+      if (url.includes('geocoding-api.open-meteo.com')) {
+        return { results: [{ name: 'Lviv', admin1: 'Lviv Oblast', country: 'Ukraine', latitude: 49.84, longitude: 24.03 }] };
+      }
+      return {
+        current: { time: '2026-12-12T10:00', temperature_2m: 2.1, apparent_temperature: -1.4, relative_humidity_2m: 80, wind_speed_10m: 14, weather_code: 3, is_day: 1 },
+        hourly: { time: ['2026-12-12T13:00', '2026-12-12T16:00'], temperature_2m: [3.2, 1.8] },
+        daily: { temperature_2m_min: [-1, 0], temperature_2m_max: [4, 5], weather_code: [3, 61] }
+      };
+    }
+  });
+  const list = await w.searchCity('Lviv');
+  assert.equal(list[0].name, 'Lviv');
+  const updated = await w.setLocation({ city: list[0].name, lat: list[0].lat, lon: list[0].lon });
+  assert.equal(updated.city, 'Lviv');
+  assert.equal(updated.slots.length, 2);
+  assert.equal(updated.tomorrowMax, 5);
+  assert.equal(emitted, 1);
+  const qrInfo = await w.openLocation();
+  t.after(() => w.closeLocation());
+  assert.equal(qrInfo.open, true);
+  assert.ok(w.qrPng().length > 100);
+});
+
 test('screensaver: QR upload endpoint stores and deletes photos', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-saver-'));
   t.after(() => remove.rmSync(dir, { recursive: true, force: true }));

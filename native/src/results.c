@@ -130,6 +130,7 @@ int handle_result(Result *r)
         if (r->body && strstr(r->body, "\"inputs\"")) input_key();
         if (r->body && strstr(r->body, "\"keys\"")) net_get_json("/api/keys", TAG_KEYS_STATUS, 0, 0); /* pasted on a phone */
         if (r->body && strstr(r->body, "\"screensaver\"")) net_get_json("/api/screensavers", TAG_SCREENSAVERS, 0, 0);
+        if (r->body && strstr(r->body, "\"weather\"")) net_get_json("/api/weather", TAG_WEATHER, 0, 0);
         if (r->body && strstr(r->body, "\"language\"")) language_ask(); /* the TV's changed, or one was picked over another app */
         if (r->body && strstr(r->body, "\"featured\"")) /* an app's Top Shelf changed (YouTube's subscriptions): asked again when on show */
             for (int i = 0; i < S.napps; i++) if (S.apps[i].feat) S.apps[i].feat_refresh = 1;
@@ -279,6 +280,9 @@ int handle_result(Result *r)
         break;
     case TAG_WEATHER:
         on_weather(r);
+        break;
+    case TAG_WEATHER_OPEN:
+        on_weather_open(r);
         break;
     case TAG_SCREENSAVERS:
         if (r->status == 200) saver_parse_list(r->body);

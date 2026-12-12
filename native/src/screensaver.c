@@ -200,6 +200,11 @@ void on_screensaver_open(Result *r)
     net_get_image("/api/screensavers/qr", TAG_QR, 0, S.qr_gen, 0, 0, 0, PRIO_NOW);
 }
 
+int weather_shown(void)
+{
+    return !S.weather_off && S.weather_ok && S.weather_tex;
+}
+
 void weather_rebuild(void)
 {
     tex_free(&S.weather_tex);
@@ -217,9 +222,103 @@ void on_weather(Result *r)
     if (cJSON_IsTrue(cJSON_GetObjectItem(o, "available"))) {
         S.weather_ok = 1;
         S.weather_temp = (int)jnum(o, "tempC");
+        S.weather_feels = (int)jnum(o, "feelsLikeC");
+        S.weather_hum = (int)jnum(o, "humidity");
+        S.weather_wind = (int)jnum(o, "windKmh");
+        cJSON *tmin = cJSON_GetObjectItem(o, "todayMin"), *tmax = cJSON_GetObjectItem(o, "todayMax");
+        S.weather_tmin = tmin && cJSON_IsNumber(tmin) ? (int)tmin->valuedouble : S.weather_temp;
+        S.weather_tmax = tmax && cJSON_IsNumber(tmax) ? (int)tmax->valuedouble : S.weather_temp;
+        cJSON *d1min = cJSON_GetObjectItem(o, "tomorrowMin"), *d1max = cJSON_GetObjectItem(o, "tomorrowMax");
+        S.weather_has_d1 = d1min && d1max && cJSON_IsNumber(d1min) && cJSON_IsNumber(d1max);
+        S.weather_d1min = S.weather_has_d1 ? (int)d1min->valuedouble : 0;
+        S.weather_d1max = S.weather_has_d1 ? (int)d1max->valuedouble : 0;
         snprintf(S.weather_kind, sizeof S.weather_kind, "%s", jstr(o, "kind"));
         snprintf(S.weather_city, sizeof S.weather_city, "%s", jstr(o, "city"));
+        snprintf(S.weather_cond, sizeof S.weather_cond, "%s", jstr(o, "condition"));
+        snprintf(S.weather_d1cond, sizeof S.weather_d1cond, "%s", jstr(o, "tomorrowCond"));
+        S.weather_rest[0] = 0;
+        cJSON *slots = cJSON_GetObjectItem(o, "slots"), *it;
+        cJSON_ArrayForEach(it, slots) {
+            const char *tm = jstr(it, "time");
+            cJSON *tp = cJSON_GetObjectItem(it, "tempC");
+            if (!tm[0] || !tp || !cJSON_IsNumber(tp)) continue;
+            size_t len = strlen(S.weather_rest);
+            if (len + 24 >= sizeof S.weather_rest) break;
+            snprintf(S.weather_rest + len, sizeof S.weather_rest - len, "%s%s %+d\xC2\xB0",
+                     len ? "  \xC2\xB7  " : "", tm, (int)tp->valuedouble);
+        }
         weather_rebuild();
+        if (S.sheet.open && S.sheet.page == PAGE_WEATHER) weather_open_sheet();
+        else if (S.sheet.open && S.sheet.page == PAGE_WEATHER_QR) weather_open_sheet();
     }
     cJSON_Delete(o);
+}
+
+void weather_open_sheet(void)
+{
+    if (!S.weather_ok) return;
+    int was_same = S.sheet.open && S.sheet.page == PAGE_WEATHER;
+    int idx = was_same ? S.sheet.index : 0;
+    sheet_open(S.weather_city[0] ? S.weather_city : T("Weather"));
+    char l1[240], l2[260], l3[200], body[768];
+    text_fmt(l1, sizeof l1, T("Now: %+d\xC2\xB0 (feels %+d\xC2\xB0) \xC2\xB7 %s \xC2\xB7 Wind %d km/h \xC2\xB7 Humidity %d%%"),
+             S.weather_temp, S.weather_feels, S.weather_cond[0] ? S.weather_cond : T("Cloudy"), S.weather_wind, S.weather_hum);
+    if (S.weather_rest[0]) text_fmt(l2, sizeof l2, T("Rest of today: %s"), S.weather_rest);
+    else text_fmt(l2, sizeof l2, T("Today: %+d\xC2\xB0 .. %+d\xC2\xB0"), S.weather_tmin, S.weather_tmax);
+    if (S.weather_has_d1)
+        text_fmt(l3, sizeof l3, T("Tomorrow: %+d\xC2\xB0 .. %+d\xC2\xB0 \xC2\xB7 %s"),
+                 S.weather_d1min, S.weather_d1max, S.weather_d1cond[0] ? S.weather_d1cond : T("Cloudy"));
+    else l3[0] = 0;
+    if (l3[0]) text_fmt(body, sizeof body, "%s\n%s\n%s", l1, l2, l3);
+    else text_fmt(body, sizeof body, "%s\n%s", l1, l2);
+    sheet_body(body);
+    S.sheet.page = PAGE_WEATHER;
+    S.sheet.wide = 1;
+    sheet_add(T("Change Location"), ACT_WEATHER_QR, 0, 0);
+    sheet_add(T("Refresh"), ACT_WEATHER_REFRESH, 0, 0);
+    sheet_add(T("Done"), ACT_CANCEL, 0, 0);
+    if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+}
+
+void weather_open_qr(void)
+{
+    int from_weather = S.sheet.open && S.sheet.page == PAGE_WEATHER;
+    int parent = from_weather ? PAGE_WEATHER : (S.at_page ? S.at_page : 0);
+    int p_idx = from_weather ? 0 : S.at_index;
+    sheet_open(T("Weather Location"));
+    sheet_body(T("Starting search page\xE2\x80\xA6"));
+    S.qr_gen++;
+    S.sheet_qr_s = 360;
+    S.sheet.page = PAGE_WEATHER_QR;
+    S.sheet.parent = parent;
+    S.sheet.parent_index = p_idx;
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+    net_post("/api/weather/open", "{}", TAG_WEATHER_OPEN);
+}
+
+void weather_close_qr(void)
+{
+    net_post("/api/weather/close", "{}", 0);
+    net_get_json("/api/weather", TAG_WEATHER, 0, 0);
+}
+
+void on_weather_open(Result *r)
+{
+    if (!S.sheet.open || S.sheet.page != PAGE_WEATHER_QR) return;
+    cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+    if (!o || !cJSON_IsTrue(cJSON_GetObjectItem(o, "open"))) {
+        const char *why = o ? jstr(o, "errorText") : "";
+        sheet_body(why[0] ? why : T("Couldn\xE2\x80\x99t start the location page."));
+        cJSON_Delete(o);
+        return;
+    }
+    char url[256], city[64];
+    snprintf(url, sizeof url, "%s", jstr(o, "url"));
+    snprintf(city, sizeof city, "%s", jstr(o, "city"));
+    cJSON_Delete(o);
+    char body[512];
+    text_fmt(body, sizeof body, T("Scan this with your phone to pick your city.\nCurrent: %s\n%s"), city[0] ? city : "-", url);
+    sheet_body(body);
+    S.qr_gen++;
+    net_get_image("/api/weather/qr", TAG_QR, 0, S.qr_gen, 0, 0, 0, PRIO_NOW);
 }

@@ -6,16 +6,19 @@
 
 #include "home.h"
 
-/* the top bar: Inputs pill on the left, clock/Control Center capsule flush to the dock's right edge */
+/* the top bar: Weather (if shown), Inputs pill, clock/Control Center capsule flush to dock's right edge */
 float top_btn_w(int i)
 {
+    if (i == TOP_WEATHER) return S.weather_w ? S.weather_w + 54 : BAR;
     if (i == TOP_INPUTS) return S.inputs_pill_w ? 22 + 28 + 10 + S.inputs_pill_w + 22 : BAR;
     return S.clock_w + 24 + 14 + TOP_DOT + 5;
 }
 float top_btn_x(int i)
 {
     float sx = RIGHT - top_btn_w(TOP_SETTINGS);
-    return i == TOP_INPUTS ? sx - 16 - top_btn_w(TOP_INPUTS) : sx;
+    float ix = sx - 16 - top_btn_w(TOP_INPUTS);
+    if (i == TOP_WEATHER) return ix - 16 - top_btn_w(TOP_WEATHER);
+    return i == TOP_INPUTS ? ix : sx;
 }
 float top_w(void) { return top_btn_w(TOP_SETTINGS); }
 float top_x(void) { return top_btn_x(TOP_SETTINGS); }
@@ -82,7 +85,8 @@ float focus_x(void)
 static void activate(void)
 {
     if (S.zone == ZONE_TOP) {
-        if (S.top_index == TOP_INPUTS) input_key();
+        if (S.top_index == TOP_WEATHER) weather_open_sheet();
+        else if (S.top_index == TOP_INPUTS) input_key();
         else cc_open();
         return;
     }
@@ -145,10 +149,12 @@ void move_focus(int dx, int dy)
         if (dy > 0) { /* down: back to the app it came from */
             S.zone = ZONE_GRID;
             S.focus = top_down_tile();
-        } else if (dx < 0 && S.top_index == TOP_SETTINGS) {
-            S.top_index = TOP_INPUTS;
-        } else if (dx > 0 && S.top_index == TOP_INPUTS) {
-            S.top_index = TOP_SETTINGS;
+        } else if (dx < 0) {
+            if (S.top_index == TOP_SETTINGS) S.top_index = TOP_INPUTS;
+            else if (S.top_index == TOP_INPUTS && weather_shown()) S.top_index = TOP_WEATHER;
+        } else if (dx > 0) {
+            if (S.top_index == TOP_WEATHER) S.top_index = TOP_INPUTS;
+            else if (S.top_index == TOP_INPUTS) S.top_index = TOP_SETTINGS;
         }
         return;
     }
@@ -370,7 +376,9 @@ void on_key_down(SDL_KeyboardEvent *e)
             if (S.sheet.page == PAGE_LANGUAGE_OFFER) { language_offer_answer(0); return; }
             if (S.sheet.page == PAGE_KEYS) keys_close();
             if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
-            if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
+            if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
+            if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+            else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
             else sheet_dismiss();
         }
         return;
@@ -534,6 +542,7 @@ int pointer_at(int mx, int my, int apply)
     if (S.moving) return 1; /* OK anywhere puts the moved app down */
     if (S.scrolled < 0.5f) { /* the top bar and Continue Watching are only there at the top */
         for (int b = 0; b < TOP_COUNT; b++) {
+            if (b == TOP_WEATHER && !weather_shown()) continue;
             float bx = top_btn_x(b), bw = top_btn_w(b);
             if (mx >= bx && mx < bx + bw && my >= TOP_Y && my < TOP_Y + BAR) {
                 if (apply) {

@@ -112,7 +112,7 @@ enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, 
        TAG_STATUS, TAG_ELEVATE, TAG_RESTART, TAG_UNINSTALL,
        TAG_PREFS, TAG_EVENTS, TAG_DELETED, TAG_KEYS, TAG_KEYS_STATUS, TAG_RECS, TAG_YOUTUBE_LINK, TAG_YOUTUBE_STATUS,
        TAG_SO_PAIR, TAG_SO_STATUS, TAG_SO_CODE, TAG_UPDATES, TAG_UPDATE_ACTION, TAG_LANGUAGE,
-       TAG_WEATHER, TAG_SCREENSAVERS, TAG_SCREENSAVER_OPEN, TAG_SCREENSAVER_IMG, TAG_TIME_SYNC };
+       TAG_WEATHER, TAG_WEATHER_OPEN, TAG_SCREENSAVERS, TAG_SCREENSAVER_OPEN, TAG_SCREENSAVER_IMG, TAG_TIME_SYNC };
 
 /* Media sources: each one's Continue Watching is the Top Shelf of its own app */
 enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
@@ -151,7 +151,7 @@ typedef struct {
 
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
-       PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES };
+       PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -172,7 +172,7 @@ static const char *const LOOK_NAME[] = { TN("Default"), TN("Dark"), TN("Clear"),
 #define TINT_INDIGO 6
 /* the top bar: the clock capsule, with Settings in the circle at its end (Recents is
  * Back on the first app, or Red; Inputs are the remote's Input key) */
-enum { TOP_SETTINGS, TOP_INPUTS, TOP_COUNT };
+enum { TOP_SETTINGS, TOP_INPUTS, TOP_WEATHER, TOP_COUNT };
 enum { SAVER_MYSTIFY = 1, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
 #define MAX_RUNNING 32
 #define MAX_SYS 16
@@ -225,7 +225,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_CC_EDIT, ACT_CC_ADD, ACT_CC_SIZE, ACT_CC_REMOVE, ACT_CC_RESET, ACT_HOME_CHOOSER, ACT_RECS,
                ACT_YOUTUBE_LINK, ACT_YOUTUBE_UNLINK, ACT_SO_PAIR, ACT_SO_DIGIT, ACT_SO_CANCEL, ACT_SO_FORGET,
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
-               ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_TIME_SYNC, ACT_CC_TOGGLE } Action;
+               ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_CC_TOGGLE } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -328,8 +328,8 @@ typedef struct {
     Tex *saver_tex[2];
     int saver_w[2], saver_h[2];
     Uint32 saver_switch_at;
-    int weather_off, weather_ok, weather_temp;
-    char weather_kind[16], weather_city[48];
+    int weather_off, weather_ok, weather_temp, weather_feels, weather_hum, weather_wind, weather_tmin, weather_tmax, weather_d1min, weather_d1max, weather_has_d1;
+    char weather_kind[16], weather_city[48], weather_cond[64], weather_rest[192], weather_d1cond[64];
     Tex *weather_tex, *inputs_pill_tex;
     int weather_w, weather_h, inputs_pill_w, inputs_pill_h;
     int sounds_off; /* focus sounds switched off in Settings (saved by the service) */
@@ -881,6 +881,11 @@ void saver_set_mode(const char *mode);
 const char *saver_label(int mode);
 void on_weather(Result *r);
 void weather_rebuild(void);
+int weather_shown(void);
+void weather_open_sheet(void);
+void weather_open_qr(void);
+void weather_close_qr(void);
+void on_weather_open(Result *r);
 
 /* perf.c */
 enum { PROBE_ART, PROBE_SCREEN, PROBE_SCENE, PROBE_BACKDROP, PROBE_OVERLAYS, PROBE_N }; /* a frame's parts */

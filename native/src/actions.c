@@ -313,7 +313,9 @@ void run_action(Action act, int arg, const char *id)
     case ACT_UP:
         if (S.at_page == PAGE_KEYS) keys_close();
         if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
-        if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
+        if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
+        if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+        else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
         else sheet_dismiss();
         break;
     case ACT_KEYS: /* TMDB's, Trakt's, YouTube's keys, Jellyfin's server address and Emby's sign-in, entered on a phone: the service opens a page for it, its link a QR code */
@@ -464,6 +466,13 @@ void run_action(Action act, int arg, const char *id)
         weather_rebuild();
         net_post("/api/prefs", S.weather_off ? "{\"weather\":false}" : "{\"weather\":true}", 0);
         settings_again();
+        break;
+    case ACT_WEATHER_QR:
+        weather_open_qr();
+        break;
+    case ACT_WEATHER_REFRESH:
+        toast(T("Updating weather\xE2\x80\xA6"), 2500);
+        net_post("/api/weather/refresh", "{}", TAG_WEATHER);
         break;
     case ACT_TIME_SYNC:
         toast(T("Syncing time\xE2\x80\xA6"), 2500);

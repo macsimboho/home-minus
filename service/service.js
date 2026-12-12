@@ -1997,7 +1997,7 @@ if (!process.env.HOMEPLUS_NO_NET) {
 }
 const timeSync = require('./timesync')({ luna, log });
 timeSync.start();
-const weather = require('./weather')({ log, readConfig, writeConfig });
+const weather = require('./weather')({ log, readConfig, writeConfig, emit });
 weather.start();
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
@@ -2321,6 +2321,20 @@ async function handleApi(req, res) {
       return fs.createReadStream(p).pipe(res);
     }
     if (url.pathname === '/api/weather') return sendJSON(res, 200, await weather.state());
+    if (url.pathname === '/api/weather/refresh' && req.method === 'POST') return sendJSON(res, 200, await weather.refresh());
+    if (url.pathname === '/api/weather/open' && req.method === 'POST') {
+      try { return sendJSON(res, 200, await weather.openLocation()); } catch (e) { return sendJSON(res, 200, { open: false, errorText: lang.shown(e) }); }
+    }
+    if (url.pathname === '/api/weather/close' && req.method === 'POST') {
+      weather.closeLocation();
+      return sendJSON(res, 200, weather.locationStatus());
+    }
+    if (url.pathname === '/api/weather/qr') {
+      const qrBuf = weather.qrPng();
+      if (!qrBuf) return sendJSON(res, 404, { returnValue: false, errorText: 'the weather location page isn\'t open' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': qrBuf.length, 'Cache-Control': 'no-store' });
+      return res.end(qrBuf);
+    }
     if (url.pathname === '/api/time/sync' && req.method === 'POST') return sendJSON(res, 200, await timeSync.syncNow(true));
     const code = /^\/api\/about\/qr\/([^/]+)$/.exec(url.pathname);
     if (code) { /* QR codes for a phone: Home+'s GitHub page, compatibility report, translation correction (about.js) */
