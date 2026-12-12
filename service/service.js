@@ -1963,11 +1963,49 @@ const media = {
   plex: require('./plex')({ readConfig, writeConfig, log, version: pkg.version }),
   emby: require('./emby')({ readConfig, writeConfig, log, version: pkg.version })
 };
+// OLED detection: checks modelName and whether picture/oledLight exists. Non-OLED LCD TVs hide all OLED care.
+let deviceInfo = Object.assign({ modelName: '', isOled: false, checked: false }, readConfig().device || {});
+async function detectDevice() {
+  try {
+    const [sys, desc] = await Promise.all([
+      luna('luna://com.webos.service.tv.systemproperty/getSystemInfo', { keys: ['modelName'] }),
+      luna('luna://com.webos.settingsservice/getSystemSettingDesc', { category: 'picture', keys: ['oledLight'] })
+    ]);
+    const modelName = (sys && sys.modelName) ? String(sys.modelName) : deviceInfo.modelName;
+    const hasOledKey = !!(desc && Array.isArray(desc.results) && desc.results.some((r) => r && r.key === 'oledLight'));
+    const hasSys = !!(sys && sys.returnValue !== false && modelName);
+    if (hasSys || hasOledKey) {
+      const isOled = /OLED/i.test(modelName) || hasOledKey;
+      deviceInfo = { modelName, isOled, checked: true };
+      const cfg = readConfig();
+      let dirty = !cfg.device || cfg.device.isOled !== isOled || cfg.device.modelName !== modelName;
+      cfg.device = deviceInfo;
+      if (!isOled && (!cfg.prefs || cfg.prefs.pixelShift !== false)) {
+        cfg.prefs = Object.assign({}, cfg.prefs, { pixelShift: false });
+        dirty = true;
+      }
+      if (dirty) writeConfig(cfg);
+      log('device:', modelName || '?', isOled ? 'OLED' : 'non-OLED');
+    }
+  } catch (e) {
+    log('detectDevice:', e.message);
+  }
+}
+if (!process.env.HOMEPLUS_NO_NET) {
+  const dt = setTimeout(() => { detectDevice().catch(() => {}); }, 800);
+  if (dt.unref) dt.unref();
+}
+const timeSync = require('./timesync')({ luna, log });
+timeSync.start();
+const weather = require('./weather')({ log, readConfig, writeConfig });
+weather.start();
+const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
+
 // TMDB's key, Trakt's and YouTube's clients, a manual Jellyfin server address, and Emby's sign-in, entered on a phone: a page on the local network while the launcher shows its QR code
 const keysPage = require('./keys')({ tmdb, trakt, youtube, jellyfin: media.jellyfin, emby: media.emby, log, emit });
 const about = require('./about')({ version: pkg.version, language: lang.tag });
 const ambient = require('./ambient')({ luna, log });
-const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient, openQuickSettings: quickSettings }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
+const control = require('./control')({ luna, log, readConfig, writeConfig, extra: ambient, openQuickSettings: quickSettings, isOled: () => deviceInfo.isOled }); /* the Control Center's TV controls, and ambient light (HyperHDR, PicCap) */
 const picCapture = ambient.find((c) => c.id === 'screenCapture'); /* Blur Over Video pauses it */
 
 // An app's own clickable recommendations, or TMDB's popular/trending fallback,
@@ -2176,7 +2214,8 @@ const settings = require('./settings')({
   log, readConfig, setPrefs, home: homeState, setHome, apps: apiApps, tvApps: async () => (await apiSystem()).settings,
   accounts: () => ({ stremio: stremioStatus(), trakt: trakt.status(), jellyfin: media.jellyfin.status(), plex: media.plex.status(), emby: media.emby.status(),
     tmdb: tmdb.status(), youtube: youtube.status(), stremioOrigin: stremioOrigin.status() }),
-  version: pkg.version, elevated: isRoot, updates, language: languageState
+  version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled,
+  syncTime: (force) => timeSync.syncNow(force)
 });
 
 async function handleApi(req, res) {
@@ -2256,6 +2295,33 @@ async function handleApi(req, res) {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': png.length, 'Cache-Control': 'no-store' });
       return res.end(png);
     }
+    if (url.pathname === '/api/screensavers') return sendJSON(res, 200, screensaver.status());
+    if (url.pathname === '/api/screensavers/open' && req.method === 'POST') {
+      try { return sendJSON(res, 200, await screensaver.open()); } catch (e) { return sendJSON(res, 200, { open: false, errorText: lang.shown(e) }); }
+    }
+    if (url.pathname === '/api/screensavers/close' && req.method === 'POST') {
+      screensaver.close();
+      return sendJSON(res, 200, screensaver.status());
+    }
+    if (url.pathname === '/api/screensavers/delete' && req.method === 'POST') {
+      const b = await readBody(req);
+      return sendJSON(res, 200, { returnValue: screensaver.removeFile(b.name), files: screensaver.list() });
+    }
+    if (url.pathname === '/api/screensavers/qr') {
+      const qrBuf = screensaver.qrPng();
+      if (!qrBuf) return sendJSON(res, 404, { returnValue: false, errorText: 'the screensaver upload page isn\'t open' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': qrBuf.length, 'Cache-Control': 'no-store' });
+      return res.end(qrBuf);
+    }
+    const ssFile = /^\/api\/screensavers\/file\/([^/]+)$/.exec(url.pathname);
+    if (ssFile) {
+      const p = screensaver.filePath(decodeURIComponent(ssFile[1]));
+      if (!p) return sendJSON(res, 404, { returnValue: false, errorText: 'not found' });
+      res.writeHead(200, { 'Content-Type': /\.png$/i.test(p) ? 'image/png' : 'image/jpeg', 'Cache-Control': 'no-store' });
+      return fs.createReadStream(p).pipe(res);
+    }
+    if (url.pathname === '/api/weather') return sendJSON(res, 200, await weather.state());
+    if (url.pathname === '/api/time/sync' && req.method === 'POST') return sendJSON(res, 200, await timeSync.syncNow(true));
     const code = /^\/api\/about\/qr\/([^/]+)$/.exec(url.pathname);
     if (code) { /* QR codes for a phone: Home+'s GitHub page, compatibility report, translation correction (about.js) */
       const png = about.qrPng(code[1]);
@@ -2351,7 +2417,7 @@ const imageServer = http.createServer(async (req, res) => {
       id: pkg.name, /* (the launcher checks it's its own: the old Home+'s, still installed, takes the same port) */
       version: pkg.version, elevated: isRoot(), token: tokenWritten,
       bootScript: fs.existsSync(INITD), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
-      tmdbConfigured: !!cfg.tmdbKey,
+      tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled,
       language: lang.tag() /* (before the launcher asks for anything else: what it shows next is in it) */
     });
   }

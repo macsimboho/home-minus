@@ -6,9 +6,19 @@
 
 #include "home.h"
 
-/* the clock capsule: the time, then the circle; its right edge lines up with the dock's */
-float top_w(void) { return S.clock_w + 24 + 14 + TOP_DOT + 5; }
-float top_x(void) { return RIGHT - top_w(); }
+/* the top bar: Inputs pill on the left, clock/Control Center capsule flush to the dock's right edge */
+float top_btn_w(int i)
+{
+    if (i == TOP_INPUTS) return S.inputs_pill_w ? 22 + 28 + 10 + S.inputs_pill_w + 22 : BAR;
+    return S.clock_w + 24 + 14 + TOP_DOT + 5;
+}
+float top_btn_x(int i)
+{
+    float sx = RIGHT - top_btn_w(TOP_SETTINGS);
+    return i == TOP_INPUTS ? sx - 16 - top_btn_w(TOP_INPUTS) : sx;
+}
+float top_w(void) { return top_btn_w(TOP_SETTINGS); }
+float top_x(void) { return top_btn_x(TOP_SETTINGS); }
 
 /* Up into the top bar remembers the column it came from, for Down */
 void enter_top(int col)
@@ -31,9 +41,9 @@ int top_down_tile(void) { return dock_tile(S.top_col); }
 void focus_rect(float *x, float *y, float *w, float *h)
 {
     if (S.zone == ZONE_TOP) {
-        *x = top_x();
+        *x = top_btn_x(S.top_index);
         *y = TOP_Y;
-        *w = top_w();
+        *w = top_btn_w(S.top_index);
         *h = BAR;
     } else if (S.zone == ZONE_GRID && S.focus < S.nitems) {
         *x = LEFT + (S.focus % COLS) * (TILE_W + GAP_X);
@@ -72,7 +82,8 @@ float focus_x(void)
 static void activate(void)
 {
     if (S.zone == ZONE_TOP) {
-        cc_open();
+        if (S.top_index == TOP_INPUTS) input_key();
+        else cc_open();
         return;
     }
     if (S.zone == 1) {
@@ -134,6 +145,10 @@ void move_focus(int dx, int dy)
         if (dy > 0) { /* down: back to the app it came from */
             S.zone = ZONE_GRID;
             S.focus = top_down_tile();
+        } else if (dx < 0 && S.top_index == TOP_SETTINGS) {
+            S.top_index = TOP_INPUTS;
+        } else if (dx > 0 && S.top_index == TOP_INPUTS) {
+            S.top_index = TOP_SETTINGS;
         }
         return;
     }
@@ -146,7 +161,7 @@ void move_focus(int dx, int dy)
     int n = S.nitems, i = S.focus, next = i;
     if (dx) {
         next = i + dx;
-        if (next < 0 || next >= n || next / COLS != i / COLS) return;
+        if (next < 0 || next >= n || (!S.moving && next / COLS != i / COLS)) return;
     }
     if (dy > 0) {
         next = i + COLS;
@@ -354,6 +369,7 @@ void on_key_down(SDL_KeyboardEvent *e)
             if (S.sheet.page == PAGE_UPDATES) { updates_keep(); return; }
             if (S.sheet.page == PAGE_LANGUAGE_OFFER) { language_offer_answer(0); return; }
             if (S.sheet.page == PAGE_KEYS) keys_close();
+            if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
             if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
             else sheet_dismiss();
         }
@@ -517,9 +533,15 @@ int pointer_at(int mx, int my, int apply)
     }
     if (S.moving) return 1; /* OK anywhere puts the moved app down */
     if (S.scrolled < 0.5f) { /* the top bar and Continue Watching are only there at the top */
-        if (mx >= top_x() && mx < top_x() + top_w() && my >= TOP_Y && my < TOP_Y + BAR) {
-            if (apply && S.zone != ZONE_TOP) enter_top(S.focus % COLS);
-            return 1;
+        for (int b = 0; b < TOP_COUNT; b++) {
+            float bx = top_btn_x(b), bw = top_btn_w(b);
+            if (mx >= bx && mx < bx + bw && my >= TOP_Y && my < TOP_Y + BAR) {
+                if (apply) {
+                    if (S.zone != ZONE_TOP) enter_top(S.focus % COLS);
+                    S.top_index = b;
+                }
+                return 1;
+            }
         }
     }
     int h = hit_item(mx, my);

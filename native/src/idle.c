@@ -209,7 +209,7 @@ void come_back(void)
  * screen, so that press does nothing else (key: its release is dropped too). */
 int wake(int key)
 {
-    int dark = S.black > 0.01f;
+    int dark = S.black > 0.01f || S.saver_a > 0.01f;
     S.last_input = SDL_GetTicks();
     S.idle_stage = 0;
     if (dark && key) S.swallow_up = 1;

@@ -293,6 +293,70 @@ static const char *FS_SHEEN =
     "    gl_FragColor = vec4(vec3(light * shade * k), 1.0 - (1.0 - shade) * k);\n"
     "}\n";
 
+/* Procedural geometric screensavers (GLES2): 1 = Mystify ribbons, 2 = Aurora waves, 3 = Sacred Geometry */
+static const char *FS_SAVER =
+    "uniform vec4 u_color;\n" /* x: mode (1..3), y: time s, z: alpha */
+    "float seg_d(vec2 p, vec2 a, vec2 b) {\n"
+    "    vec2 pa = p - a, ba = b - a;\n"
+    "    float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);\n"
+    "    return length(pa - ba * h);\n"
+    "}\n"
+    "vec2 orbit_pt(float k, float t) {\n"
+    "    return vec2(0.72 * sin(t * (0.43 + 0.11 * k) + k * 1.7) + 0.42 * cos(t * 0.27 - k),\n"
+    "                0.68 * cos(t * (0.37 + 0.09 * k) + k * 2.3) + 0.35 * sin(t * 0.31 + k));\n"
+    "}\n"
+    "void main() {\n"
+    "    vec2 p = (v_uv - 0.5) * vec2(1.7778, 1.0) * 2.0;\n"
+    "    float m = u_color.x, t = u_color.y, al = u_color.z;\n"
+    "    vec3 col = vec3(0.015, 0.018, 0.032);\n"
+    "    if (m < 1.5) {\n"
+    "        for (int e = 0; e < 5; e++) {\n"
+    "            float fe = float(e);\n"
+    "            float te = t - fe * 0.18;\n"
+    "            float w = 1.0 - fe * 0.17;\n"
+    "            vec3 hue = 0.55 + 0.45 * cos(t * 0.25 + fe * 0.45 + vec3(0.0, 2.1, 4.2));\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                float fk = float(k), fn = mod(fk + 1.0, 4.0);\n"
+    "                float d = seg_d(p, orbit_pt(fk, te), orbit_pt(fn, te));\n"
+    "                float g = 0.0045 / (d * d + 0.0018);\n"
+    "                col += hue * g * 0.14 * w;\n"
+    "                vec2 q = orbit_pt(fk + 4.0, te * 0.85);\n"
+    "                vec2 r = orbit_pt(mod(fk + 1.0, 4.0) + 4.0, te * 0.85);\n"
+    "                float d2 = seg_d(p, q, r);\n"
+    "                col += hue.bgr * (0.0038 / (d2 * d2 + 0.0020)) * 0.11 * w;\n"
+    "            }\n"
+    "        }\n"
+    "    } else if (m < 2.5) {\n"
+    "        col = vec3(0.012, 0.020, 0.038);\n"
+    "        for (int i = 0; i < 4; i++) {\n"
+    "            float fi = float(i);\n"
+    "            float wave = 0.28 * sin(p.x * (1.2 + fi * 0.35) + t * (0.35 + fi * 0.12) + fi)\n"
+    "                       + 0.16 * cos(p.x * 2.1 - t * 0.28 + fi * 1.9);\n"
+    "            float dist = abs(p.y - (wave + (fi - 1.5) * 0.22));\n"
+    "            float glow = exp(-dist * (5.5 - fi * 0.7)) * 0.65;\n"
+    "            vec3 c = 0.5 + 0.5 * cos(t * 0.18 + fi * 1.2 + p.x * 0.5 + vec3(1.8, 0.4, 3.6));\n"
+    "            col += c * glow * 0.55;\n"
+    "        }\n"
+    "    } else {\n"
+    "        float a0 = t * 0.28, a1 = t * 0.19;\n"
+    "        vec2 rp = mat2(cos(a0), -sin(a0), sin(a0), cos(a0)) * p;\n"
+    "        vec2 rq = mat2(cos(a1), sin(a1), -sin(a1), cos(a1)) * p;\n"
+    "        for (int k = 0; k < 5; k++) {\n"
+    "            float fk = float(k);\n"
+    "            float rad = 0.26 + fk * 0.21 + 0.04 * sin(t * 0.7 + fk);\n"
+    "            float box1 = abs(sd_round(rp, vec2(rad), rad * 0.18));\n"
+    "            float box2 = abs(sd_round(rq, vec2(rad * 0.88), rad * 0.35));\n"
+    "            float line = 0.0028 / (min(box1, box2) + 0.003);\n"
+    "            vec3 tint = 0.52 + 0.48 * cos(t * 0.22 + fk * 0.8 + vec3(0.5, 2.2, 4.1));\n"
+    "            col += tint * line * 0.13;\n"
+    "        }\n"
+    "        float core = exp(-length(p) * 2.6);\n"
+    "        col += vec3(0.18, 0.28, 0.55) * core * 0.4;\n"
+    "    }\n"
+    "    float vig = 1.0 - 0.22 * dot(p, p) * 0.35;\n"
+    "    gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), clamp(al, 0.0, 1.0));\n"
+    "}\n";
+
 /* ------------------------------------------------------------------ state */
 
 typedef struct {
@@ -316,7 +380,7 @@ static struct {
     float orbit_x, orbit_y; /* OLED pixel orbit, screen only */
     float tx, ty;           /* r_translate(), on every target */
     float ox, oy;       /* offset for the current target */
-    Prog tex, logo, shape, shadow, rim, down, up, glass, sheen;
+    Prog tex, logo, shape, shadow, rim, down, up, glass, sheen, saver;
     const Prog *cur;
     GLuint quad;
     Tex white;          /* 1x1, for untextured image draws */
@@ -551,7 +615,8 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     SDL_GL_GetDrawableSize(win, &R.dw, &R.dh);
 
     if (!program(&R.tex, FS_TEX) || !program(&R.logo, FS_LOGO) || !program(&R.shape, FS_SHAPE) || !program(&R.shadow, FS_SHADOW) || !program(&R.rim, FS_RIM) ||
-        !program(&R.down, FS_DOWN) || !program(&R.up, FS_UP) || !program(&R.glass, FS_GLASS) || !program(&R.sheen, FS_SHEEN))
+        !program(&R.down, FS_DOWN) || !program(&R.up, FS_UP) || !program(&R.glass, FS_GLASS) || !program(&R.sheen, FS_SHEEN) ||
+        !program(&R.saver, FS_SAVER))
         return 0;
 
     static const float unit[8] = { 0, 0, 1, 0, 0, 1, 1, 1 };
@@ -937,6 +1002,14 @@ void r_sheen(float x, float y, float w, float h, float radius, float light_x, fl
     gl.BlendFuncSeparate(GL_ONE, GL_SRC_ALPHA, GL_ZERO, GL_ONE);
     quad(&R.sheen, x, y, w, h);
     gl.BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+void r_screensaver(int mode, float t, float alpha)
+{
+    if (alpha <= 0.004f || mode < 1 || mode > 3) return;
+    use(&R.saver);
+    gl.Uniform4f(R.saver.color, (float)mode, t, alpha, 1.0f);
+    quad(&R.saver, -16, -16, (float)R.lw + 32, (float)R.lh + 32);
 }
 
 int r_read_pixels(unsigned char *buf, int *w, int *h)

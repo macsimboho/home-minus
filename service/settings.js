@@ -15,6 +15,8 @@ const { tr, tn, tag } = require('./lang');
 const DIM = [1, 2, 5, 10, -1], OFF = [5, 10, 20, 30, 60, -1]; /* minutes; -1: never */
 const DIM_DEFAULT = 2, OFF_DEFAULT = 10; /* home.h: IDLE_DIM_MS, IDLE_OFF_MS */
 const DETAILS = [['off', tn('Off')], ['compact', tn('Compact')], ['full', tn('Full')]];
+const SCREENSAVERS = [['mystify', tn('Mystify')], ['aurora', tn('Aurora')], ['geometry', tn('Geometry')],
+  ['custom', tn('Custom Photos')], ['black', tn('Black Screen')], ['off', tn('Off')]];
 const LOOKS = [['default', tn('Default'), tn('Each app’s own colours.')], ['dark', tn('Dark'), tn('Each logo on a dark tile.')],
   ['clear', tn('Clear'), tn('Frosted glass, with white logos.')], ['tinted', tn('Tinted'), tn('Glass in a colour, with the logo in a pale tint of it.')]];
 const TINTS = [[tn('Red'), '#ff453a'], [tn('Orange'), '#ff9f0a'], [tn('Yellow'), '#ffd60a'], [tn('Green'), '#30d158'], [tn('Teal'), '#40c8e0'],
@@ -44,7 +46,7 @@ function along(list, cur, dir) {
 const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dflt));
 
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
-  language = () => ({ languages: [] }) }) { /* (/api/language's answer: English alone, without) */
+  language = () => ({ languages: [] }), isOled = () => true, syncTime } = {}) { /* (/api/language's answer: English alone, without) */
   const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
   const inHome = (id, label, value, desc, page) => ({ id, kind: 'home', label, value, desc, page });
   // a pref that's on or off
@@ -84,21 +86,30 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     return { rows, body };
   }
 
-  function display(p) {
+  function display(p, oled) {
     const dim = p.dimMinutes || DIM_DEFAULT, off = p.offMinutes || OFF_DEFAULT;
     const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
-    return { rows: [
+    const saver = SCREENSAVERS.find(([id]) => id === p.screensaver) || SCREENSAVERS[0];
+    const rows = [
       step('dimAfter', tr('Dim After'), minutes(p.dimMinutes, DIM_DEFAULT), tr('With no key pressed, all but the focused tile dims.'),
         (dir) => setPrefs({ dimMinutes: along(DIM, dim, dir) })),
-      step('offAfter', tr('Turn Off After'), minutes(p.offMinutes, OFF_DEFAULT), tr('Then the screen fades to black. A key wakes it.'),
+      step('offAfter', tr('Turn Off After'), minutes(p.offMinutes, OFF_DEFAULT), tr('Starts the screensaver, or turns the screen black. A key wakes it.'),
         (dir) => setPrefs({ offMinutes: along(OFF, off, dir) })),
-      onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'),
+      step('screensaver', tr('Screensaver'), tr(saver[1]), tr('Shown when idle: geometric visuals, custom photos or black.'),
+        (dir) => setPrefs({ screensaver: along(SCREENSAVERS.map(([id]) => id), saver[0], dir) })),
+      inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display')
+    ];
+    if (oled) {
+      rows.push(onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'));
+    }
+    rows.push(
       onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours'),
       step('topShelf', tr('Top Shelf'), p.shelfTurns === false ? tr('Stays Still') : tr('Turns Pages'), tr('A new title every 10 seconds, or only when you ask.'),
         () => setPrefs({ shelfTurns: p.shelfTurns === false })),
       step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
         (dir) => setPrefs({ topShelfDetails: along(DETAILS.map(([id]) => id), details[0], dir) }))
-    ] };
+    );
+    return { rows };
   }
 
   function tiles(p) {
@@ -130,7 +141,11 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   function general(p, hidden, lang) {
     const rows = (lang ? [lang] : []).concat([
       step('sounds', tr('Sounds'), p.sounds === false ? tr('Off') : tr('On'), tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
-      step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 }))
+      step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 })),
+      step('weatherWidget', tr('Weather Widget'), p.weather === false ? tr('Off') : tr('On'), tr('Show current temperature next to the clock.'),
+        () => setPrefs({ weather: p.weather === false })),
+      step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
+        () => (syncTime ? syncTime(true) : Promise.resolve()))
     ]);
     if (hidden) rows.push(inHome('hidden', tr('Hidden Apps'), String(hidden), tr('Apps you’ve hidden, to show them again.'), 'general'));
     return { rows };
@@ -191,9 +206,10 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   async function pages() {
     const cfg = readConfig(), p = cfg.prefs || {};
     const [h, { installed, tv }] = await Promise.all([home(), theApps()]);
+    const oled = !!isOled();
     const list = [
       Object.assign({ id: 'remote', name: tr('Remote'), about: tr('What the Home, Settings and Input buttons open.'), icon: 'remote' }, remote(h)),
-      Object.assign({ id: 'display', name: tr('Display & OLED'), about: tr('Looking after the screen while Home+ is on it.'), icon: 'brightness' }, display(p)),
+      Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Looking after the screen while Home+ is on it.'), icon: 'brightness' }, display(p, oled)),
       Object.assign({ id: 'tiles', name: tr('App Tiles'), about: tr('How every app’s tile looks.'), icon: 'tiles' }, tiles(p))
     ];
     if (h.settingsKey.available && h.piccap) {

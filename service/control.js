@@ -14,7 +14,8 @@ const SETTINGS = 'luna://com.webos.settingsservice';
 // The sleep timer that turns the TV off (what LG's Quick Settings use; the time/sleepTimer
 // setting doesn't start it), in LG's steps
 const TIMER = 'luna://com.webos.service.tvReservationAgent/timer/sleep';
-const SLEEP = ['off', '10', '20', '30', '60', '90', '120', '180', '240'];
+const SLEEP = ['off', '30', '60', '90', '120', '180', '240'];
+const SLEEP_NAMES = { '60': tn('1 hr'), '90': tn('1.5 hr'), '120': tn('2 hr'), '180': tn('3 hr'), '240': tn('4 hr') };
 // Sound switches between the TV's speakers and HDMI ARC (always: with the output on the speakers,
 // webOS stops reporting an ARC device that's asleep, and switching to ARC wakes it over CEC)
 const TOGGLE = ['tv_speaker', 'external_arc'];
@@ -56,12 +57,12 @@ const UNITS = { small: 1, wide: 2, large: 4 };
 const MAX_UNITS = 28;
 const DEFAULT_LAYOUT = [['power', 'large'], ['network', 'wide'], ['screenOff', 'wide'], ['sound', 'wide'], ['sleepTimer', 'wide'],
   ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['aspectRatio', 'wide'], ['lgQuickSettings', 'wide'],
-  ['inputs', 'small'], ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
+  ['recents', 'small'], ['settings', 'small']].map(([id, size]) => ({ id, size }));
 
 /* extra: more catalogue entries ({ id, title, short, kind, icon, group, sizes, available(), read(), run() }),
  * like ambient.js's. short: a name for the tile, when the whole one doesn't fit a Wide tile (the
  * gallery and a control's options use the whole one: its `name`) */
-module.exports = function createControl({ luna, log, readConfig = () => ({}), writeConfig = () => {}, extra = [], openQuickSettings } = {}) {
+module.exports = function createControl({ luna, log, readConfig = () => ({}), writeConfig = () => {}, extra = [], openQuickSettings, isOled = () => false } = {}) {
   // the other outputs this TV has used (Optical, Bluetooth...), so Sound can switch back to them
   const used = new Set(readConfig().soundOutputs || []);
   let lastEyeComfort = ''; /* fallback when a TV writes eyeComfortMode but omits it on getSystemSettings */
@@ -152,12 +153,11 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
   }
   async function inputs() {
     const [r, live] = await Promise.all([luna('luna://com.webos.service.eim/getAllInputStatus', {}), hasLiveTv()]);
-    return {
-      list: (live ? [{ appId: 'com.webos.app.livetv', label: tr('Live TV'), device: '', plugged: true }] : []).concat(
-        ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
-          appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn
-        })))
-    };
+    const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
+      appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn
+    }));
+    if (live) list.push({ appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true });
+    return { list };
   }
 
   const next = (list, cur) => list[(list.indexOf(cur) + 1) % list.length];
@@ -226,8 +226,12 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       run: () => act('sound', 'next') },
     Object.assign({ id: 'soundMode', title: tn('Sound Mode'), icon: 'soundMode', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('sound', 'soundMode', { names: SOUND_MODES })),
-    Object.assign({ id: 'brightness', title: tn('OLED Brightness'), short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
-      setting('picture', 'backlight', { steps: BRIGHTNESS })),
+    { id: 'brightness',
+      get title() { return isOled() ? tn('OLED Brightness') : tn('Backlight'); },
+      short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'small'],
+      available: (d) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).available(d),
+      read: (d, p) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).read(d, p),
+      run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('picture', 'energySaving', { names: ENERGY, order: ['off', 'auto', 'max'], off: 'off' })), /* Off -> Auto -> Max */
     Object.assign({ id: 'aspectRatio', title: tn('Aspect Ratio'), icon: 'tv', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
@@ -291,7 +295,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     const builtin = {
       network: { title: st.network.kind === 'wired' ? tr('Ethernet') : st.network.kind === 'wifi' ? tr('Wi-Fi') : tr('Network'),
         icon: st.network.kind === 'wired' ? 'ethernet' : 'wifi', value: st.network.name, on: st.network.kind !== 'none' },
-      sleepTimer: { value: st.sleepTimer === 'off' ? tr('Off') : tr('%d min', st.sleepTimer), on: st.sleepTimer !== 'off' },
+      sleepTimer: { value: st.sleepTimer === 'off' ? tr('Off') : SLEEP_NAMES[st.sleepTimer] ? tr(SLEEP_NAMES[st.sleepTimer]) : tr('%d min', st.sleepTimer), on: st.sleepTimer !== 'off' },
       sound: { value: st.sound.label, on: !!output && !output.startsWith('tv_speaker') },
       pictureMode: { value: st.picture.label },
       eyeComfort: { value: st.eyeComfort === 'on' ? tr('On') : tr('Off'), on: st.eyeComfort === 'on' }

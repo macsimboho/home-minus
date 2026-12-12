@@ -27,6 +27,8 @@ void request_data(void)
     net_get_json("/api/home", TAG_HOME, 0, 0);
     net_events(TAG_EVENTS); /* the Settings key, through the service (once) */
     net_get_json("/api/prefs", TAG_PREFS, 0, 0);
+    net_get_json("/api/weather", TAG_WEATHER, 0, 0);
+    net_get_json("/api/screensavers", TAG_SCREENSAVERS, 0, 0);
     language_ask(); /* (changed while Home+ was away: what it says is made again in that one) */
     /* the Control Center's controls, quietly (1), so their glyphs are made at rest (cc_warm), not as it opens */
     if (!S.cc.n) net_get_json("/api/control", TAG_CONTROL, 1, 0);
@@ -181,9 +183,10 @@ int update(float dt)
     S.light_y = bx * sinf(ang) + by * cosf(ang);
 
     if (S.back_at && SDL_GetTicks() - S.back_at < BACK_MS) anim = 1; /* back from an app, it comes into focus */
-    float dim = S.idle_stage >= 1 ? 1.0f : 0.0f, black = S.idle_stage >= 2 ? 1.0f : 0.0f;
+    float dim = S.idle_stage >= 1 ? 1.0f : 0.0f, black = (S.idle_stage >= 2 && !saver_active() && S.saver_mode == SAVER_BLACK) ? 1.0f : 0.0f;
     approach(&S.dim, dim, dim > S.dim ? 2.5f : 10.0f, dt, &anim);
     approach(&S.black, black, black > S.black ? 2.5f : 10.0f, dt, &anim);
+    saver_update(dt, &anim);
     return anim;
 }
 
@@ -248,9 +251,12 @@ static int load_assets(void)
     S.scrim_top = gfx_gradient(1, 0.45f, 0.0f);
     home_texts();
     S.top_tex[TOP_SETTINGS] = gfx_icon(ICON_CONTROLS, 64); /* the Control Center's glyph: drawn at 30 px, 64 stays sharp */
+    S.top_tex[TOP_INPUTS] = gfx_icon(ICON_INPUT, 64);
     S.cc.picked = S.cc.ran = -1; /* the controls come from the service (their glyphs are made when first drawn) */
     S.chevron = gfx_icon(ICON_CHEVRON, 64);
     S.top_w[TOP_SETTINGS] = S.top_h[TOP_SETTINGS] = 30;
+    S.top_w[TOP_INPUTS] = S.top_h[TOP_INPUTS] = 28;
+    saver_init();
     return 1;
 }
 
@@ -500,16 +506,15 @@ int main(int argc, char **argv)
             int k = (int)(now / 60000);
             if (k != S.orbit_k) {
                 S.orbit_k = k;
-                int still = shot || S.orbit_off; /* Settings -> Display & OLED -> Pixel Shift */
+                int still = shot || S.orbit_off || !S.is_oled; /* Settings -> Display -> Pixel Shift (OLED only) */
                 r_set_offset(still ? 0 : roundf(4 * sinf(k * 0.61f)), still ? 0 : roundf(4 * sinf(k * 0.37f + 1.0f)));
                 dirty = 1;
             }
         }
         /* woken for what a frame does (the Top Shelf turning, its next page): draw one */
         if (!dirty && !animating && next_wake_ms() == 0) dirty = 1;
-        /* nothing to draw while hidden behind another app or once the screen is black (in a screenshot's run too,
-         * which draws every frame, while hidden: the preview's X) */
-        if (S.offscreen || (S.idle_stage == 2 && S.black >= 0.999f && !shot)) dirty = animating = 0;
+        /* nothing to draw while hidden behind another app or once black screen finishes */
+        if (S.offscreen || (S.idle_stage == 2 && !saver_active() && (S.saver_mode == SAVER_OFF || S.black >= 0.999f) && !shot)) dirty = animating = 0;
 
         if (dirty || animating || (shot && !S.offscreen)) {
             /* (screenshots are taken at a time: there it's the time that went by) */

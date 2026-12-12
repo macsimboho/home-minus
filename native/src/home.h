@@ -111,7 +111,8 @@ enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, 
        TAG_SYSTEM, TAG_TRAKT_LINK, TAG_TRAKT_STATUS, TAG_RUNNING, TAG_CLOSED, TAG_HOME, TAG_HOME_SET, TAG_KEY_SET,
        TAG_STATUS, TAG_ELEVATE, TAG_RESTART, TAG_UNINSTALL,
        TAG_PREFS, TAG_EVENTS, TAG_DELETED, TAG_KEYS, TAG_KEYS_STATUS, TAG_RECS, TAG_YOUTUBE_LINK, TAG_YOUTUBE_STATUS,
-       TAG_SO_PAIR, TAG_SO_STATUS, TAG_SO_CODE, TAG_UPDATES, TAG_UPDATE_ACTION, TAG_LANGUAGE };
+       TAG_SO_PAIR, TAG_SO_STATUS, TAG_SO_CODE, TAG_UPDATES, TAG_UPDATE_ACTION, TAG_LANGUAGE,
+       TAG_WEATHER, TAG_SCREENSAVERS, TAG_SCREENSAVER_OPEN, TAG_SCREENSAVER_IMG, TAG_TIME_SYNC };
 
 /* Media sources: each one's Continue Watching is the Top Shelf of its own app */
 enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
@@ -150,7 +151,7 @@ typedef struct {
 
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
-       PAGE_WELCOME, PAGE_KEYS, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES };
+       PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -171,7 +172,8 @@ static const char *const LOOK_NAME[] = { TN("Default"), TN("Dark"), TN("Clear"),
 #define TINT_INDIGO 6
 /* the top bar: the clock capsule, with Settings in the circle at its end (Recents is
  * Back on the first app, or Red; Inputs are the remote's Input key) */
-enum { TOP_SETTINGS, TOP_COUNT };
+enum { TOP_SETTINGS, TOP_INPUTS, TOP_COUNT };
+enum { SAVER_MYSTIFY = 1, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
 #define MAX_RUNNING 32
 #define MAX_SYS 16
 
@@ -213,7 +215,7 @@ typedef struct {
 enum { PIC_NONE, PIC_ART, PIC_GLOW, PIC_COVER, PIC_RAIL, PIC_HELD };
 typedef struct { int kind, i; } Pic;
 
-typedef enum { ACT_NONE, ACT_MOVE, ACT_FRONT, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNHIDE, ACT_UNHIDE_ALL, ACT_CANCEL,
+typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNHIDE, ACT_UNHIDE_ALL, ACT_CANCEL,
                ACT_LAUNCH_ID, ACT_PLAY_START, ACT_TRAKT_LINK, ACT_TRAKT_UNLINK, ACT_MEDIA_LINK, ACT_MEDIA_UNLINK, ACT_ACCOUNT_ASK, ACT_UP, ACT_KEYS, ACT_SHELF,
                ACT_HOME_MODE, ACT_DEFAULT_HOME, ACT_STARTUP, ACT_SOUNDS, ACT_SHELF_DETAILS,
                ACT_SETUP_RETRY, ACT_HOME_YES, ACT_HOME_NO, ACT_WELCOME_NEXT, ACT_WELCOME_SKIP, ACT_HOME_TOGGLE, ACT_REMOVE_ASK, ACT_REMOVE,
@@ -222,7 +224,8 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_FRONT, ACT_HIDE, ACT_DELETE_ASK, ACT_DELE
                ACT_ICON_LOOK, ACT_ICON_TINT, ACT_UPDATE_CHECK, ACT_UPDATE_AUTO, ACT_UPDATE_KEEP, ACT_UPDATE_OPEN,
                ACT_CC_EDIT, ACT_CC_ADD, ACT_CC_SIZE, ACT_CC_REMOVE, ACT_CC_RESET, ACT_HOME_CHOOSER, ACT_RECS,
                ACT_YOUTUBE_LINK, ACT_YOUTUBE_UNLINK, ACT_SO_PAIR, ACT_SO_DIGIT, ACT_SO_CANCEL, ACT_SO_FORGET,
-               ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT } Action;
+               ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
+               ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_TIME_SYNC } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -317,6 +320,18 @@ typedef struct {
     char default_home_reason[256];
     char home_error[400];
     int home_pending, home_welcome_next; /* Home changes wait for the service before changing the rows */
+    int is_oled; /* hardware supports OLED care */
+    int saver_mode; /* SAVER_* */
+    float saver_a, saver_time, saver_fade;
+    int nsaver_files, saver_idx, saver_cur, saver_loading, saver_gen;
+    char saver_files[24][64];
+    Tex *saver_tex[2];
+    int saver_w[2], saver_h[2];
+    Uint32 saver_switch_at;
+    int weather_off, weather_ok, weather_temp;
+    char weather_kind[16], weather_city[48];
+    Tex *weather_tex, *inputs_pill_tex;
+    int weather_w, weather_h, inputs_pill_w, inputs_pill_h;
     int sounds_off; /* focus sounds switched off in Settings (saved by the service) */
     Uint32 idle_dim_ms, idle_off_ms; /* OLED idle stages (0 = default) */
     int noflash_active, noflash_available; /* available: LG's home page can be replaced, or the key filter can take Home */
@@ -818,6 +833,8 @@ int keypad_at(float mx);
 /* input.c */
 float top_w(void);
 float top_x(void);
+float top_btn_x(int i);
+float top_btn_w(int i);
 void enter_top(int col);
 int top_down_tile(void);
 void focus_rect(float *x, float *y, float *w, float *h);
@@ -849,6 +866,21 @@ int wake(int key);
 
 /* results.c */
 int handle_result(Result *r); /* 1 when it may change what's on screen */
+
+/* screensaver.c */
+void saver_init(void);
+int saver_active(void);
+void saver_update(float dt, int *anim);
+void draw_screensaver(void);
+void saver_parse_list(const char *json);
+void on_screensaver_open(Result *r);
+void on_screensaver_img(Result *r);
+void saver_open_qr(void);
+void saver_close_qr(void);
+void saver_set_mode(const char *mode);
+const char *saver_label(int mode);
+void on_weather(Result *r);
+void weather_rebuild(void);
 
 /* perf.c */
 enum { PROBE_ART, PROBE_SCREEN, PROBE_SCENE, PROBE_BACKDROP, PROBE_OVERLAYS, PROBE_N }; /* a frame's parts */

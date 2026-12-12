@@ -94,6 +94,8 @@ void on_status(Result *r)
     S.svc_elevated = elevated;
     S.home_asked = cJSON_IsTrue(cJSON_GetObjectItem(o, "homeAsked"));
     S.tmdb_configured = cJSON_IsTrue(cJSON_GetObjectItem(o, "tmdbConfigured"));
+    cJSON *oled = cJSON_GetObjectItem(o, "oled");
+    S.is_oled = oled ? cJSON_IsTrue(oled) : 1;
     cJSON *ob = cJSON_GetObjectItem(o, "onboarded");
     S.onboarded = ob ? cJSON_IsTrue(ob) : S.home_asked;
     char language[16]; /* the one the service is in: the file it wrote may be older than this start */

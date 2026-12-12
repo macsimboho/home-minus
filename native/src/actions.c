@@ -95,7 +95,6 @@ void run_action(Action act, int arg, const char *id)
         if (chosen) recs_toggle(chosen);
         break;
     case ACT_MOVE: S.moving = 1; break;
-    case ACT_FRONT: move_item_to(0); save_layout(); break;
     case ACT_DELETE_ASK: { /* tvOS's question */
         char t[ID_LEN + 32];
         text_fmt(t, sizeof t, T("Delete \xE2\x80\x9C%s\xE2\x80\x9D?"), chosen->title);
@@ -292,6 +291,7 @@ void run_action(Action act, int arg, const char *id)
     }
     case ACT_UP:
         if (S.at_page == PAGE_KEYS) keys_close();
+        if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
         if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
         else sheet_dismiss();
         break;
@@ -421,6 +421,32 @@ void run_action(Action act, int arg, const char *id)
         snd_enable(!S.sounds_off);
         net_post("/api/prefs", S.sounds_off ? "{\"sounds\":false}" : "{\"sounds\":true}", 0);
         settings_again();
+        break;
+    case ACT_SCREENSAVER: {
+        static const int modes[] = { SAVER_MYSTIFY, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
+        static const char *const keys[] = { "mystify", "aurora", "geometry", "custom", "black", "off" };
+        int n = 6, k = 0;
+        while (k < n && modes[k] != S.saver_mode) k++;
+        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
+        S.saver_mode = modes[nxt];
+        char body[48];
+        snprintf(body, sizeof body, "{\"screensaver\":\"%s\"}", keys[nxt]);
+        net_post("/api/prefs", body, 0);
+        settings_again();
+        break;
+    }
+    case ACT_SCREENSAVER_QR:
+        saver_open_qr();
+        break;
+    case ACT_WEATHER_PREF:
+        S.weather_off = !S.weather_off;
+        weather_rebuild();
+        net_post("/api/prefs", S.weather_off ? "{\"weather\":false}" : "{\"weather\":true}", 0);
+        settings_again();
+        break;
+    case ACT_TIME_SYNC:
+        toast(T("Syncing time\xE2\x80\xA6"), 2500);
+        net_post("/api/time/sync", "{}", TAG_TIME_SYNC);
         break;
     default: break;
     }

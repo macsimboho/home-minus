@@ -235,7 +235,6 @@ void open_app_sheet(void)
     if (!a || S.zone != 0) return;
     sheet_open(a->title);
     sheet_add(T("Move"), ACT_MOVE, 0, 0);
-    sheet_add(T("Move to Front"), ACT_FRONT, 0, 0);
     int src = media_source(a);
     if (src && !(src == SRC_STREMIO ? S.rail_stremio : S.src_connected[src])) {
         char t[96];

@@ -676,25 +676,16 @@ static void draw_app_text(App *a, Uint8 alpha, float dy)
     if (!a || !alpha) return;
     ensure_big(a);
     draw_shelf_text(a->big, a->bw, a->bh, LEFT - 4, 340 + dy, alpha);
-    int first = a == item_app(0);
-    Tex *sub = first ? S.sub_first_tex : S.sub_tex;
-    int sw = first ? S.sfw : S.sw, sh = first ? S.sfh : S.sh, src = media_source(a);
-    if (src && !S.src_connected[src]) { /* a media app: sign in from Settings */
+    int src = media_source(a);
+    if (src && !S.src_connected[src] && S.zone == ZONE_GRID && !S.moving) { /* a media app: sign in from Settings */
         if (!S.connect_tex[src]) {
             char t[320];
             text_fmt(t, sizeof t, T("Connect %s in Settings \xE2\x86\x92 Accounts to see Continue Watching"), SRC_NAME[src]);
             S.connect_tex[src] = text_render(S.f_medium, HINT_PX, t, RAIL_TEXT_MAX_W, &S.connect_w[src], &S.connect_h[src]);
         }
-        sub = S.connect_tex[src], sw = S.connect_w[src], sh = S.connect_h[src];
+        draw_shelf_text(S.connect_tex[src], S.connect_w[src], S.connect_h[src], LEFT, 340 + a->bh + 10 + dy,
+                        (Uint8)(SHELF_DETAIL_ALPHA * alpha / 255 * (1 - fminf(fmaxf(S.cc.t, 0), 1))));
     }
-    if (S.zone == ZONE_TOP) { /* while the top bar has focus, the hint is about it */
-        sub = S.top_hint[S.top_index];
-        sw = S.top_hw[S.top_index];
-        sh = S.top_hh[S.top_index];
-    }
-    if (S.moving) return; /* moving it: the capsule at the top says what the keys do */
-    draw_shelf_text(sub, sw, sh, LEFT, 340 + a->bh + 10 + dy,
-                    (Uint8)(SHELF_DETAIL_ALPHA * alpha / 255 * (1 - fminf(fmaxf(S.cc.t, 0), 1)))); /* the Control Center says what OK does */
 }
 
 static void draw_pic(Pic p, Uint8 alpha)

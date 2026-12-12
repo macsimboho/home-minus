@@ -61,9 +61,9 @@ test('control: what the panel shows: network, sound output, sleep timer and inpu
   assert.deepEqual(st.sound, { output: 'external_arc', label: 'HDMI ARC', outputs: ['tv_speaker', 'external_arc'] });
   assert.equal(st.sleepTimer, 'off');
   assert.deepEqual(st.inputs, [
-    { appId: 'com.webos.app.livetv', label: 'Live TV', device: '', plugged: true },
     { appId: 'com.webos.app.hdmi1', label: 'HDMI 1', device: '', plugged: false },
-    { appId: 'com.webos.app.hdmi2', label: 'HW-Q990F', device: 'PS5', plugged: true }]);
+    { appId: 'com.webos.app.hdmi2', label: 'HW-Q990F', device: 'PS5', plugged: true },
+    { appId: 'com.webos.app.livetv', label: 'TV', device: '', plugged: true }]);
 });
 
 test('control: no Wi-Fi: Ethernet (the tile says so; its line says "Connected"), or not connected', async () => {
@@ -100,8 +100,8 @@ test('control: Sound steps through the outputs', async () => {
 test('control: Sleep Timer steps through LG\'s own values, on the timer that turns the TV off', async () => {
   const { control, tv, calls } = fakeTv();
   const seen = [];
-  for (let i = 0; i < 9; i++) seen.push((await control.act('sleepTimer', 'next')).sleepTimer);
-  assert.deepEqual(seen, ['10', '20', '30', '60', '90', '120', '180', '240', 'off']);
+  for (let i = 0; i < 7; i++) seen.push((await control.act('sleepTimer', 'next')).sleepTimer);
+  assert.deepEqual(seen, ['30', '60', '90', '120', '180', '240', 'off']);
   assert.equal(tv.sleepMinutes, 0, 'off');
   assert.ok(calls.some((c) => c.uri === 'luna://com.webos.service.tvReservationAgent/timer/sleep/add' && c.params.sleepTimeMinute === 240));
   await assert.rejects(control.act('sleepTimer', '45'), /sleep timer/);
@@ -199,7 +199,7 @@ test('control: state() caches listApps and deduplicates describe()', async () =>
 test('control: the default list is today\'s Control Center, and the catalogue offers what this TV has', async () => {
   const st = await fakeTv({ has: ['pictureMode', 'soundMode', 'backlight'] }).control.state();
   assert.deepEqual(st.controls.map((c) => `${c.id}:${c.size}`), ['power:large', 'network:wide', 'screenOff:wide', 'sound:wide', 'sleepTimer:wide',
-    'pictureMode:wide', 'eyeComfort:wide', 'energySaving:wide', 'aspectRatio:wide', 'lgQuickSettings:wide', 'inputs:small', 'recents:small', 'settings:small']);
+    'pictureMode:wide', 'eyeComfort:wide', 'energySaving:wide', 'aspectRatio:wide', 'lgQuickSettings:wide', 'recents:small', 'settings:small']);
   const cat = byKey(st.catalog.map((e) => [e.id, e]));
   assert.equal(cat.soundMode.available, true);
   assert.equal(cat.brightness.available, true);
@@ -214,8 +214,8 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
   const { control } = fakeTv();
   assert.deepEqual(control.clean([{ id: 'nothing' }, { id: 'sound', size: 'large' }, { id: 'sound', size: 'wide' }, { id: 'recents', size: 'wide' }]),
     [{ id: 'sound', size: 'wide' }, { id: 'recents', size: 'small' }, { id: 'settings', size: 'small' }]);
-  assert.equal(control.clean([]).length, 13, 'nothing usable: the default');
-  assert.equal(control.clean('not a list').length, 13);
+  assert.equal(control.clean([]).length, 12, 'nothing usable: the default');
+  assert.equal(control.clean('not a list').length, 12);
   const many = ['power', 'network', 'screenOff', 'sound', 'sleepTimer', 'pictureMode', 'eyeComfort', 'soundMode', 'brightness', 'energySaving',
     'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: id === 'power' ? 'large' : 'wide' }));
   assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');
@@ -229,7 +229,7 @@ test('control: the list is saved, read back, and reset', async () => {
   assert.deepEqual((await control.state()).controls.map((c) => c.id), ['soundMode', 'power', 'settings']);
   await control.act('reset');
   assert.equal(mem.cfg.controlCenter, undefined);
-  assert.equal((await control.state()).controls.length, 13);
+  assert.equal((await control.state()).controls.length, 12);
 });
 
 test('control: steppers go through what the TV offers and wrap; brightness steps up by levels', async () => {
@@ -307,10 +307,10 @@ test('control: a name too long for a Wide tile has a short one there; its option
   const mem = memoryConfig({ controlCenter: [{ id: 'brightness', size: 'wide' }, { id: 'lamp', size: 'wide' }, { id: 'network', size: 'wide' }] });
   const st = await fakeTv(Object.assign({ extra }, mem)).control.state();
   const tile = (id) => st.controls.find((c) => c.id === id);
-  assert.deepEqual([tile('brightness').title, tile('brightness').name], ['Brightness', 'OLED Brightness']);
+  assert.deepEqual([tile('brightness').title, tile('brightness').name], ['Brightness', 'Backlight']);
   assert.deepEqual([tile('lamp').title, tile('lamp').name], ['Lamp', 'Ambient Light Strip'], 'extra controls too');
   assert.deepEqual([tile('network').title, tile('network').name], ['Wi-Fi', 'Wi-Fi'], 'no short name: the same');
-  assert.equal(st.catalog.find((e) => e.id === 'brightness').title, 'OLED Brightness', 'the gallery has the whole name');
+  assert.equal(st.catalog.find((e) => e.id === 'brightness').title, 'Backlight', 'the gallery has the whole name');
   const wired = await fakeTv(Object.assign({ wifi: '', wired: true }, memoryConfig({ controlCenter: [{ id: 'network', size: 'wide' }] }))).control.state();
   assert.deepEqual([wired.controls[0].title, wired.controls[0].name], ['Ethernet', 'Ethernet'], 'what the network is, both');
 });

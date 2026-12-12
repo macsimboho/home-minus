@@ -1,0 +1,108 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+
+const createTimeSync = require('../service/timesync');
+const createWeather = require('../service/weather');
+const createScreensaver = require('../service/screensaver');
+const createSettings = require('../service/settings');
+const { configStore } = require('./helpers');
+
+test('timesync: calls setSystemTime when TV clock drift exceeds 15s', async () => {
+  const calls = [];
+  const luna = async (uri, params) => { calls.push({ uri, params }); return { returnValue: true }; };
+  const target = Math.floor(Date.now() / 1000) + 7200;
+  const ts = createTimeSync({ luna, log: () => {}, getEpoch: async () => target });
+  const r = await ts.syncNow(false);
+  assert.equal(r.ok, true);
+  assert.equal(r.synced, true);
+  assert.deepEqual(calls[0], { uri: 'luna://com.palm.systemservice/time/setSystemTime', params: { utc: target } });
+});
+
+test('timesync: skips setSystemTime when clock is within 15s unless forced', async () => {
+  const calls = [];
+  const luna = async (uri, params) => { calls.push({ uri, params }); return { returnValue: true }; };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const ts = createTimeSync({ luna, log: () => {}, getEpoch: async () => nowSec + 2 });
+  const r1 = await ts.syncNow(false);
+  assert.equal(r1.synced, false);
+  assert.equal(calls.length, 0);
+  const r2 = await ts.syncNow(true);
+  assert.equal(r2.synced, true);
+  assert.equal(calls.length, 1);
+});
+
+test('weather: resolves city + forecast via Open-Meteo and caches location', async () => {
+  const store = configStore({});
+  const fetched = [];
+  const w = createWeather({
+    log: () => {},
+    readConfig: store.readConfig,
+    writeConfig: store.writeConfig,
+    getJson: async (url) => {
+      fetched.push(url);
+      if (url.includes('ip-api.com')) return { status: 'success', city: 'Kyiv', lat: 50.45, lon: 30.52 };
+      return { current: { temperature_2m: 4.6, weather_code: 2, is_day: 1 } };
+    }
+  });
+  const st = await w.refresh();
+  assert.equal(st.available, true);
+  assert.equal(st.tempC, 5);
+  assert.equal(st.kind, 'cloud');
+  assert.equal(st.city, 'Kyiv');
+  assert.equal(store.get().weatherLoc.city, 'Kyiv');
+  assert.ok(fetched.some((u) => u.includes('open-meteo.com')));
+});
+
+test('screensaver: QR upload endpoint stores and deletes photos', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-saver-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let emitted = 0;
+  const sv = createScreensaver({ dir: () => dir, log: () => {}, emit: () => { emitted++; } });
+  const info = await sv.open();
+  t.after(() => sv.close());
+  assert.equal(info.open, true);
+  assert.ok(sv.qrPng().length > 100);
+
+  const sample = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array(64).fill(0x41)]);
+  await new Promise((resolve, reject) => {
+    const req = http.request(`${info.url}/upload`, { method: 'POST', headers: { 'X-Filename': 'test-photo.jpg' } }, (res) => {
+      assert.equal(res.statusCode, 200);
+      res.resume();
+      res.on('end', resolve);
+    });
+    req.on('error', reject);
+    req.end(sample);
+  });
+  assert.equal(sv.list().length, 1);
+  assert.equal(emitted, 1);
+  assert.equal(sv.removeFile(sv.list()[0]), true);
+  assert.equal(sv.list().length, 0);
+});
+
+test('settings: hides OLED options on non-OLED TVs', async () => {
+  const store = configStore({});
+  const settings = createSettings({
+    log: () => {},
+    readConfig: store.readConfig,
+    setPrefs: (b) => { const c = store.readConfig(); c.prefs = Object.assign({}, c.prefs, b); store.writeConfig(c); return c.prefs; },
+    home: async () => ({ mode: 'watch', noFlashActive: false, noFlashAvailable: true, settingsKey: { available: false, on: false }, inputKey: { available: false, on: false }, piccap: false }),
+    setHome: async () => {},
+    apps: async () => [],
+    tvApps: async () => [],
+    accounts: () => ({ stremio: {}, trakt: {}, jellyfin: {}, plex: {}, emby: {}, tmdb: {}, youtube: {}, stremioOrigin: {} }),
+    version: '1.0.0',
+    elevated: () => true,
+    isOled: () => false
+  });
+  const pages = (await settings.state()).pages;
+  const display = pages.find((p) => p.id === 'display');
+  assert.equal(display.name, 'Display');
+  assert.equal(display.rows.some((r) => r.id === 'pixelShift'), false);
+  assert.equal(display.rows.some((r) => r.id === 'screensaver'), true);
+});

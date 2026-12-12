@@ -38,11 +38,17 @@ void home_texts(void)
         tex_free(&S.rail_hint);
         S.rail_hint = text_render(S.f_medium, HINT_PX, words, RAIL_TEXT_MAX_W, &S.rail_hint_w, &S.rail_hint_h);
     }
-    static const char *const top_hints[TOP_COUNT] = { TN("OK opens Control Center  \xC2\xB7  Down returns to your apps") };
+    static const char *const top_hints[TOP_COUNT] = {
+        TN("OK opens Control Center"),
+        TN("OK opens Inputs")
+    };
     for (int i = 0; i < TOP_COUNT; i++) {
         tex_free(&S.top_hint[i]);
         S.top_hint[i] = text_render(S.f_medium, HINT_PX, T(top_hints[i]), RAIL_TEXT_MAX_W, &S.top_hw[i], &S.top_hh[i]);
     }
+    tex_free(&S.inputs_pill_tex);
+    S.inputs_pill_tex = text_render(S.f_medium, 22, T("Inputs"), 200, &S.inputs_pill_w, &S.inputs_pill_h);
+    weather_rebuild();
     tex_free(&S.sub_tex);
     S.sub_tex = text_render(S.f_medium, HINT_PX, T("OK opens  \xC2\xB7  Hold for options"), RAIL_TEXT_MAX_W, &S.sw, &S.sh);
     tex_free(&S.sub_first_tex);
@@ -214,8 +220,46 @@ void draw_big_tile(App *a, float x, float y, float w, float h, float radius, Uin
 static void draw_clock(Uint8 alpha, int backdrop)
 {
     if (!alpha) return;
+    float o_cc = fminf(fmaxf(S.cc.t, 0), 1);
+    /* Weather pill (passive, left of Inputs pill) */
+    if (!S.weather_off && S.weather_ok && S.weather_tex && o_cc < 0.99f) {
+        float wa = alpha / 255.0f * (1 - o_cc);
+        float wpw = S.weather_w + 54, wx = top_btn_x(TOP_INPUTS) - 16 - wpw, wy = TOP_Y;
+        if (!backdrop) r_shadow(wx, wy, wpw, BAR, BAR / 2.0f, 12, 4, 0.22f * wa);
+        panel(backdrop, wx, wy, wpw, BAR, BAR / 2.0f, 1, 0, wa);
+        Uint8 dr = 255, dg = 205, db = 80;
+        if (!strcmp(S.weather_kind, "rain") || !strcmp(S.weather_kind, "storm")) dr = 110, dg = 185, db = 255;
+        else if (!strcmp(S.weather_kind, "snow")) dr = 220, dg = 238, db = 255;
+        else if (!strcmp(S.weather_kind, "cloud")) dr = 200, dg = 208, db = 220;
+        else if (!strcmp(S.weather_kind, "moon")) dr = 165, dg = 175, db = 255;
+        r_shape(wx + 20, wy + (BAR - 10) / 2.0f, 10, 10, 5, dr, dg, db, (Uint8)(235 * wa), 0, 1, 1);
+        draw_text(S.weather_tex, S.weather_w, S.weather_h, wx + 38, wy + (BAR - S.weather_h) / 2.0f, (Uint8)(TEXT_STATIC * wa));
+    }
+    /* Inputs switcher widget pill (left of Clock capsule) */
+    if (o_cc < 0.99f) {
+        float k = S.top_s[TOP_INPUTS], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k, ia = alpha / 255.0f * (1 - o_cc);
+        float w0 = top_btn_w(TOP_INPUTS), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_INPUTS) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
+        if (k > 0.01f) {
+            float dx, dy;
+            sway(&dx, &dy);
+            cx += dx * k;
+            cy += dy * k;
+        }
+        float x = cx - pw / 2, y = cy - ph / 2;
+        if (k > 0.01f && !backdrop) r_shadow(x, y, pw, ph, ph / 2, 16, 6, 0.35f * k * ia);
+        panel(backdrop, x, y, pw, ph, ph / 2, 1, k, ia);
+        if (g > 0.01f) r_shape(x, y, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * (1 - o_cc) * g), 0, 1, 1);
+        Uint8 col = (Uint8)(255 - 227 * g);
+        float is = S.top_w[TOP_INPUTS] * sc;
+        if (S.top_tex[TOP_INPUTS])
+            r_image(S.top_tex[TOP_INPUTS], x + 22 * sc, cy - is / 2, is, is, col, col, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * 0.9f), 0);
+        if (S.inputs_pill_tex)
+            r_image(S.inputs_pill_tex, x + (22 + 28 + 10) * sc, cy - S.inputs_pill_h / 2.0f, (float)S.inputs_pill_w, (float)S.inputs_pill_h,
+                    col, col, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
+    }
+    /* Clock & Control Center capsule */
     float k = S.top_s[TOP_SETTINGS], g = fminf(fmaxf(k, 0), 1), sc = 1 + 0.08f * k;
-    float w0 = top_w(), pw = w0 * sc, ph = BAR * sc, cx = top_x() + w0 / 2, cy = TOP_Y + BAR / 2.0f;
+    float w0 = top_btn_w(TOP_SETTINGS), pw = w0 * sc, ph = BAR * sc, cx = top_btn_x(TOP_SETTINGS) + w0 / 2, cy = TOP_Y + BAR / 2.0f;
     if (k > 0.01f) {
         float dx, dy;
         sway(&dx, &dy);
@@ -311,7 +355,34 @@ static void draw_tile(int i, int backdrop)
     }
     if (a && k > 0.01f && !backdrop && (S.icon_look == LOOK_DEFAULT || S.icon_look == LOOK_DARK))
         r_sheen(x, y, w, h, rad, S.light_x, S.light_y, k); /* focused, it catches the moving light as glass does */
-    if (S.moving && focused) r_shape(x, y, w, h, rad, 255, 255, 255, 200, 2.0f, 1, 1); /* the tile you're moving */
+    if (S.moving && focused) r_shape(x, y, w, h, rad, 255, 255, 255, 220, 2.5f, 1, 1); /* the tile you're moving */
+    if (S.moving && focused && !backdrop) { /* directional arrows showing free movement */
+        static Tex *arr[4];
+        static int aw[4], ah[4];
+        if (!arr[0]) {
+            arr[0] = text_render(S.f_bold, 22, "\xE2\x86\x90", 0, &aw[0], &ah[0]);
+            arr[1] = text_render(S.f_bold, 22, "\xE2\x86\x92", 0, &aw[1], &ah[1]);
+            arr[2] = text_render(S.f_bold, 22, "\xE2\x86\x91", 0, &aw[2], &ah[2]);
+            arr[3] = text_render(S.f_bold, 22, "\xE2\x86\x93", 0, &aw[3], &ah[3]);
+        }
+        float pulse = S.reduce_motion ? 1.0f : 0.78f + 0.22f * sinf(SDL_GetTicks() / 160.0f);
+        Uint8 ba = (Uint8)(235 * pulse);
+        float d = 34.0f;
+        int can[4] = {
+            i > 0,
+            i + 1 < S.nitems && S.items[i + 1] >= 0,
+            i >= COLS,
+            i + COLS < S.nitems && S.items[i + COLS] >= 0
+        };
+        float px[4] = { x - d * 0.55f, x + w - d * 0.45f, x + (w - d) / 2, x + (w - d) / 2 };
+        float py[4] = { y + (h - d) / 2, y + (h - d) / 2, y - d * 0.55f, y + h - d * 0.45f };
+        for (int s = 0; s < 4; s++) {
+            if (!can[s] || !arr[s]) continue;
+            r_shadow(px[s], py[s], d, d, d / 2, 10, 4, 0.35f * pulse);
+            r_shape(px[s], py[s], d, d, d / 2, 245, 245, 247, ba, 0, 1, 1);
+            r_image(arr[s], px[s] + (d - aw[s]) / 2, py[s] + (d - ah[s]) / 2 - 1, (float)aw[s], (float)ah[s], 28, 28, 30, ba, 0);
+        }
+    }
     if (S.zone == ZONE_TOP && i == top_down_tile() && !backdrop) /* where Down from the top bar lands */
         r_shape(x, y, w, h, rad, 255, 255, 255, 128, 2.0f, 1, 1);
     if (focused && S.ok_down && !S.ok_long && !S.sheet.open && !S.recents.open && !S.moving && !backdrop) {
@@ -434,6 +505,68 @@ static void draw_toast(void)
     draw_text(S.toast_tex, S.toast_w, S.toast_h, (W - S.toast_w) / 2, ty + 20, (Uint8)(245 * t));
 }
 
+/* RDR2-style bottom-right keycap prompts: compact badges with 1-word action labels, never under app names */
+static void draw_prompts(void)
+{
+    if (S.sheet.open || S.recents.open || S.cc.t > 0.05f || S.saver_a > 0.05f || S.idle_stage >= 2 || S.launching) return;
+    enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY, P_BACK_KEY, P_ARROWS_KEY, P_DOWN_KEY, P_N };
+    static Tex *pt[P_N];
+    static int pw[P_N], ph[P_N];
+    static unsigned seen;
+    if (lang_stale(&seen))
+        for (int i = 0; i < P_N; i++) tex_free(&pt[i]);
+    if (!pt[P_OK]) {
+        pt[P_OK] = text_render(S.f_medium, 21, T("Open"), 180, &pw[P_OK], &ph[P_OK]);
+        pt[P_OPTS] = text_render(S.f_medium, 21, T("Options"), 180, &pw[P_OPTS], &ph[P_OPTS]);
+        pt[P_RECENTS] = text_render(S.f_medium, 21, T("Recents"), 180, &pw[P_RECENTS], &ph[P_RECENTS]);
+        pt[P_DONE] = text_render(S.f_medium, 21, T("Done"), 180, &pw[P_DONE], &ph[P_DONE]);
+        pt[P_MOVE] = text_render(S.f_medium, 21, T("Move"), 180, &pw[P_MOVE], &ph[P_MOVE]);
+        pt[P_APPS] = text_render(S.f_medium, 21, T("Apps"), 180, &pw[P_APPS], &ph[P_APPS]);
+        pt[P_SELECT] = text_render(S.f_medium, 21, T("Select"), 180, &pw[P_SELECT], &ph[P_SELECT]);
+        pt[P_OPEN_KEY] = text_render(S.f_bold, 17, T("OK"), 80, &pw[P_OPEN_KEY], &ph[P_OPEN_KEY]);
+        pt[P_HOLD_KEY] = text_render(S.f_bold, 17, "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2", 80, &pw[P_HOLD_KEY], &ph[P_HOLD_KEY]);
+        pt[P_BACK_KEY] = text_render(S.f_bold, 18, "\xE2\x86\x90", 80, &pw[P_BACK_KEY], &ph[P_BACK_KEY]);
+        pt[P_ARROWS_KEY] = text_render(S.f_bold, 17, "\xE2\x86\x90\xE2\x86\x92", 80, &pw[P_ARROWS_KEY], &ph[P_ARROWS_KEY]);
+        pt[P_DOWN_KEY] = text_render(S.f_bold, 18, "\xE2\x86\x93", 80, &pw[P_DOWN_KEY], &ph[P_DOWN_KEY]);
+    }
+    int keys[3], labs[3], count = 0;
+    if (S.moving) {
+        keys[0] = P_ARROWS_KEY; labs[0] = P_MOVE;
+        keys[1] = P_OPEN_KEY; labs[1] = P_DONE;
+        count = 2;
+    } else if (S.zone == ZONE_TOP || S.zone == ZONE_RAIL) {
+        keys[0] = P_DOWN_KEY; labs[0] = P_APPS;
+        keys[1] = P_OPEN_KEY; labs[1] = S.zone == ZONE_TOP ? P_SELECT : P_OK;
+        count = 2;
+    } else if (S.focus == 0 && item_app(0)) {
+        keys[0] = P_BACK_KEY; labs[0] = P_RECENTS;
+        keys[1] = P_HOLD_KEY; labs[1] = P_OPTS;
+        keys[2] = P_OPEN_KEY; labs[2] = P_OK;
+        count = 3;
+    } else if (item_app(S.focus)) {
+        keys[0] = P_HOLD_KEY; labs[0] = P_OPTS;
+        keys[1] = P_OPEN_KEY; labs[1] = P_OK;
+        count = 2;
+    }
+    if (!count) return;
+    float alpha = 1.0f - fminf(fmaxf(S.toast_t, 0), 1);
+    if (alpha < 0.05f) return;
+    float h = 38, y = H - 48, rx = RIGHT;
+    for (int i = count - 1; i >= 0; i--) {
+        int ki = keys[i], li = labs[i];
+        float kbw = fmaxf(34.0f, pw[ki] + 16), kbh = 26;
+        float item_w = kbw + 10 + pw[li] + 22;
+        float ix = rx - item_w;
+        r_shape(ix, y, item_w, h, h / 2, 16, 18, 26, (Uint8)(165 * alpha), 0, 1, 1);
+        r_shape(ix, y, item_w, h, h / 2, 255, 255, 255, (Uint8)(38 * alpha), 1.0f, 1, 1);
+        float kx = ix + 7, ky = y + (h - kbh) / 2;
+        r_shape(kx, ky, kbw, kbh, 9, 240, 242, 246, (Uint8)(230 * alpha), 0, 1, 1);
+        r_image(pt[ki], kx + (kbw - pw[ki]) / 2, ky + (kbh - ph[ki]) / 2, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
+        r_image(pt[li], kx + kbw + 9, y + (h - ph[li]) / 2, (float)pw[li], (float)ph[li], 240, 242, 246, (Uint8)(220 * alpha), 0);
+        rx = ix - 12;
+    }
+}
+
 extern int homeplus_screenshot(const char *path);
 
 /* What a backdrop holds: 0 the Top Shelf picture alone, what the dock and top bar refract (the icons
@@ -481,27 +614,34 @@ int render(float dt, const char *shot)
     int anim = update(dt);
     perf_updated();
     float in = back_in();
-    draw_backdrop(0);
-    perf_probe(PROBE_ART);
-    if (S.sheet.open || S.ghost.on || S.toast_t > 0.01f || S.recents.t > 0.004f || S.cc.t > 0.004f || in < 1) {
-        /* overlays refract the whole scene (and it's what comes into focus) */
-        draw_backdrop(1);
-        perf_probe(PROBE_BACKDROP);
+    int opaque_saver = S.saver_a >= 0.996f && !shot;
+    if (!opaque_saver) {
+        draw_backdrop(0);
+        perf_probe(PROBE_ART);
+        if (S.sheet.open || S.ghost.on || S.toast_t > 0.01f || S.recents.t > 0.004f || S.cc.t > 0.004f || in < 1) {
+            /* overlays refract the whole scene (and it's what comes into focus) */
+            draw_backdrop(1);
+            perf_probe(PROBE_BACKDROP);
+        }
     }
 
     r_frame_begin(8, 8, 11);
     perf_probe(PROBE_SCREEN);
-    r_use_backdrop(0);
-    if (S.recents.t < 1) draw_scene(0); /* (open, Recents covers it) */
-    perf_probe(PROBE_SCENE);
-    r_use_backdrop(1);
-    draw_switcher();
-    draw_control_center();
-    draw_ghost();
-    draw_sheet();
-    draw_toast();
-    if (in < 1) r_backdrop_image(1, (Uint8)(255 * (1 - in)), (Uint8)(BLUR_DIM * (1 - in)));
-    if (S.black > 0.004f) r_fill(0, 0, 0, (Uint8)(S.black * 255)); /* OLED: idle fades to black */
+    if (!opaque_saver) {
+        r_use_backdrop(0);
+        if (S.recents.t < 1) draw_scene(0); /* (open, Recents covers it) */
+        perf_probe(PROBE_SCENE);
+        r_use_backdrop(1);
+        draw_switcher();
+        draw_control_center();
+        draw_ghost();
+        draw_sheet();
+        draw_prompts();
+        draw_toast();
+        if (in < 1) r_backdrop_image(1, (Uint8)(255 * (1 - in)), (Uint8)(BLUR_DIM * (1 - in)));
+        if (S.black > 0.004f) r_fill(0, 0, 0, (Uint8)(S.black * 255)); /* OLED: idle fades to black */
+    }
+    draw_screensaver();
     perf_probe(PROBE_OVERLAYS);
     if (shot) homeplus_screenshot(shot);
     perf_drawn();

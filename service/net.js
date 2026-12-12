@@ -5,6 +5,8 @@
 
 const http = require('http');
 const https = require('https');
+const os = require('os');
+const { sortStable } = require('./sort');
 const { URL } = require('url');
 
 function requestJSON(method, url, { headers = {}, body, timeout = 10000 } = {}) {
@@ -60,4 +62,16 @@ function onThisTV(host) {
     /^::(1|ffff:(7f[0-9a-f]{2}|[0-9a-f]{1,2}):[0-9a-f]{1,4}|ffff:(127|0)\.\d+\.\d+\.\d+)?$/.test(h);
 }
 
-module.exports = { requestJSON, onThisTV, requestOptions };
+// Local IPv4 LAN address (Wi-Fi or Ethernet)
+function lanAddress() {
+  const all = os.networkInterfaces();
+  const names = sortStable(Object.keys(all), (a, b) => (/^(wlan|eth|en)/.test(b) ? 1 : 0) - (/^(wlan|eth|en)/.test(a) ? 1 : 0));
+  for (const name of names) {
+    for (const a of all[name] || []) {
+      if ((a.family === 'IPv4' || a.family === 4) && !a.internal) return a.address;
+    }
+  }
+  return '';
+}
+
+module.exports = { requestJSON, onThisTV, requestOptions, lanAddress };

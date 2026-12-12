@@ -128,6 +128,7 @@ int handle_result(Result *r)
         if (r->body && strstr(r->body, "\"controlCenter\"")) settings_key();
         if (r->body && strstr(r->body, "\"inputs\"")) input_key();
         if (r->body && strstr(r->body, "\"keys\"")) net_get_json("/api/keys", TAG_KEYS_STATUS, 0, 0); /* pasted on a phone */
+        if (r->body && strstr(r->body, "\"screensaver\"")) net_get_json("/api/screensavers", TAG_SCREENSAVERS, 0, 0);
         if (r->body && strstr(r->body, "\"language\"")) language_ask(); /* the TV's changed, or one was picked over another app */
         if (r->body && strstr(r->body, "\"featured\"")) /* an app's Top Shelf changed (YouTube's subscriptions): asked again when on show */
             for (int i = 0; i < S.napps; i++) if (S.apps[i].feat) S.apps[i].feat_refresh = 1;
@@ -209,6 +210,9 @@ int handle_result(Result *r)
             int c24 = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "clock24"));
             if (c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
             S.orbit_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "pixelShift"));
+            saver_set_mode(o ? jstr(o, "screensaver") : "");
+            int woff = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "weather"));
+            if (woff != S.weather_off) { S.weather_off = woff; weather_rebuild(); }
             int vivid = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "calmColours"));
             if (vivid != S.vivid_covers) { /* (changed in Settings over another app: covers are made from the icons) */
                 S.vivid_covers = vivid;
@@ -272,6 +276,27 @@ int handle_result(Result *r)
     case TAG_KEYS_STATUS:
         on_keys_status(r);
         break;
+    case TAG_WEATHER:
+        on_weather(r);
+        break;
+    case TAG_SCREENSAVERS:
+        if (r->status == 200) saver_parse_list(r->body);
+        break;
+    case TAG_SCREENSAVER_OPEN:
+        on_screensaver_open(r);
+        break;
+    case TAG_SCREENSAVER_IMG:
+        on_screensaver_img(r);
+        break;
+    case TAG_TIME_SYNC: {
+        cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+        int ok = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "ok"));
+        cJSON_Delete(o);
+        S.clock_min = -1;
+        update_clock();
+        toast(ok ? T("Clock updated") : T("Couldn\xE2\x80\x99t reach a time server"), 3000);
+        break;
+    }
     case TAG_ICON:
         if (r->generation != S.generation || r->index >= S.napps) return 0; /* (an old list's) */
         {

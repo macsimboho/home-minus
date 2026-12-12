@@ -79,7 +79,10 @@ static void cats_build(void)
         int c = S.sheet.ncat++;
         S.sheet.cat_page[c] = CATS[i].page;
         S.sheet.cat_icon[c] = CATS[i].icon;
-        S.sheet.cat_tex[c] = text_render(S.f_medium, 29, T(CATS[i].name), SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &S.sheet.cat_w[c], &S.sheet.cat_h[c]);
+        const char *override = (CATS[i].page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : NULL;
+        S.sheet.cat_tex[c] = override
+            ? text_render(S.f_medium, 29, override, SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &S.sheet.cat_w[c], &S.sheet.cat_h[c])
+            : text_render(S.f_medium, 29, T(CATS[i].name), SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &S.sheet.cat_w[c], &S.sheet.cat_h[c]);
     }
 }
 
@@ -96,8 +99,9 @@ int settings_steps(Action act)
 {
     switch (act) {
     case ACT_HOME_TOGGLE: case ACT_HOME_MODE: case ACT_DEFAULT_HOME: case ACT_STARTUP: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
-    case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS:
-    case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO:
+    case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
+    case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC:
+    case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO:
         return 1;
     default:
         return 0;
@@ -147,7 +151,8 @@ void settings_page(int page, int index)
     for (int i = 0; i < NCATS; i++) {
         if (CATS[i].page != page) continue;
         const char *about = page == PAGE_GENERAL && languages ? T("Language, sounds, the clock and hidden apps.") : T(CATS[i].about);
-        S.sheet.ptitle = text_render(S.f_semi, SPLIT_TITLE_PX, T(CATS[i].name), 900, &S.sheet.ptw, &S.sheet.pth);
+        const char *pname = (page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : T(CATS[i].name);
+        S.sheet.ptitle = text_render(S.f_semi, SPLIT_TITLE_PX, pname, 900, &S.sheet.ptw, &S.sheet.pth);
         S.sheet.psub = text_render(S.f_medium, SHEET_BODY_PX, about, 1000, &S.sheet.psw, &S.sheet.psh);
     }
     switch (page) {
@@ -184,8 +189,12 @@ void settings_page(int page, int index)
         row(T("Dim After"), minutes(S.idle_dim_ms, IDLE_DIM_MS, v, sizeof v), ACT_DIM, 0, 0,
             T("With no key pressed, all but the focused tile dims."));
         row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 0,
-            T("Then the screen fades to black. A key wakes it."));
-        row(T("Pixel Shift"), S.orbit_off ? T("Off") : T("On"), ACT_ORBIT, 0, 0, T("The picture moves a pixel every minute."));
+            T("Starts the screensaver, or turns the screen black. A key wakes it."));
+        row(T("Screensaver"), saver_label(S.saver_mode), ACT_SCREENSAVER, 0, 0,
+            T("Shown when idle: geometric visuals, custom photos or black."));
+        row(T("Screensaver Photos"), "", ACT_SCREENSAVER_QR, 0, 1,
+            T("Upload your own photos from a phone using a QR code."));
+        if (S.is_oled) row(T("Pixel Shift"), S.orbit_off ? T("Off") : T("On"), ACT_ORBIT, 0, 0, T("The picture moves a pixel every minute."));
         row(T("Calm Colours"), S.vivid_covers ? T("Off") : T("On"), ACT_CALM, 0, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 0,
             T("A new title every 10 seconds, or only when you ask."));
@@ -228,6 +237,10 @@ void settings_page(int page, int index)
         }
         row(T("Sounds"), S.sounds_off ? T("Off") : T("On"), ACT_SOUNDS, 0, 0, T("A soft tick when focus moves."));
         row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 0, T("The clock at the top right."));
+        row(T("Weather Widget"), S.weather_off ? T("Off") : T("On"), ACT_WEATHER_PREF, 0, 0,
+            T("Show current temperature next to the clock."));
+        row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
+            T("Set the TV clock from the internet right now."));
         if (S.nhidden) {
             snprintf(v, sizeof v, "%d", S.nhidden);
             row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
