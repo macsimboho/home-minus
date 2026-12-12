@@ -1,38 +1,38 @@
-{
-  "packages": [
-    {
-      "id": "com.github.pbalazaar.homeplus",
-      "description": "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
-      "iconUri": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/icon.png",
-      "shortDescription": "<p>A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look</p><p>Custom fork (home-minus): Energy Saving Off-Auto-Max, Aspect Ratio switcher, LG Quick Settings tile, Eye Comfort fix, webOS 6 root luna-send fallback, Ukrainian locale.</p>",
-      "title": "Home+ (home-minus)",
-      "manifest": {
-        "id": "com.github.pbalazaar.homeplus",
-        "version": "0.30.0",
-        "type": "native",
-        "title": "Home+",
-        "appDescription": "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
-        "iconUri": "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
-        "sourceUrl": "https://github.com/macsimboho/home-minus",
-        "rootRequired": true,
-        "ipkUrl": "com.github.pbalazaar.homeplus_0.30.0_all.ipk",
-        "ipkSize": 1324880,
-        "ipkHash": {
-          "sha256": "da816cd2b4cbfd36965180386c923da6f3242b650e6a5d118e5bd916e5d4d476"
-        }
-      },
-      "version": "0.30.0",
-      "manifestUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus.manifest.json",
-      "ipkUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.30.0_all.ipk",
-      "ipkHash": {
-        "sha256": "da816cd2b4cbfd36965180386c923da6f3242b650e6a5d118e5bd916e5d4d476"
-      }
-    }
-  ],
-  "paging": {
-    "maxPage": 1,
-    "itemsTotal": 1,
-    "page": 1,
-    "count": 1
-  }
+﻿{
+    "packages":  [
+                     {
+                         "id":  "com.github.pbalazaar.homeplus",
+                         "description":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
+                         "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/icon.png",
+                         "shortDescription":  "\u003cp\u003eA tvOS-style home screen for rooted LG TVs, in a Liquid Glass look\u003c/p\u003e\u003cp\u003eCustom fork (home-minus): Energy Saving Off-Auto-Max, Aspect Ratio switcher, LG Quick Settings tile, Eye Comfort fix, webOS 6 root luna-send fallback, Ukrainian locale.\u003c/p\u003e",
+                         "title":  "Home+ (home-minus)",
+                         "manifest":  {
+                                          "id":  "com.github.pbalazaar.homeplus",
+                                          "version":  "0.30.1",
+                                          "type":  "native",
+                                          "title":  "Home+",
+                                          "appDescription":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
+                                          "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
+                                          "sourceUrl":  "https://github.com/macsimboho/home-minus",
+                                          "rootRequired":  true,
+                                          "ipkUrl":  "com.github.pbalazaar.homeplus_0.30.1_all.ipk",
+                                          "ipkSize":  1325544,
+                                          "ipkHash":  {
+                                                          "sha256":  "05f076d8e7fc96d68ed5714a6d3ba3a90846af107a0c0b714b5cef7dec9f7931"
+                                                      }
+                                      },
+                         "version":  "0.30.1",
+                         "manifestUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus.manifest.json",
+                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.30.1_all.ipk",
+                         "ipkHash":  {
+                                         "sha256":  "05f076d8e7fc96d68ed5714a6d3ba3a90846af107a0c0b714b5cef7dec9f7931"
+                                     }
+                     }
+                 ],
+    "paging":  {
+                   "maxPage":  1,
+                   "itemsTotal":  1,
+                   "page":  1,
+                   "count":  1
+               }
 }
