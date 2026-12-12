@@ -2215,7 +2215,7 @@ const settings = require('./settings')({
   accounts: () => ({ stremio: stremioStatus(), trakt: trakt.status(), jellyfin: media.jellyfin.status(), plex: media.plex.status(), emby: media.emby.status(),
     tmdb: tmdb.status(), youtube: youtube.status(), stremioOrigin: stremioOrigin.status() }),
   version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled,
-  syncTime: (force) => timeSync.syncNow(force)
+  syncTime: (force) => timeSync.syncNow(force), control
 });
 
 async function handleApi(req, res) {

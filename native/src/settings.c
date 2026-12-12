@@ -54,7 +54,7 @@ static const struct { int page; const char *name, *about; int icon; } CATS[] = {
     { PAGE_HOME, TN("Remote"), TN("What the Home, Settings and Input buttons open."), ICON_REMOTE },
     { PAGE_DISPLAY, TN("Display & OLED"), TN("Looking after the screen while Home+ is on it."), ICON_BRIGHTNESS },
     { PAGE_ICONS, TN("App Tiles"), TN("How every app\xE2\x80\x99s tile looks."), ICON_TILES },
-    { PAGE_CC, TN("Control Center"), TN("The Control Center over other apps."), ICON_CONTROLS },
+    { PAGE_CC, TN("Control Center"), TN("Choose which controls appear in the Control Center."), ICON_CONTROLS },
     { PAGE_GENERAL, TN("General"), TN("Sounds, the clock and hidden apps."), ICON_SETTINGS },
     { PAGE_ACCESS, TN("Accessibility"), TN("Less motion, and less see-through glass."), ICON_ACCESS },
     { PAGE_ACCOUNTS, TN("Accounts"), TN("Continue Watching, and what\xE2\x80\x99s popular on your apps."), ICON_PERSON },
@@ -66,7 +66,7 @@ static const struct { int page; const char *name, *about; int icon; } CATS[] = {
 /* the pages this TV has a use for */
 static int cat_shown(int page)
 {
-    if (page == PAGE_CC) return S.settings_key_available && S.piccap; /* over other apps, with PicCap: Blur Over Video */
+    if (page == PAGE_CC) return 1;
     if (page == PAGE_TV) return S.nsettings > 0;
     return 1;
 }
@@ -101,7 +101,7 @@ int settings_steps(Action act)
     case ACT_HOME_TOGGLE: case ACT_HOME_MODE: case ACT_DEFAULT_HOME: case ACT_STARTUP: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
     case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
     case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC:
-    case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO:
+    case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO: case ACT_CC_TOGGLE: case ACT_CC_RESET:
         return 1;
     default:
         return 0;
@@ -220,12 +220,20 @@ void settings_page(int page, int index)
         break;
     }
     case PAGE_CC:
-        row(T("Blur Over Video"), S.cc_blur_video ? T("On") : T("Off"), ACT_CC_BLUR_VIDEO, 0, 0,
-            T("Pauses PicCap while the Control Center is open."));
-        sheet_body(T("Over other apps, the Control Center\xE2\x80\x99s glass blurs what\xE2\x80\x99s behind it.\n"
-                     "The TV captures video for one app at a time, and PicCap has it:\n"
-                     "Blur Over Video pauses PicCap while the Control Center is open,\n"
-                     "so its glass can blur the video too."));
+        if (!S.cc.ncat) net_get_json("/api/control", TAG_CONTROL, 1, 0);
+        if (S.settings_key_available && S.piccap) {
+            row(T("Blur Over Video"), S.cc_blur_video ? T("On") : T("Off"), ACT_CC_BLUR_VIDEO, 0, 0,
+                T("Pauses PicCap while the Control Center is open."));
+            sheet_body(T("Over other apps, the Control Center\xE2\x80\x99s glass blurs what\xE2\x80\x99s behind it.\n"
+                         "The TV captures video for one app at a time, and PicCap has it:\n"
+                         "Blur Over Video pauses PicCap while the Control Center is open,\n"
+                         "so its glass can blur the video too."));
+        }
+        for (int i = 0; i < S.cc.ncat && S.sheet.n < MAX_SHEET - 2; i++) {
+            if (!S.cc.cat[i].available || S.cc.cat[i].pinned) continue;
+            row(S.cc.cat[i].title, S.cc.cat[i].placed ? T("On") : T("Off"), ACT_CC_TOGGLE, i, 0, S.cc.cat[i].group);
+        }
+        row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
     case PAGE_GENERAL:
         if (languages) { /* Automatic and what it gives, or the one picked: OK opens the list (language.c) */

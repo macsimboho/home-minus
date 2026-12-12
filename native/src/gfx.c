@@ -216,6 +216,23 @@ static int icon_inside(int kind, float x, float y)
         return sd_segment(x, y, -0.22f, -0.07f, 0.22f, -0.07f) < T / 2 || sd_segment(x, y, 0, -0.07f, 0, 0.08f) < T / 2 ||
                sd_segment(x, y, 0, 0.08f, -0.11f, 0.27f) < T / 2 || sd_segment(x, y, 0, 0.08f, 0.11f, 0.27f) < T / 2;
     }
+    case ICON_REM_BACK: { /* LG Magic Remote curved U-turn Back arrow */
+        float r = sqrtf((x - 0.11f) * (x - 0.11f) + (y - 0.02f) * (y - 0.02f));
+        float th = 0.055f;
+        if (x >= 0.11f && fabsf(r - 0.17f) < th) return 1;
+        if (sd_segment(x, y, -0.24f, 0.19f, 0.11f, 0.19f) < th) return 1;
+        if (sd_segment(x, y, -0.22f, -0.15f, 0.11f, -0.15f) < th) return 1;
+        return sd_segment(x, y, -0.26f, -0.15f, -0.10f, -0.29f) < th ||
+               sd_segment(x, y, -0.26f, -0.15f, -0.10f, -0.01f) < th;
+    }
+    case ICON_REM_DPAD: { /* LG wheel directional left/right chevrons + center */
+        float th = 0.055f;
+        if (x * x + y * y < 0.06f * 0.06f) return 1;
+        return sd_segment(x, y, -0.35f, 0, -0.18f, -0.17f) < th || sd_segment(x, y, -0.35f, 0, -0.18f, 0.17f) < th ||
+               sd_segment(x, y, 0.35f, 0, 0.18f, -0.17f) < th || sd_segment(x, y, 0.35f, 0, 0.18f, 0.17f) < th;
+    }
+    case ICON_REM_DOWN: /* LG D-pad down chevron */
+        return sd_segment(x, y, -0.26f, -0.10f, 0, 0.16f) < 0.058f || sd_segment(x, y, 0, 0.16f, 0.26f, -0.10f) < 0.058f;
     }
     return 0;
 }

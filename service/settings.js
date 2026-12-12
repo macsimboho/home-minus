@@ -46,7 +46,7 @@ function along(list, cur, dir) {
 const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dflt));
 
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
-  language = () => ({ languages: [] }), isOled = () => true, syncTime } = {}) { /* (/api/language's answer: English alone, without) */
+  language = () => ({ languages: [] }), isOled = () => true, syncTime, control } = {}) { /* (/api/language's answer: English alone, without) */
   const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
   const inHome = (id, label, value, desc, page) => ({ id, kind: 'home', label, value, desc, page });
   // a pref that's on or off
@@ -205,19 +205,39 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   // Settings' pages, as the launcher lists them, those this TV has a use for
   async function pages() {
     const cfg = readConfig(), p = cfg.prefs || {};
-    const [h, { installed, tv }] = await Promise.all([home(), theApps()]);
+    const [h, { installed, tv }, cc] = await Promise.all([home(), theApps(), control ? control.state().catch(() => null) : Promise.resolve(null)]);
     const oled = !!isOled();
     const list = [
       Object.assign({ id: 'remote', name: tr('Remote'), about: tr('What the Home, Settings and Input buttons open.'), icon: 'remote' }, remote(h)),
       Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Looking after the screen while Home+ is on it.'), icon: 'brightness' }, display(p, oled)),
       Object.assign({ id: 'tiles', name: tr('App Tiles'), about: tr('How every app’s tile looks.'), icon: 'tiles' }, tiles(p))
     ];
+    const ccRows = [];
     if (h.settingsKey.available && h.piccap) {
-      list.push({ id: 'controlCenter', name: tr('Control Center'), about: tr('The Control Center over other apps.'), icon: 'controls',
-        rows: [onOff('blurVideo', tr('Blur Over Video'), !!p.ccBlurVideo, tr('Pauses PicCap while the Control Center is open.'), 'ccBlurVideo')],
-        body: tr('Over other apps, the Control Center’s glass blurs what’s behind it.\nThe TV captures video for one app at a time, and PicCap has it:\n' +
-          'Blur Over Video pauses PicCap while the Control Center is open,\nso its glass can blur the video too.') });
+      ccRows.push(onOff('blurVideo', tr('Blur Over Video'), !!p.ccBlurVideo, tr('Pauses PicCap while the Control Center is open.'), 'ccBlurVideo'));
     }
+    if (cc && Array.isArray(cc.catalog)) {
+      for (const e of cc.catalog) {
+        if (!e.available || e.pinned) continue;
+        ccRows.push(step(`cc-${e.id}`, e.title, e.placed ? tr('On') : tr('Off'), e.group, async () => {
+          const cur = (cc.controls || []).map((c) => ({ id: c.id, size: c.size }));
+          const next = e.placed ? cur.filter((c) => c.id !== e.id) : cur.concat([{ id: e.id, size: e.sizes[0] || 'wide' }]);
+          await control.act('layout', undefined, { controls: next });
+        }));
+      }
+      ccRows.push(step('ccReset', tr('Reset Control Center'), '', tr('Restore the default quick controls.'), () => control.act('reset')));
+    }
+    list.push({
+      id: 'controlCenter',
+      name: tr('Control Center'),
+      about: tr('Choose which controls appear in the Control Center.'),
+      icon: 'controls',
+      rows: ccRows,
+      body: h.settingsKey.available && h.piccap
+        ? tr('Over other apps, the Control Center’s glass blurs what’s behind it.\nThe TV captures video for one app at a time, and PicCap has it:\n' +
+          'Blur Over Video pauses PicCap while the Control Center is open,\nso its glass can blur the video too.')
+        : ''
+    });
     const lang = languageRow();
     list.push(Object.assign({ id: 'general', name: tr('General'), icon: 'settings',
       about: lang ? tr('Language, sounds, the clock and hidden apps.') : tr('Sounds, the clock and hidden apps.') },

@@ -506,16 +506,18 @@ static void draw_toast(void)
     draw_text(S.toast_tex, S.toast_w, S.toast_h, (W - S.toast_w) / 2, ty + 20, (Uint8)(245 * t));
 }
 
-/* RDR2-style bottom-right keycap prompts: compact badges with 1-word action labels, never under app names */
+/* RDR2-style bottom-right keycap prompts: authentic LG remote shapes with 1-word action labels */
 static void draw_prompts(void)
 {
     if (S.sheet.open || S.recents.open || S.cc.t > 0.05f || S.saver_a > 0.05f || S.idle_stage >= 2 || S.launching) return;
-    enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY, P_BACK_KEY, P_ARROWS_KEY, P_DOWN_KEY, P_N };
+    enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY, P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_N };
     static Tex *pt[P_N];
     static int pw[P_N], ph[P_N];
     static unsigned seen;
-    if (lang_stale(&seen))
-        for (int i = 0; i < P_N; i++) tex_free(&pt[i]);
+    if (lang_stale(&seen)) {
+        for (int i = 0; i <= P_OPEN_KEY; i++) tex_free(&pt[i]);
+        pt[P_HOLD_KEY] = NULL;
+    }
     if (!pt[P_OK]) {
         pt[P_OK] = text_render(S.f_medium, 21, T("Open"), 180, &pw[P_OK], &ph[P_OK]);
         pt[P_OPTS] = text_render(S.f_medium, 21, T("Options"), 180, &pw[P_OPTS], &ph[P_OPTS]);
@@ -524,46 +526,56 @@ static void draw_prompts(void)
         pt[P_MOVE] = text_render(S.f_medium, 21, T("Move"), 180, &pw[P_MOVE], &ph[P_MOVE]);
         pt[P_APPS] = text_render(S.f_medium, 21, T("Apps"), 180, &pw[P_APPS], &ph[P_APPS]);
         pt[P_SELECT] = text_render(S.f_medium, 21, T("Select"), 180, &pw[P_SELECT], &ph[P_SELECT]);
-        pt[P_OPEN_KEY] = text_render(S.f_bold, 17, T("OK"), 80, &pw[P_OPEN_KEY], &ph[P_OPEN_KEY]);
-        pt[P_HOLD_KEY] = text_render(S.f_bold, 17, "\xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2", 80, &pw[P_HOLD_KEY], &ph[P_HOLD_KEY]);
-        pt[P_BACK_KEY] = text_render(S.f_bold, 18, "\xE2\x86\x90", 80, &pw[P_BACK_KEY], &ph[P_BACK_KEY]);
-        pt[P_ARROWS_KEY] = text_render(S.f_bold, 17, "\xE2\x86\x90\xE2\x86\x92", 80, &pw[P_ARROWS_KEY], &ph[P_ARROWS_KEY]);
-        pt[P_DOWN_KEY] = text_render(S.f_bold, 18, "\xE2\x86\x93", 80, &pw[P_DOWN_KEY], &ph[P_DOWN_KEY]);
+        pt[P_OPEN_KEY] = text_render(S.f_bold, 16, T("OK"), 80, &pw[P_OPEN_KEY], &ph[P_OPEN_KEY]);
     }
-    int keys[3], labs[3], count = 0;
+    if (!pt[P_HOLD_KEY]) {
+        pt[P_HOLD_KEY] = pt[P_OPEN_KEY];
+        pw[P_HOLD_KEY] = pw[P_OPEN_KEY], ph[P_HOLD_KEY] = ph[P_OPEN_KEY];
+        pt[P_BACK_ICON] = gfx_icon(ICON_REM_BACK, 48);
+        pt[P_DPAD_ICON] = gfx_icon(ICON_REM_DPAD, 48);
+        pt[P_DOWN_ICON] = gfx_icon(ICON_REM_DOWN, 48);
+        pw[P_BACK_ICON] = ph[P_BACK_ICON] = 22;
+        pw[P_DPAD_ICON] = ph[P_DPAD_ICON] = 24;
+        pw[P_DOWN_ICON] = ph[P_DOWN_ICON] = 20;
+    }
+    int keys[3], labs[3], hold[3] = { 0 }, count = 0;
     if (S.moving) {
-        keys[0] = P_ARROWS_KEY; labs[0] = P_MOVE;
+        keys[0] = P_DPAD_ICON; labs[0] = P_MOVE;
         keys[1] = P_OPEN_KEY; labs[1] = P_DONE;
         count = 2;
     } else if (S.zone == ZONE_TOP || S.zone == ZONE_RAIL) {
-        keys[0] = P_DOWN_KEY; labs[0] = P_APPS;
+        keys[0] = P_DOWN_ICON; labs[0] = P_APPS;
         keys[1] = P_OPEN_KEY; labs[1] = S.zone == ZONE_TOP ? P_SELECT : P_OK;
         count = 2;
     } else if (S.focus == 0 && item_app(0)) {
-        keys[0] = P_BACK_KEY; labs[0] = P_RECENTS;
-        keys[1] = P_HOLD_KEY; labs[1] = P_OPTS;
+        keys[0] = P_BACK_ICON; labs[0] = P_RECENTS;
+        keys[1] = P_HOLD_KEY; labs[1] = P_OPTS; hold[1] = 1;
         keys[2] = P_OPEN_KEY; labs[2] = P_OK;
         count = 3;
     } else if (item_app(S.focus)) {
-        keys[0] = P_HOLD_KEY; labs[0] = P_OPTS;
+        keys[0] = P_HOLD_KEY; labs[0] = P_OPTS; hold[0] = 1;
         keys[1] = P_OPEN_KEY; labs[1] = P_OK;
         count = 2;
     }
     if (!count) return;
     float alpha = 1.0f - fminf(fmaxf(S.toast_t, 0), 1);
     if (alpha < 0.05f) return;
-    float h = 38, y = H - 48, rx = RIGHT;
+    float h = 40, y = H - 50, rx = RIGHT;
     for (int i = count - 1; i >= 0; i--) {
         int ki = keys[i], li = labs[i];
         float kbw = fmaxf(34.0f, pw[ki] + 16), kbh = 26;
-        float item_w = kbw + 10 + pw[li] + 22;
+        float pad_l = hold[i] ? 10 : 7;
+        float item_w = pad_l + kbw + 10 + pw[li] + 16;
         float ix = rx - item_w;
         r_shape(ix, y, item_w, h, h / 2, 16, 18, 26, (Uint8)(165 * alpha), 0, 1, 1);
         r_shape(ix, y, item_w, h, h / 2, 255, 255, 255, (Uint8)(38 * alpha), 1.0f, 1, 1);
-        float kx = ix + 7, ky = y + (h - kbh) / 2;
+        float kx = ix + pad_l, ky = y + (h - kbh) / 2;
+        if (hold[i]) { /* outer halo ring around OK pill signals Hold OK cleanly */
+            r_shape(kx - 4, ky - 4, kbw + 8, kbh + 8, 12, 255, 255, 255, (Uint8)(195 * alpha), 2.0f, 1, 1);
+        }
         r_shape(kx, ky, kbw, kbh, 9, 240, 242, 246, (Uint8)(230 * alpha), 0, 1, 1);
         r_image(pt[ki], kx + (kbw - pw[ki]) / 2, ky + (kbh - ph[ki]) / 2, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
-        r_image(pt[li], kx + kbw + 9, y + (h - ph[li]) / 2, (float)pw[li], (float)ph[li], 240, 242, 246, (Uint8)(220 * alpha), 0);
+        r_image(pt[li], kx + kbw + 10, y + (h - ph[li]) / 2, (float)pw[li], (float)ph[li], 240, 242, 246, (Uint8)(220 * alpha), 0);
         rx = ix - 12;
     }
 }

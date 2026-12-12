@@ -39,8 +39,7 @@ function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.se
 test('settings: the pages, in the launcher\'s order, and those this TV has a use for', async () => {
   assert.deepEqual((await setup().pages()).map((p) => p.id), ['remote', 'display', 'tiles', 'controlCenter', 'general', 'accessibility', 'accounts', 'tv', 'about']);
   const ids = async (o) => (await setup(o).pages()).map((p) => p.id);
-  assert.ok(!(await ids({ home: { piccap: false } })).includes('controlCenter'), 'no PicCap: nothing to pause');
-  assert.ok(!(await ids({ home: { settingsKey: { available: false, on: false } } })).includes('controlCenter'), 'not over other apps: no Control Center page');
+  assert.ok((await ids({ home: { piccap: false } })).includes('controlCenter'), 'Control Center toggles always shown');
   assert.ok(!(await ids({ tv: [] })).includes('tv'), 'none of LG\'s settings apps');
 });
 

@@ -80,6 +80,7 @@ int handle_result(Result *r)
     case TAG_CONTROL:
         if (r->status == 200) {
             parse_control(r->body);
+            if (S.sheet.open && S.sheet.page == PAGE_CC) settings_page(PAGE_CC, S.sheet.index);
         } else if (S.cc.ran >= 0 && S.cc.ran < S.cc.n) { /* a control the TV refused shakes, says so, and shows how things are */
             S.cc.it[S.cc.ran].shake = SDL_GetTicks();
             cc_problem(T("The TV didn\xE2\x80\x99t do that"));

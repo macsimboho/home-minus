@@ -82,6 +82,27 @@ void run_action(Action act, int arg, const char *id)
         break;
     case ACT_CC_RESET:
         cc_post("{\"action\":\"reset\"}");
+        if (S.at_page == PAGE_CC) toast(T("Control Center reset"), 2500);
+        break;
+    case ACT_CC_TOGGLE:
+        if (arg >= 0 && arg < S.cc.ncat && !S.cc.cat[arg].pinned) {
+            int idx = cc_find(S.cc.cat[arg].id);
+            if (idx >= 0) {
+                CCItem *c = &S.cc.it[idx];
+                tex_free(&c->title);
+                tex_free(&c->value);
+                memmove(c, c + 1, (size_t)(S.cc.n - idx - 1) * sizeof *c);
+                S.cc.n--;
+                cc_pack();
+                cc_save();
+                S.cc.cat[arg].placed = 0;
+            } else {
+                cc_add(arg);
+                if (cc_find(S.cc.cat[arg].id) >= 0) S.cc.cat[arg].placed = 1;
+                else toast(T("No room in Control Center"), 3000);
+            }
+            settings_again();
+        }
         break;
     case ACT_PLAY_START: /* (Stremio Origin's link can't say "from the start": only its receiver, paired, can) */
         if (a && is_stremio_origin(a) && !S.origin_paired) origin_offer(id);
