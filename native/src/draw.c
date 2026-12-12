@@ -1,6 +1,7 @@
 /* Home+ native: drawing what's shared: text, glass panels, tiles' faces, skeletons; the home screen itself. */
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include "home.h"
