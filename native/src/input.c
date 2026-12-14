@@ -10,7 +10,7 @@
 float top_btn_w(int i)
 {
     if (i == TOP_SEARCH) return BAR;
-    if (i == TOP_WEATHER) return S.weather_w ? S.weather_w + 54 : BAR;
+    if (i == TOP_WEATHER) return S.weather_w ? S.weather_w + 68 : BAR;
     if (i == TOP_STATUS) return S.status_pill_w > 0 ? 20 + 26 + 10 + S.status_pill_w + 20 : BAR;
     if (i == TOP_INPUTS) return S.inputs_pill_w ? 22 + 28 + 10 + S.inputs_pill_w + 22 : BAR;
     return S.clock_w + 24 + 14 + TOP_DOT + 5;

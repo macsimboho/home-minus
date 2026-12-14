@@ -37,7 +37,7 @@ function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.se
 }
 
 test('settings: the pages, in the launcher\'s order, and those this TV has a use for', async () => {
-  assert.deepEqual((await setup().pages()).map((p) => p.id), ['remote', 'display', 'tiles', 'controlCenter', 'general', 'accessibility', 'accounts', 'tv', 'about']);
+  assert.deepEqual((await setup().pages()).map((p) => p.id), ['remote', 'display', 'tiles', 'controlCenter', 'general', 'accessibility', 'accounts', 'system', 'tv', 'about']);
   const ids = async (o) => (await setup(o).pages()).map((p) => p.id);
   assert.ok((await ids({ home: { piccap: false } })).includes('controlCenter'), 'Control Center toggles always shown');
   assert.ok(!(await ids({ tv: [] })).includes('tv'), 'none of LG\'s settings apps');
@@ -75,7 +75,7 @@ test('settings: with nothing saved, the times are the launcher\'s defaults, and 
 
 test('settings: what\'s on by default says so, and turns off', async () => {
   const { settings, store, row } = setup();
-  for (const [id, page, key] of [['pixelShift', 'display', 'pixelShift'], ['calmColours', 'display', 'calmColours']]) {
+  for (const [id, page, key] of [['pixelShift', 'display', 'pixelShift'], ['calmColours', 'general', 'calmColours']]) {
     assert.equal((await row(page, id)).value, 'On');
     await settings.act(id, 1);
     assert.equal(store.get().prefs[key], false);
@@ -84,10 +84,10 @@ test('settings: what\'s on by default says so, and turns off', async () => {
   assert.equal((await row('general', 'sounds')).value, 'On');
   await settings.act('sounds', -1);
   assert.equal(store.get().prefs.sounds, false, 'Left turns it too');
-  assert.equal((await row('display', 'topShelf')).value, 'Turns Pages');
+  assert.equal((await row('general', 'topShelf')).value, 'Turns Pages');
   await settings.act('topShelf', 1);
   assert.equal(store.get().prefs.shelfTurns, false);
-  assert.equal((await row('display', 'topShelf')).value, 'Stays Still');
+  assert.equal((await row('general', 'topShelf')).value, 'Stays Still');
   assert.equal((await row('general', 'clock')).value, '12-Hour');
   await settings.act('clock', 1);
   assert.equal((await row('general', 'clock')).value, '24-Hour');
@@ -100,13 +100,13 @@ test('settings: what\'s on by default says so, and turns off', async () => {
 
 test('settings: Top Shelf Details goes off, compact, full, both ways', async () => {
   const { settings, store, row } = setup();
-  assert.equal((await row('display', 'topShelfDetails')).value, 'Full');
+  assert.equal((await row('general', 'topShelfDetails')).value, 'Full');
   await settings.act('topShelfDetails', 1);
   assert.equal(store.get().prefs.topShelfDetails, 'off');
   await settings.act('topShelfDetails', -1);
   assert.equal(store.get().prefs.topShelfDetails, 'full');
   await settings.act('topShelfDetails', -1);
-  assert.equal((await row('display', 'topShelfDetails')).value, 'Compact');
+  assert.equal((await row('general', 'topShelfDetails')).value, 'Compact');
 });
 
 test('settings: the Remote page asks for what the launcher\'s buttons ask for', async () => {
@@ -207,10 +207,10 @@ test('settings: Language, with a language besides English, says what\'s picked a
   for (const none of [undefined, { language: 'en', choice: 'auto', tv: 'de-DE', languages: [LANGUAGES[1]] }]) {
     const page = await general(none);
     assert.equal(page.rows.find((r) => r.id === 'language'), undefined, 'English alone: no row');
-    assert.equal(page.about, 'Sounds, the clock and hidden apps.');
+    assert.equal(page.about, 'Sounds, widgets, Top Shelf and hidden apps.');
   }
   let page = await general({ language: 'en', choice: 'auto', tv: 'de-DE', languages: LANGUAGES });
-  assert.equal(page.about, 'Language, sounds, the clock and hidden apps.');
+  assert.equal(page.about, 'Language, widgets, Top Shelf and hidden apps.');
   assert.deepEqual(page.rows[0], { id: 'language', kind: 'home', label: 'Language', value: 'Automatic',
     desc: 'Follows the TV’s language. Now: English.', page: 'general' }, 'first, and what Automatic gives (a draft isn\'t followed)');
   page = await general({ language: 'de', choice: 'de', tv: 'fr-FR', languages: LANGUAGES });
@@ -261,12 +261,55 @@ test('settings: TV Settings opens LG\'s apps', async () => {
   assert.deepEqual([r.kind, r.app, r.label], ['app', 'com.palm.app.settings', 'All Settings']);
 });
 
-test('settings: About says what the launcher says, and its QR codes, notices and Remove Home+ open in Home+', async () => {
+test('settings: System & Memory and About pages contain the right tools and work', async () => {
+  let synced = 0, restarted = 0;
+  const store = configStore({});
+  const setPrefs = (b) => {
+    const cfg = store.readConfig();
+    cfg.prefs = Object.assign({}, cfg.prefs, b);
+    store.writeConfig(cfg);
+    return cfg.prefs;
+  };
+  const s = createSettings({
+    log: () => {}, readConfig: store.readConfig, setPrefs,
+    home: async () => ({ mode: 'watch', noFlashActive: false, noFlashAvailable: true, settingsKey: { available: true, on: true }, inputKey: { available: true, on: false }, piccap: true }),
+    setHome: async () => {}, apps: async () => [], tvApps: async () => [],
+    accounts: () => ({ stremio: {}, trakt: {}, jellyfin: {}, plex: {}, emby: {}, tmdb: {} }),
+    version: '1.2.3', elevated: () => true,
+    syncTime: async () => { synced++; }, restartService: async () => { restarted++; }
+  });
+  const pages = (await s.state()).pages;
+  const sys = pages.find((p) => p.id === 'system');
+  assert.deepEqual(sys.rows.map((r) => [r.id, r.kind, r.page]), [
+    ['sysinfo', 'home', 'system'],
+    ['suppressStockHome', 'step', undefined],
+    ['trimSystem', 'step', undefined],
+    ['bgAirplay', 'step', undefined],
+    ['bgEpg', 'step', undefined],
+    ['bgIot', 'step', undefined],
+    ['syncTime', 'step', undefined],
+    ['restartService', 'step', undefined]
+  ]);
+  for (const id of ['suppressStockHome', 'trimSystem', 'bgAirplay', 'bgEpg', 'bgIot', 'syncTime', 'restartService']) {
+    await s.act(id, 1);
+  }
+  assert.equal(synced, 1);
+  assert.equal(restarted, 1);
+  assert.deepEqual(store.get().prefs, {
+    suppressStockHome: false, trimSystem: false, bgAirplay: true, bgEpg: false, bgIot: false
+  });
+  await s.act('wallpaper', 1);
+  await s.act('wallpaperDim', 1);
+  await s.act('screensaver', 1);
+  await s.act('weatherWidget', 1);
+  assert.equal(store.get().prefs.wallpaper, 'aurora');
+  assert.equal(store.get().prefs.wallpaperDim, 65);
+  assert.equal(store.get().prefs.screensaver, 'aurora');
+  assert.equal(store.get().prefs.weather, false);
+
   const about = await setup().page('about');
   assert.equal(about.body, 'Home+ 1.2.3, set up with Homebrew Channel\nMIT licence · github.com/pbalazaar/home-plus');
   assert.deepEqual(about.rows.map((r) => [r.id, r.kind, r.page, !!r.destructive]), [
-    ['sysinfo', 'home', 'about', false],
-    ['restartService', 'step', undefined, false],
     ['github', 'home', 'about', false],
     ['report', 'home', 'about', false],
     ['acknowledgements', 'home', 'about', false],

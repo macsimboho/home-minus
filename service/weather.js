@@ -137,7 +137,7 @@ module.exports = function createWeather({ log, readConfig, writeConfig, getJson 
   async function refresh() {
     try {
       const loc = await location();
-      const api = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(loc.lat)}&longitude=${encodeURIComponent(loc.lon)}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=2&timezone=auto`;
+      const api = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(loc.lat)}&longitude=${encodeURIComponent(loc.lon)}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code&forecast_days=2&timezone=auto`;
       const r = await getJson(api);
       if (r && r.current && typeof r.current.temperature_2m === 'number') {
         const curCode = Number(r.current.weather_code) || 0;
@@ -145,6 +145,8 @@ module.exports = function createWeather({ log, readConfig, writeConfig, getJson 
         const curTime = String(r.current.time || '');
         const curDate = curTime.slice(0, 10);
         const curHour = Number(curTime.slice(11, 13)) || 0;
+        const hCodes = r.hourly && Array.isArray(r.hourly.weather_code) ? r.hourly.weather_code : [];
+        const hDay = r.hourly && Array.isArray(r.hourly.is_day) ? r.hourly.is_day : [];
         const slots = [];
         if (r.hourly && Array.isArray(r.hourly.time) && Array.isArray(r.hourly.temperature_2m)) {
           for (let i = 0; i < r.hourly.time.length && slots.length < 4; i++) {
@@ -152,14 +154,19 @@ module.exports = function createWeather({ log, readConfig, writeConfig, getJson 
             if (!t.startsWith(curDate)) continue;
             const hr = Number(t.slice(11, 13));
             if (hr > curHour && (hr - curHour) % 3 === 0) {
-              slots.push({ time: t.slice(11, 16), tempC: Math.round(r.hourly.temperature_2m[i]) });
+              const hc = i < hCodes.length ? Number(hCodes[i]) || 0 : curCode;
+              const hd = i < hDay.length ? hDay[i] !== 0 : (hr >= 6 && hr < 20);
+              slots.push({ time: t.slice(11, 16), tempC: Math.round(r.hourly.temperature_2m[i]), kind: wmoKind(hc, hd) });
             }
           }
           if (!slots.length) {
             for (let i = 0; i < r.hourly.time.length && slots.length < 3; i++) {
               const t = String(r.hourly.time[i] || '');
-              if (t > curTime && Number(t.slice(11, 13)) % 6 === 0) {
-                slots.push({ time: t.slice(11, 16), tempC: Math.round(r.hourly.temperature_2m[i]) });
+              const hr = Number(t.slice(11, 13));
+              if (t > curTime && hr % 6 === 0) {
+                const hc = i < hCodes.length ? Number(hCodes[i]) || 0 : curCode;
+                const hd = i < hDay.length ? hDay[i] !== 0 : (hr >= 6 && hr < 20);
+                slots.push({ time: t.slice(11, 16), tempC: Math.round(r.hourly.temperature_2m[i]), kind: wmoKind(hc, hd) });
               }
             }
           }
@@ -184,7 +191,8 @@ module.exports = function createWeather({ log, readConfig, writeConfig, getJson 
           todayMax: dMax.length > 0 ? Math.round(dMax[0]) : null,
           tomorrowMin: dMin.length > 1 ? Math.round(dMin[1]) : null,
           tomorrowMax: dMax.length > 1 ? Math.round(dMax[1]) : null,
-          tomorrowCondKey: dCode.length > 1 ? wmoText(Number(dCode[1]) || 0) : ''
+          tomorrowCondKey: dCode.length > 1 ? wmoText(Number(dCode[1]) || 0) : '',
+          tomorrowKind: dCode.length > 1 ? wmoKind(Number(dCode[1]) || 0, true) : 'cloud'
         };
         fetchedAt = Date.now();
         return withTr(cached);

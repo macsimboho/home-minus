@@ -91,34 +91,26 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
 
   function display(p, oled) {
     const dim = p.dimMinutes || DIM_DEFAULT, off = p.offMinutes || OFF_DEFAULT;
-    const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
     const saver = SCREENSAVERS.find(([id]) => id === p.screensaver) || SCREENSAVERS[0];
     const wp = WALLPAPERS.find(([id]) => id === p.wallpaper) || WALLPAPERS[0];
     const wpDim = WP_DIMS.indexOf(Number(p.wallpaperDim)) >= 0 ? Number(p.wallpaperDim) : 45;
     const rows = [
-      step('dimAfter', tr('Dim After'), minutes(p.dimMinutes, DIM_DEFAULT), tr('With no key pressed, all but the focused tile dims.'),
-        (dir) => setPrefs({ dimMinutes: along(DIM, dim, dir) })),
-      step('offAfter', tr('Turn Off After'), minutes(p.offMinutes, OFF_DEFAULT), tr('Starts the screensaver, or turns the screen black. A key wakes it.'),
-        (dir) => setPrefs({ offMinutes: along(OFF, off, dir) })),
-      step('screensaver', tr('Screensaver'), tr(saver[1]), tr('Shown when idle: geometric visuals, custom photos or black.'),
-        (dir) => setPrefs({ screensaver: along(SCREENSAVERS.map(([id]) => id), saver[0], dir) })),
-      inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display'),
       step('wallpaper', tr('Home Wallpaper'), tr(wp[1]), tr('Background behind tiles: dark, colour gradient or custom photo.'),
         (dir) => setPrefs({ wallpaper: along(WALLPAPERS.map(([id]) => id), wp[0], dir) })),
       inHome('wallpaperPhoto', tr('Choose Wallpaper Photo'), String(p.wallpaperFile || ''), tr('Pick an uploaded photo for the home screen background.'), 'display'),
       step('wallpaperDim', tr('Wallpaper Dim'), tr('%d%%', wpDim), tr('Darkens the wallpaper so tiles and text stay legible.'),
-        (dir) => setPrefs({ wallpaperDim: along(WP_DIMS, wpDim, dir) }))
+        (dir) => setPrefs({ wallpaperDim: along(WP_DIMS, wpDim, dir) })),
+      step('screensaver', tr('Screensaver'), tr(saver[1]), tr('Shown when idle: geometric visuals, custom photos or black.'),
+        (dir) => setPrefs({ screensaver: along(SCREENSAVERS.map(([id]) => id), saver[0], dir) })),
+      inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display'),
+      step('dimAfter', tr('Dim After'), minutes(p.dimMinutes, DIM_DEFAULT), tr('With no key pressed, all but the focused tile dims.'),
+        (dir) => setPrefs({ dimMinutes: along(DIM, dim, dir) })),
+      step('offAfter', tr('Turn Off After'), minutes(p.offMinutes, OFF_DEFAULT), tr('Starts the screensaver, or turns the screen black. A key wakes it.'),
+        (dir) => setPrefs({ offMinutes: along(OFF, off, dir) }))
     ];
     if (oled) {
       rows.push(onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'));
     }
-    rows.push(
-      onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours'),
-      step('topShelf', tr('Top Shelf'), p.shelfTurns === false ? tr('Stays Still') : tr('Turns Pages'), tr('A new title every 10 seconds, or only when you ask.'),
-        () => setPrefs({ shelfTurns: p.shelfTurns === false })),
-      step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
-        (dir) => setPrefs({ topShelfDetails: along(DETAILS.map(([id]) => id), details[0], dir) }))
-    );
     return { rows };
   }
 
@@ -149,22 +141,37 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   }
 
   function general(p, hidden, lang) {
+    const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
     const rows = (lang ? [lang] : []).concat([
       step('sounds', tr('Sounds'), p.sounds === false ? tr('Off') : tr('On'), tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
       step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 })),
       step('weatherWidget', tr('Weather Widget'), p.weather === false ? tr('Off') : tr('On'), tr('Show current temperature next to the clock.'),
         () => setPrefs({ weather: p.weather === false })),
       inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
-      step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
-        () => (syncTime ? syncTime(true) : Promise.resolve())),
-      onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome'),
-      onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
-      onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
-      onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
-      onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot')
+      step('topShelf', tr('Top Shelf'), p.shelfTurns === false ? tr('Stays Still') : tr('Turns Pages'), tr('A new title every 10 seconds, or only when you ask.'),
+        () => setPrefs({ shelfTurns: p.shelfTurns === false })),
+      step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
+        (dir) => setPrefs({ topShelfDetails: along(DETAILS.map(([id]) => id), details[0], dir) })),
+      onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours')
     ]);
     if (hidden) rows.push(inHome('hidden', tr('Hidden Apps'), String(hidden), tr('Apps you’ve hidden, to show them again.'), 'general'));
     return { rows };
+  }
+
+  function system(p) {
+    return {
+      rows: [
+        inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'system'),
+        onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome'),
+        onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
+        onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
+        onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
+        onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
+        step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
+          () => (syncTime ? syncTime(true) : Promise.resolve())),
+        step('restartService', tr('Restart Service'), '', tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
+      ]
+    };
   }
 
   function signIns(a, installed) {
@@ -190,10 +197,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   }
 
   const about = () => ({
-    rows: [
-      inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'about'),
-      step('restartService', tr('Restart Service'), '', tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
-    ].concat(updates ? [
+    rows: (updates ? [
       inHome('checkUpdates', tr('Check for Updates'), `Home+ ${version}`, tr('Check for a newer Home+ release.'), 'updates'),
       step('automaticUpdates', tr('Automatic Update Checks'), updates.state().automatic ? tr('On') : tr('Off'),
         tr('Check daily. Updates are installed in the Homebrew Channel.'), () => updates.act({ action: 'automatic', enabled: !updates.state().automatic }))
@@ -228,7 +232,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     const oled = !!isOled();
     const list = [
       Object.assign({ id: 'remote', name: tr('Remote'), about: tr('What the Home, Settings and Input buttons open.'), icon: 'remote' }, remote(h)),
-      Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Looking after the screen while Home+ is on it.'), icon: 'brightness' }, display(p, oled)),
+      Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Wallpaper, screensaver and screen idle timers.'), icon: 'brightness' }, display(p, oled)),
       Object.assign({ id: 'tiles', name: tr('App Tiles'), about: tr('How every app’s tile looks.'), icon: 'tiles' }, tiles(p))
     ];
     const ccRows = [];
@@ -259,7 +263,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     });
     const lang = languageRow();
     list.push(Object.assign({ id: 'general', name: tr('General'), icon: 'settings',
-      about: lang ? tr('Language, sounds, the clock and hidden apps.') : tr('Sounds, the clock and hidden apps.') },
+      about: lang ? tr('Language, widgets, Top Shelf and hidden apps.') : tr('Sounds, widgets, Top Shelf and hidden apps.') },
     general(p, ((cfg.layout || {}).hidden || []).length, lang)));
     list.push({ id: 'accessibility', name: tr('Accessibility'), about: tr('Less motion, and less see-through glass.'), icon: 'access', rows: [
       onOff('reduceMotion', tr('Reduce Motion'), !!p.reduceMotion, tr('Menus appear in place, without growing or sliding.'), 'reduceMotion'),
@@ -267,11 +271,13 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     ] });
     list.push(Object.assign({ id: 'accounts', name: tr('Accounts'), about: tr('Continue Watching, and what’s popular on your apps.'), icon: 'person' },
       signIns(accounts(), installed)));
+    list.push(Object.assign({ id: 'system', name: tr('System & Memory'), about: tr('RAM optimization, background services and time sync.'), icon: 'ram' },
+      system(p)));
     if (tv.length) {
       list.push({ id: 'tv', name: tr('TV Settings'), about: tr('LG’s own settings.'), icon: 'tv',
         rows: tv.map((t) => ({ id: `tv-${t.id}`, kind: 'app', label: t.label, value: '', desc: '', app: t.id })) });
     }
-    list.push(Object.assign({ id: 'about', name: tr('About'), about: tr('Home+ itself, and removing it.'), icon: 'info' }, about()));
+    list.push(Object.assign({ id: 'about', name: tr('About'), about: tr('Updates, info and removing Home+.'), icon: 'info' }, about()));
     return list;
   }
 

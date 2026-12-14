@@ -253,14 +253,14 @@ static void draw_clock(Uint8 alpha, int backdrop)
         if (!backdrop) r_shadow(wx, wy, pw, ph, ph / 2, k > 0.01f ? 16 : 12, k > 0.01f ? 6 : 4, (0.22f + 0.13f * k) * wa);
         panel(backdrop, wx, wy, pw, ph, ph / 2, 1, k, wa);
         if (g > 0.01f) r_shape(wx, wy, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * (1 - o_cc) * g), 0, 1, 1);
-        Uint8 dr = 255, dg = 205, db = 80;
-        if (!strcmp(S.weather_kind, "rain") || !strcmp(S.weather_kind, "storm")) dr = 110, dg = 185, db = 255;
-        else if (!strcmp(S.weather_kind, "snow")) dr = 220, dg = 238, db = 255;
-        else if (!strcmp(S.weather_kind, "cloud")) dr = 200, dg = 208, db = 220;
-        else if (!strcmp(S.weather_kind, "moon")) dr = 165, dg = 175, db = 255;
-        r_shape(wx + 20 * sc, cy - 5 * sc, 10 * sc, 10 * sc, 5 * sc, dr, dg, db, (Uint8)(235 * (1 - o_cc) * alpha / 255.0f), 0, 1, 1);
+        Uint8 dr, dg, db;
+        weather_color(S.weather_kind, &dr, &dg, &db);
+        Uint8 ir = (Uint8)(dr + (28 - dr) * g), ig = (Uint8)(dg + (28 - dg) * g), ib = (Uint8)(db + (30 - db) * g);
+        Tex *wg = weather_glyph(S.weather_kind);
+        float wis = 24 * sc;
+        if (wg) r_image(wg, wx + 18 * sc, cy - wis / 2.0f, wis, wis, ir, ig, ib, (Uint8)(alpha * (1 - o_cc) * 0.96f), 0);
         Uint8 tc = (Uint8)(255 - 227 * g);
-        r_image(S.weather_tex, wx + 38 * sc, cy - S.weather_h / 2.0f, (float)S.weather_w, (float)S.weather_h,
+        r_image(S.weather_tex, wx + 50 * sc, cy - S.weather_h / 2.0f, (float)S.weather_w, (float)S.weather_h,
                 tc, tc, (Uint8)(255 - 225 * g), (Uint8)(alpha * (1 - o_cc) * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
     }
     /* TV Status pill (USB / Bluetooth / Notifications) */

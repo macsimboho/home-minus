@@ -1106,7 +1106,7 @@ async function overlayOffers(id) {
 
 // What it leaves to Home+: all of a menu if its own panel didn't load, or a page of Settings, for a row
 // that can't be done over an app
-const HOME_TARGETS = ['recents', 'accessibility', 'settings', 'general', 'accounts', 'about', 'updates'];
+const HOME_TARGETS = ['recents', 'accessibility', 'settings', 'display', 'general', 'system', 'accounts', 'about', 'updates'];
 
 // What it asks for (POST /api/overlay): {"event": "open", "target": "network" or one of HOME_TARGETS}, or
 // {"event": "open", "app"} for an app it offered; {"event": "recents"}, the apps for its Recents;
@@ -2295,7 +2295,10 @@ async function handleApi(req, res) {
     }
     if (url.pathname === '/api/settings' && req.method === 'POST') { /* Settings over other apps: its pages, {row, dir} changes one first */
       const b = await readBody(req);
-      if (b.row) await settings.act(String(b.row), b.dir === -1 || b.dir === 'next' ? b.dir : 1);
+      if (b.row) {
+        await settings.act(String(b.row), b.dir === -1 || b.dir === 'next' ? b.dir : 1);
+        emit('prefs');
+      }
       return sendJSON(res, 200, Object.assign(await settings.state(), { frame: overlayOpen ? frameFile(overlayFrames) : '' }));
     }
     if (url.pathname === '/api/events') return listen(req, res);

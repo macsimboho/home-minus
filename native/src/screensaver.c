@@ -218,6 +218,34 @@ void weather_rebuild(void)
     S.weather_tex = text_render(S.f_medium, 22, buf, 220, &S.weather_w, &S.weather_h);
 }
 
+static unsigned weather_gen;
+
+Tex *weather_glyph(const char *kind)
+{
+    static Tex *t[6];
+    int idx = 2; /* cloud */
+    if (!strcmp(kind, "sun")) idx = 0;
+    else if (!strcmp(kind, "moon")) idx = 1;
+    else if (!strcmp(kind, "rain")) idx = 3;
+    else if (!strcmp(kind, "snow")) idx = 4;
+    else if (!strcmp(kind, "storm")) idx = 5;
+    if (!t[idx]) {
+        static const int icons[6] = { ICON_W_SUN, ICON_W_MOON, ICON_W_CLOUD, ICON_W_RAIN, ICON_W_SNOW, ICON_W_STORM };
+        t[idx] = gfx_icon(icons[idx], 64);
+    }
+    return t[idx];
+}
+
+void weather_color(const char *kind, Uint8 *r, Uint8 *g, Uint8 *b)
+{
+    *r = 216, *g = 224, *b = 236;
+    if (!strcmp(kind, "sun")) *r = 255, *g = 208, *b = 72;
+    else if (!strcmp(kind, "moon")) *r = 172, *g = 186, *b = 255;
+    else if (!strcmp(kind, "rain")) *r = 100, *g = 192, *b = 255;
+    else if (!strcmp(kind, "snow")) *r = 210, *g = 238, *b = 255;
+    else if (!strcmp(kind, "storm")) *r = 255, *g = 195, *b = 68;
+}
+
 void on_weather(Result *r)
 {
     cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
@@ -239,20 +267,30 @@ void on_weather(Result *r)
         snprintf(S.weather_city, sizeof S.weather_city, "%s", jstr(o, "city"));
         snprintf(S.weather_cond, sizeof S.weather_cond, "%s", jstr(o, "condition"));
         snprintf(S.weather_d1cond, sizeof S.weather_d1cond, "%s", jstr(o, "tomorrowCond"));
-        S.weather_rest[0] = 0;
+        snprintf(S.weather_d1kind, sizeof S.weather_d1kind, "%s", jstr(o, "tomorrowKind")[0] ? jstr(o, "tomorrowKind") : "cloud");
+        S.weather_nslots = 0;
         cJSON *slots = cJSON_GetObjectItem(o, "slots"), *it;
         cJSON_ArrayForEach(it, slots) {
+            if (S.weather_nslots >= 4) break;
             const char *tm = jstr(it, "time");
             cJSON *tp = cJSON_GetObjectItem(it, "tempC");
             if (!tm[0] || !tp || !cJSON_IsNumber(tp)) continue;
-            size_t len = strlen(S.weather_rest);
-            if (len + 24 >= sizeof S.weather_rest) break;
-            snprintf(S.weather_rest + len, sizeof S.weather_rest - len, "%s%s %+d\xC2\xB0",
-                     len ? "  \xC2\xB7  " : "", tm, (int)tp->valuedouble);
+            int idx = S.weather_nslots++;
+            snprintf(S.weather_slots[idx].time, sizeof S.weather_slots[idx].time, "%s", tm);
+            S.weather_slots[idx].temp = (int)tp->valuedouble;
+            snprintf(S.weather_slots[idx].kind, sizeof S.weather_slots[idx].kind, "%s",
+                     jstr(it, "kind")[0] ? jstr(it, "kind") : S.weather_kind);
         }
+        weather_gen++;
         weather_rebuild();
         if (S.sheet.open && S.sheet.page == PAGE_WEATHER) weather_open_sheet();
-        else if (S.sheet.open && S.sheet.page == PAGE_WEATHER_QR) weather_open_sheet();
+        else if (S.sheet.open && S.sheet.page == PAGE_WEATHER_QR) {
+            if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+            else {
+                settings_page(S.sheet.parent ? S.sheet.parent : PAGE_GENERAL, S.sheet.parent_index);
+                toast(T("Location updated"), 2500);
+            }
+        }
     }
     cJSON_Delete(o);
 }
@@ -263,24 +301,93 @@ void weather_open_sheet(void)
     int was_same = S.sheet.open && S.sheet.page == PAGE_WEATHER;
     int idx = was_same ? S.sheet.index : 0;
     sheet_open(S.weather_city[0] ? S.weather_city : T("Weather"));
-    char l1[240], l2[260], l3[200], body[768];
-    text_fmt(l1, sizeof l1, T("Now: %+d\xC2\xB0 (feels %+d\xC2\xB0) \xC2\xB7 %s \xC2\xB7 Wind %d km/h \xC2\xB7 Humidity %d%%"),
-             S.weather_temp, S.weather_feels, S.weather_cond[0] ? S.weather_cond : T("Cloudy"), S.weather_wind, S.weather_hum);
-    if (S.weather_rest[0]) text_fmt(l2, sizeof l2, T("Rest of today: %s"), S.weather_rest);
-    else text_fmt(l2, sizeof l2, T("Today: %+d\xC2\xB0 .. %+d\xC2\xB0"), S.weather_tmin, S.weather_tmax);
-    if (S.weather_has_d1)
-        text_fmt(l3, sizeof l3, T("Tomorrow: %+d\xC2\xB0 .. %+d\xC2\xB0 \xC2\xB7 %s"),
-                 S.weather_d1min, S.weather_d1max, S.weather_d1cond[0] ? S.weather_d1cond : T("Cloudy"));
-    else l3[0] = 0;
-    if (l3[0]) text_fmt(body, sizeof body, "%s\n%s\n%s", l1, l2, l3);
-    else text_fmt(body, sizeof body, "%s\n%s", l1, l2);
-    sheet_body(body);
     S.sheet.page = PAGE_WEATHER;
     S.sheet.wide = 1;
     sheet_add(T("Change Location"), ACT_WEATHER_QR, 0, 0);
     sheet_add(T("Refresh"), ACT_WEATHER_REFRESH, 0, 0);
     sheet_add(T("Done"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+}
+
+void draw_weather_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_temp, *t_cond, *t_m1, *t_m2, *t_tom, *t_tom_c, *t_tom_r;
+    static Tex *t_st[4], *t_sv[4];
+    static int wt, ht, wc, hc, wm1, hm1, wm2, hm2, wtom, htom, wtc, htc, wtr, htr;
+    static int wst[4], hst[4], wsv[4], hsv[4];
+    static unsigned built_gen, seen_lang;
+    if (lang_stale(&seen_lang) || built_gen != weather_gen || !t_temp) {
+        built_gen = weather_gen;
+        tex_free(&t_temp); tex_free(&t_cond); tex_free(&t_m1); tex_free(&t_m2);
+        tex_free(&t_tom); tex_free(&t_tom_c); tex_free(&t_tom_r);
+        for (int i = 0; i < 4; i++) { tex_free(&t_st[i]); tex_free(&t_sv[i]); }
+        char b[160];
+        snprintf(b, sizeof b, "%+d\xC2\xB0", S.weather_temp);
+        t_temp = text_render(S.f_bold, 54, b, 220, &wt, &ht);
+        t_cond = text_render(S.f_semi, 24, S.weather_cond[0] ? S.weather_cond : T("Cloudy"), 300, &wc, &hc);
+        text_fmt(b, sizeof b, T("Feels %+d\xC2\xB0  \xC2\xB7  Today %+d\xC2\xB0 .. %+d\xC2\xB0"), S.weather_feels, S.weather_tmin, S.weather_tmax);
+        t_m1 = text_render(S.f_medium, 21, b, 430, &wm1, &hm1);
+        text_fmt(b, sizeof b, T("Wind %d km/h  \xC2\xB7  Humidity %d%%"), S.weather_wind, S.weather_hum);
+        t_m2 = text_render(S.f_medium, 21, b, 430, &wm2, &hm2);
+        for (int i = 0; i < S.weather_nslots && i < 4; i++) {
+            t_st[i] = text_render(S.f_medium, 20, S.weather_slots[i].time, 140, &wst[i], &hst[i]);
+            snprintf(b, sizeof b, "%+d\xC2\xB0", S.weather_slots[i].temp);
+            t_sv[i] = text_render(S.f_semi, 24, b, 140, &wsv[i], &hsv[i]);
+        }
+        t_tom = text_render(S.f_semi, 22, T("Tomorrow"), 180, &wtom, &htom);
+        if (S.weather_has_d1) {
+            t_tom_c = text_render(S.f_medium, 21, S.weather_d1cond[0] ? S.weather_d1cond : T("Cloudy"), 340, &wtc, &htc);
+            snprintf(b, sizeof b, "%+d\xC2\xB0  ..  %+d\xC2\xB0", S.weather_d1min, S.weather_d1max);
+            t_tom_r = text_render(S.f_semi, 22, b, 220, &wtr, &htr);
+        }
+    }
+    /* Hero current weather card */
+    float hero_h = 130.0f;
+    r_shape(x, y, w, hero_h, 24, 16, 18, 26, (Uint8)(115 * ca / 255), 0, 1, 1);
+    r_shape(x, y, w, hero_h, 24, 255, 255, 255, (Uint8)(26 * ca / 255), 1.0f, 1, 1);
+    Uint8 cr, cg, cb;
+    weather_color(S.weather_kind, &cr, &cg, &cb);
+    Tex *hg = weather_glyph(S.weather_kind);
+    if (hg) r_image(hg, x + 28, y + (hero_h - 68) / 2.0f, 68, 68, cr, cg, cb, ca, 0);
+    float tx = x + 114;
+    if (t_temp) draw_text(t_temp, wt, ht, tx, y + 20, ca);
+    if (t_cond) draw_text(t_cond, wc, hc, tx + 2, y + 82, (Uint8)(TEXT_STATIC * ca / 255));
+    if (t_m1) draw_text(t_m1, wm1, hm1, x + w - 28 - wm1, y + 36, (Uint8)(TEXT_STATIC * ca / 255));
+    if (t_m2) draw_text(t_m2, wm2, hm2, x + w - 28 - wm2, y + 72, (Uint8)(TEXT_SECONDARY * ca / 255));
+
+    /* Hourly slots strip */
+    float row_y = y + hero_h + 14.0f, row_h = 116.0f;
+    int n = S.weather_nslots;
+    if (n > 0) {
+        float gap = 12.0f, cw = (w - (n - 1) * gap) / n;
+        for (int i = 0; i < n; i++) {
+            float cx = x + i * (cw + gap);
+            r_shape(cx, row_y, cw, row_h, 20, 16, 18, 26, (Uint8)(95 * ca / 255), 0, 1, 1);
+            r_shape(cx, row_y, cw, row_h, 20, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+            if (t_st[i]) draw_text(t_st[i], wst[i], hst[i], cx + (cw - wst[i]) / 2.0f, row_y + 12, (Uint8)(TEXT_SECONDARY * ca / 255));
+            Tex *sg = weather_glyph(S.weather_slots[i].kind);
+            weather_color(S.weather_slots[i].kind, &cr, &cg, &cb);
+            if (sg) r_image(sg, cx + (cw - 32) / 2.0f, row_y + 42, 32, 32, cr, cg, cb, ca, 0);
+            if (t_sv[i]) draw_text(t_sv[i], wsv[i], hsv[i], cx + (cw - wsv[i]) / 2.0f, row_y + 80, ca);
+        }
+    } else {
+        r_shape(x, row_y, w, row_h, 20, 16, 18, 26, (Uint8)(95 * ca / 255), 0, 1, 1);
+        r_shape(x, row_y, w, row_h, 20, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+        if (t_m1) draw_text(t_m1, wm1, hm1, x + (w - wm1) / 2.0f, row_y + (row_h - hm1) / 2.0f, (Uint8)(TEXT_STATIC * ca / 255));
+    }
+
+    /* Tomorrow summary row */
+    float tom_y = row_y + row_h + 14.0f, tom_h = 56.0f;
+    r_shape(x, tom_y, w, tom_h, 18, 16, 18, 26, (Uint8)(95 * ca / 255), 0, 1, 1);
+    r_shape(x, tom_y, w, tom_h, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    if (S.weather_has_d1) {
+        weather_color(S.weather_d1kind, &cr, &cg, &cb);
+        Tex *tg = weather_glyph(S.weather_d1kind);
+        if (tg) r_image(tg, x + 22, tom_y + (tom_h - 30) / 2.0f, 30, 30, cr, cg, cb, ca, 0);
+        if (t_tom) draw_text(t_tom, wtom, htom, x + 64, tom_y + (tom_h - htom) / 2.0f, ca);
+        if (t_tom_c) draw_text(t_tom_c, wtc, htc, x + 64 + wtom + 18, tom_y + (tom_h - htc) / 2.0f, (Uint8)(TEXT_SECONDARY * ca / 255));
+        if (t_tom_r) draw_text(t_tom_r, wtr, htr, x + w - 24 - wtr, tom_y + (tom_h - htr) / 2.0f, ca);
+    }
 }
 
 void weather_open_qr(void)
@@ -330,7 +437,7 @@ void sysinfo_open(void)
 {
     int was_same = S.sheet.open && S.sheet.page == PAGE_SYSINFO;
     int idx = was_same ? S.sheet.index : 0;
-    int parent = was_same ? S.sheet.parent : (S.at_page ? S.at_page : PAGE_ABOUT);
+    int parent = was_same ? S.sheet.parent : (S.at_page ? S.at_page : PAGE_SYSTEM);
     int p_idx = was_same ? S.sheet.parent_index : S.at_index;
     sheet_open(T("System Status"));
     sheet_body(T("Checking TV status\xE2\x80\xA6"));

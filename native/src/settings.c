@@ -52,14 +52,15 @@ static const char *minutes(Uint32 ms, Uint32 dflt, char *buf, size_t cap)
 /* Settings' pages, in the list on the left: each with its glyph and a line on what's in it */
 static const struct { int page; const char *name, *about; int icon; } CATS[] = {
     { PAGE_HOME, TN("Remote"), TN("What the Home, Settings and Input buttons open."), ICON_REMOTE },
-    { PAGE_DISPLAY, TN("Display & OLED"), TN("Looking after the screen while Home+ is on it."), ICON_BRIGHTNESS },
+    { PAGE_DISPLAY, TN("Display & OLED"), TN("Wallpaper, screensaver and screen idle timers."), ICON_BRIGHTNESS },
     { PAGE_ICONS, TN("App Tiles"), TN("How every app\xE2\x80\x99s tile looks."), ICON_TILES },
     { PAGE_CC, TN("Control Center"), TN("Choose which controls appear in the Control Center."), ICON_CONTROLS },
-    { PAGE_GENERAL, TN("General"), TN("Sounds, the clock and hidden apps."), ICON_SETTINGS },
+    { PAGE_GENERAL, TN("General"), TN("Sounds, widgets, Top Shelf and hidden apps."), ICON_SETTINGS },
     { PAGE_ACCESS, TN("Accessibility"), TN("Less motion, and less see-through glass."), ICON_ACCESS },
     { PAGE_ACCOUNTS, TN("Accounts"), TN("Continue Watching, and what\xE2\x80\x99s popular on your apps."), ICON_PERSON },
+    { PAGE_SYSTEM, TN("System & Memory"), TN("RAM optimization, background services and time sync."), ICON_RAM },
     { PAGE_TV, TN("TV Settings"), TN("LG\xE2\x80\x99s own settings."), ICON_TV },
-    { PAGE_ABOUT, TN("About"), TN("Home+ itself, and removing it."), ICON_INFO },
+    { PAGE_ABOUT, TN("About"), TN("Updates, info and removing Home+."), ICON_INFO },
 };
 #define NCATS ((int)(sizeof CATS / sizeof CATS[0]))
 
@@ -152,7 +153,7 @@ void settings_page(int page, int index)
     int languages = S.nlanguages > 1; /* (English and another: General has a Language row) */
     for (int i = 0; i < NCATS; i++) {
         if (CATS[i].page != page) continue;
-        const char *about = page == PAGE_GENERAL && languages ? T("Language, sounds, the clock and hidden apps.") : T(CATS[i].about);
+        const char *about = page == PAGE_GENERAL && languages ? T("Language, widgets, Top Shelf and hidden apps.") : T(CATS[i].about);
         const char *pname = (page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : T(CATS[i].name);
         S.sheet.ptitle = text_render(S.f_semi, SPLIT_TITLE_PX, pname, 900, &S.sheet.ptw, &S.sheet.pth);
         S.sheet.psub = text_render(S.f_medium, SHEET_BODY_PX, about, 1000, &S.sheet.psw, &S.sheet.psh);
@@ -187,33 +188,26 @@ void settings_page(int page, int index)
             sheet_body(T("On this TV, LG Input Hook from Homebrew Channel opens Home+\n"
                          "without LG\xE2\x80\x99s home screen showing first (see the README)."));
         break;
-    case PAGE_DISPLAY:
-        row(T("Dim After"), minutes(S.idle_dim_ms, IDLE_DIM_MS, v, sizeof v), ACT_DIM, 0, 0,
-            T("With no key pressed, all but the focused tile dims."));
-        row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 0,
-            T("Starts the screensaver, or turns the screen black. A key wakes it."));
+    case PAGE_DISPLAY: {
+        char wpd[16];
+        text_fmt(wpd, sizeof wpd, T("%d%%"), S.wp_dim);
+        row(T("Home Wallpaper"), wp_label(S.wp_mode), ACT_WP_MODE, 0, 0,
+            T("Background behind tiles: dark, colour gradient or custom photo."));
+        row(T("Choose Wallpaper Photo"), S.wp_file, ACT_WP_PICK, 0, 1,
+            T("Pick an uploaded photo for the home screen background."));
+        row(T("Wallpaper Dim"), wpd, ACT_WP_DIM, 0, 0,
+            T("Darkens the wallpaper so tiles and text stay legible."));
         row(T("Screensaver"), saver_label(S.saver_mode), ACT_SCREENSAVER, 0, 0,
             T("Shown when idle: geometric visuals, custom photos or black."));
         row(T("Screensaver Photos"), "", ACT_SCREENSAVER_QR, 0, 1,
             T("Upload your own photos from a phone using a QR code."));
-        {
-            char wpd[16];
-            text_fmt(wpd, sizeof wpd, T("%d%%"), S.wp_dim);
-            row(T("Home Wallpaper"), wp_label(S.wp_mode), ACT_WP_MODE, 0, 0,
-                T("Background behind tiles: dark, colour gradient or custom photo."));
-            row(T("Choose Wallpaper Photo"), S.wp_file, ACT_WP_PICK, 0, 1,
-                T("Pick an uploaded photo for the home screen background."));
-            row(T("Wallpaper Dim"), wpd, ACT_WP_DIM, 0, 0,
-                T("Darkens the wallpaper so tiles and text stay legible."));
-        }
+        row(T("Dim After"), minutes(S.idle_dim_ms, IDLE_DIM_MS, v, sizeof v), ACT_DIM, 0, 0,
+            T("With no key pressed, all but the focused tile dims."));
+        row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 0,
+            T("Starts the screensaver, or turns the screen black. A key wakes it."));
         if (S.is_oled) row(T("Pixel Shift"), S.orbit_off ? T("Off") : T("On"), ACT_ORBIT, 0, 0, T("The picture moves a pixel every minute."));
-        row(T("Calm Colours"), S.vivid_covers ? T("Off") : T("On"), ACT_CALM, 0, 0, T("Dark app backgrounds, so ambient lights stay calm."));
-        row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 0,
-            T("A new title every 10 seconds, or only when you ask."));
-        row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
-            S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 0,
-            T("Off: open hint. Compact: genre and rating. Full: synopsis."));
         break;
+    }
     case PAGE_ICONS: {
         static const char *const about[] = { TN("Each app\xE2\x80\x99s own colours."), TN("Each logo on a dark tile."),
                                              TN("Frosted glass, with white logos."), TN("Glass in a colour, with the logo in a pale tint of it.") };
@@ -261,8 +255,19 @@ void settings_page(int page, int index)
             T("Show current temperature next to the clock."));
         row(T("Weather Location"), S.weather_city, ACT_WEATHER_QR, 0, 1,
             T("Search and choose your city for the forecast."));
-        row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
-            T("Set the TV clock from the internet right now."));
+        row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 0,
+            T("A new title every 10 seconds, or only when you ask."));
+        row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
+            S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 0,
+            T("Off: open hint. Compact: genre and rating. Full: synopsis."));
+        row(T("Calm Colours"), S.vivid_covers ? T("Off") : T("On"), ACT_CALM, 0, 0, T("Dark app backgrounds, so ambient lights stay calm."));
+        if (S.nhidden) {
+            snprintf(v, sizeof v, "%d", S.nhidden);
+            row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
+        }
+        break;
+    case PAGE_SYSTEM:
+        row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
         row(T("Free Stock Home RAM"), S.suppress_off ? T("Off") : T("On"), ACT_SUPPRESS_HOME, 0, 0,
             T("Closes hidden LG Home in background while Home+ is active."));
         row(T("System Trim"), S.trim_off ? T("Off") : T("On"), ACT_TRIM_SYSTEM, 0, 0,
@@ -273,10 +278,9 @@ void settings_page(int page, int index)
             T("DVB channel guide and background tuner data (root)."));
         row(T("ThinQ IoT Client"), S.bg_iot_off ? T("Off") : T("On"), ACT_BG_IOT, 0, 0,
             T("LG ThinQ smart home background client (root)."));
-        if (S.nhidden) {
-            snprintf(v, sizeof v, "%d", S.nhidden);
-            row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
-        }
+        row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
+            T("Set the TV clock from the internet right now."));
+        row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home+ service."));
         break;
     case PAGE_ACCESS:
         row(T("Reduce Motion"), S.reduce_motion ? T("On") : T("Off"), ACT_REDUCE_MOTION, 0, 0,
@@ -320,8 +324,6 @@ void settings_page(int page, int index)
         else text_fmt(keys, sizeof keys, "%s", T("Every remote key so far is one Home+ knows."));
         text_fmt(about, sizeof about, "%s\n%s\n%s", home, keys, T("MIT licence \xC2\xB7 github.com/pbalazaar/home-plus"));
         sheet_body(about);
-        row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
-        row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home+ service."));
         settings_row(T("Check for Updates"), S.svc_version, ACT_UPDATE_CHECK, 0, 1, 0);
         settings_desc(T("Check for a newer Home+ release."));
         settings_row(T("Automatic Update Checks"), S.updates_automatic ? T("On") : T("Off"), ACT_UPDATE_AUTO, 0, 0, 0);

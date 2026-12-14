@@ -65,6 +65,13 @@ static int in_rrect(float x, float y, float cx, float cy, float hw, float hh, fl
     return sd_round_box(x - cx, y - cy, hw, hh, r) <= 0;
 }
 
+static int in_cloud(float x, float y)
+{
+    if (in_rrect(x, y, 0.0f, 0.08f, 0.30f, 0.11f, 0.11f)) return 1;
+    if ((x + 0.07f) * (x + 0.07f) + (y + 0.04f) * (y + 0.04f) <= 0.18f * 0.18f) return 1;
+    return (x - 0.13f) * (x - 0.13f) + y * y <= 0.14f * 0.14f;
+}
+
 static int in_ring_rrect(float x, float y, float cx, float cy, float hw, float hh, float r, float t)
 {
     float d = sd_round_box(x - cx, y - cy, hw, hh, r);
@@ -272,6 +279,35 @@ static int icon_inside(int kind, float x, float y)
     case ICON_FOLDER: /* rounded folder silhouette outline */
         if (in_ring_rrect(x, y, 0, 0.04f, 0.36f, 0.25f, 0.06f, T)) return 1;
         return sd_segment(x, y, -0.32f, -0.22f, -0.06f, -0.22f) < T * 0.5f;
+    case ICON_W_SUN: {
+        float rr = sqrtf(x * x + y * y);
+        if (rr <= 0.19f) return 1;
+        for (int k = 0; k < 8; k++) {
+            float a = k * (float)M_PI / 4.0f, cs = cosf(a), sn = sinf(a);
+            if (sd_segment(x, y, cs * 0.28f, sn * 0.28f, cs * 0.40f, sn * 0.40f) < 0.036f) return 1;
+        }
+        return 0;
+    }
+    case ICON_W_MOON:
+        return (x + 0.02f) * (x + 0.02f) + y * y <= 0.30f * 0.30f &&
+               (x - 0.12f) * (x - 0.12f) + (y + 0.10f) * (y + 0.10f) > 0.25f * 0.25f;
+    case ICON_W_CLOUD:
+        return in_cloud(x, y + 0.02f);
+    case ICON_W_RAIN:
+        if (in_cloud(x, y + 0.10f)) return 1;
+        return sd_segment(x, y, -0.15f, 0.14f, -0.21f, 0.32f) < 0.036f ||
+               sd_segment(x, y, 0.00f, 0.14f, -0.06f, 0.32f) < 0.036f ||
+               sd_segment(x, y, 0.15f, 0.14f, 0.09f, 0.32f) < 0.036f;
+    case ICON_W_SNOW:
+        if (in_cloud(x, y + 0.10f)) return 1;
+        return (x + 0.16f) * (x + 0.16f) + (y - 0.22f) * (y - 0.22f) <= 0.052f * 0.052f ||
+               x * x + (y - 0.29f) * (y - 0.29f) <= 0.052f * 0.052f ||
+               (x - 0.16f) * (x - 0.16f) + (y - 0.22f) * (y - 0.22f) <= 0.052f * 0.052f;
+    case ICON_W_STORM:
+        if (in_cloud(x, y + 0.10f)) return 1;
+        return sd_segment(x, y, -0.01f, 0.10f, -0.09f, 0.23f) < 0.036f ||
+               sd_segment(x, y, -0.09f, 0.23f, 0.04f, 0.23f) < 0.036f ||
+               sd_segment(x, y, 0.04f, 0.23f, -0.04f, 0.38f) < 0.036f;
     }
     return 0;
 }

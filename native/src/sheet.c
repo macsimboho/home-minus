@@ -158,7 +158,7 @@ static float sheet_body_h(void)
 float sheet_head(void)
 {
     return PAD + S.sheet.th + 24 + sheet_body_h() + (S.sheet_qr_s ? S.sheet_qr_s + 24 : 0) + (S.sheet_big ? S.sheet_big_h + 24 : 0) +
-           (S.sheet.code ? CODE_BOX_H + 24 : 0);
+           (S.sheet.code ? CODE_BOX_H + 24 : 0) + (S.sheet.page == PAGE_WEATHER ? WEATHER_CARD_H : 0);
 }
 
 /* List rows on screen: all of them when they fit, else as many as fit above the
@@ -402,6 +402,10 @@ void draw_sheet(void)
     if (S.sheet.code) { /* a code's boxes (origin.c) */
         draw_code(px, pw, y, ca);
         y += CODE_BOX_H + 24;
+    }
+    if (S.sheet.page == PAGE_WEATHER) {
+        draw_weather_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += WEATHER_CARD_H;
     }
     float bx = px + PAD, bw = pw - 2 * PAD, list_h = rows * (BH + BGAP);
     float more_above = fminf(fmaxf(S.sheet.scroll, 0), 1), more_below = fminf(fmaxf(nlist - rows - S.sheet.scroll, 0), 1);

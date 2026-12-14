@@ -156,7 +156,7 @@ typedef struct {
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
        PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
-       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER };
+       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -351,7 +351,9 @@ typedef struct {
     int saver_w[2], saver_h[2];
     Uint32 saver_switch_at;
     int weather_off, weather_ok, weather_temp, weather_feels, weather_hum, weather_wind, weather_tmin, weather_tmax, weather_d1min, weather_d1max, weather_has_d1;
-    char weather_kind[16], weather_city[48], weather_cond[64], weather_rest[192], weather_d1cond[64];
+    char weather_kind[16], weather_city[48], weather_cond[64], weather_d1cond[64], weather_d1kind[16];
+    struct { char time[8]; int temp; char kind[16]; } weather_slots[4];
+    int weather_nslots;
     Tex *weather_tex, *inputs_pill_tex, *status_pill_tex;
     int weather_w, weather_h, inputs_pill_w, inputs_pill_h, status_pill_w, status_pill_h;
     int wp_mode, wp_dim, wp_gen, wp_loading, wp_w, wp_h;
@@ -553,7 +555,7 @@ static const char *const SRC_ID[SRC_COUNT] = { "", "stremio", "jellyfin", "plex"
 static const char *const SRC_NAME[SRC_COUNT] = { "", "Stremio", "Jellyfin", "Plex", "Emby" };
 
 /* what the Control Center over another app can ask Home+ to open */
-enum { OPEN_SETTINGS = 1, OPEN_RECENTS, OPEN_ACCESSIBILITY, OPEN_GENERAL, OPEN_ACCOUNTS, OPEN_ABOUT, OPEN_UPDATES };
+enum { OPEN_SETTINGS = 1, OPEN_RECENTS, OPEN_ACCESSIBILITY, OPEN_GENERAL, OPEN_ACCOUNTS, OPEN_ABOUT, OPEN_UPDATES, OPEN_DISPLAY, OPEN_SYSTEM };
 
 /* OK on a card: an app can't be sent to its title, so a toast over it says where the title is (its name, the app's) */
 #define CONTINUE_HINT TN("\xE2\x80\x9C%s\xE2\x80\x9D is in %s\xE2\x80\x99s Continue Watching")
@@ -912,6 +914,10 @@ const char *saver_label(int mode);
 void on_weather(Result *r);
 void weather_rebuild(void);
 int weather_shown(void);
+#define WEATHER_CARD_H 346
+Tex *weather_glyph(const char *kind);
+void weather_color(const char *kind, Uint8 *r, Uint8 *g, Uint8 *b);
+void draw_weather_panel(float x, float y, float w, Uint8 ca);
 void weather_open_sheet(void);
 void weather_open_qr(void);
 void weather_close_qr(void);
