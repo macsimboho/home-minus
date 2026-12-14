@@ -68,7 +68,8 @@ test('qml sizes: the overlay\'s gallery is Home+\'s', () => {
 
 test('qml sizes: the overlay\'s lists and sheets are Home+\'s', () => {
   for (const [q, c] of [['listRowH', 'CC_LIST_ROW_H'], ['listGap', 'CC_LIST_GAP'], ['listHead', 'CC_LIST_HEAD'], ['listPx', 'CC_LIST_PX'],
-    ['detailPx', 'CC_DETAIL_PX'], ['sheetW', 'SHEET_W'], ['sheetPad', 'PAD'], ['sheetBtn', 'SHEET_BH'], ['sheetGap', 'SHEET_GAP'],
+    ['detailPx', 'CC_DETAIL_PX'], ['inListW', 'IN_LIST_W'], ['inListRowH', 'IN_LIST_ROW_H'], ['inListGap', 'IN_LIST_GAP'],
+    ['inListHead', 'IN_LIST_HEAD'], ['inListPx', 'IN_LIST_PX'], ['inDetailPx', 'IN_DETAIL_PX'], ['sheetW', 'SHEET_W'], ['sheetPad', 'PAD'], ['sheetBtn', 'SHEET_BH'], ['sheetGap', 'SHEET_GAP'],
     ['sheetTitlePx', 'SHEET_TITLE_PX'], ['sheetBodyPx', 'SHEET_BODY_PX'], ['sheetButtonPx', 'SHEET_BUTTON_PX'], ['hintPx', 'HINT_PX'],
     ['textStatic', 'TEXT_STATIC'], ['textSecondary', 'TEXT_SECONDARY'], ['textTertiary', 'TEXT_TERTIARY']]) {
     assert.equal(prop(q), define(c), `${q} is ${c}`);

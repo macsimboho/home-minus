@@ -252,6 +252,9 @@ App *app_by_id(const char *id)
 }
 
 
+static char opt_app_id[ID_LEN];
+static unsigned opt_gen;
+
 void open_app_sheet(void)
 {
     Folder *f = item_folder(S.focus);
@@ -261,7 +264,10 @@ void open_app_sheet(void)
     }
     App *a = item_app(S.focus);
     if (!a || S.zone != 0) return;
+    snprintf(opt_app_id, sizeof opt_app_id, "%s", a->id);
+    opt_gen++;
     sheet_open(a->title);
+    S.sheet.page = PAGE_APP_OPTS;
     sheet_add(T("Move"), ACT_MOVE, 0, 0);
     sheet_add_app(T("Add to Folder"), ACT_ADD_TO_FOLDER, a->id, 0);
     int src = media_source(a);
@@ -277,6 +283,44 @@ void open_app_sheet(void)
     sheet_add(T("Hide App"), ACT_HIDE, 0, 0); /* not red: Hidden gives it back */
     if (a->removable) sheet_add_app(T("Delete App"), ACT_DELETE_ASK, a->id, 1); /* from the TV, like tvOS's */
     sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
+}
+
+void draw_item_opts_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_sub, *t_tag;
+    static int ws, hs, wt, ht, last_fi = -1;
+    static unsigned built_gen, seen_lang;
+    static int last_page;
+    int is_folder = S.sheet.page == PAGE_FOLDER_OPTS;
+    int fi = is_folder ? S.sheet.parent_index : -1;
+    App *a = !is_folder ? app_by_id(opt_app_id) : NULL;
+    if (lang_stale(&seen_lang) || built_gen != opt_gen || last_page != S.sheet.page || last_fi != fi || !t_sub) {
+        built_gen = opt_gen;
+        last_page = S.sheet.page;
+        last_fi = fi;
+        tex_free(&t_sub); tex_free(&t_tag);
+        char b[160];
+        if (is_folder && fi >= 0 && fi < S.nfolders) {
+            text_fmt(b, sizeof b, T("%d apps in this folder"), S.folders[fi].n);
+            t_sub = text_render(S.f_medium, 21, b, (int)w - 110, &ws, &hs);
+        } else if (a) {
+            snprintf(b, sizeof b, "%s", a->removable ? T("Installed app") : T("System app"));
+            t_sub = text_render(S.f_medium, 21, b, (int)w - 160, &ws, &hs);
+            if (a->feat_recs && !is_recs_hidden(a->id))
+                t_tag = text_render(S.f_medium, 18, T("Top Shelf"), 180, &wt, &ht);
+        }
+    }
+    const float ch = 66.0f;
+    r_shape(x, y, w, ch, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x, y, w, ch, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    if (!is_folder && a && a->icon_tex) {
+        r_image(a->icon_tex, x + 14, y + (ch - 44) / 2.0f, 44, 44, 255, 255, 255, ca, 10);
+    } else {
+        Tex *ic = gfx_icon_cached(is_folder ? ICON_FOLDER : ICON_TILES);
+        if (ic) r_image(ic, x + 18, y + (ch - 32) / 2.0f, 32, 32, 220, 226, 236, ca, 0);
+    }
+    if (t_sub) draw_text(t_sub, ws, hs, x + 74, y + (ch - hs) / 2.0f, (Uint8)(TEXT_STATIC * ca / 255));
+    if (t_tag) draw_text(t_tag, wt, ht, x + w - 20 - wt, y + (ch - ht) / 2.0f, (Uint8)(TEXT_SECONDARY * ca / 255));
 }
 
 /* Hold OK on a Jellyfin card, or on a Stremio one with Stremio Origin. Its button keeps the title's id: the carousel
@@ -298,6 +342,7 @@ void open_card_sheet(void)
 void open_hidden_sheet(void)
 {
     sheet_open(T("Hidden Apps"));
+    S.sheet.page = PAGE_HIDDEN;
     int n = 0;
     for (int i = 0; i < S.napps; i++) {
         if (!is_hidden(S.apps[i].id)) continue;

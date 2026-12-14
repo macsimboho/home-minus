@@ -18,7 +18,6 @@ void sheet_close(void)
     S.youtube_poll = 0;
     tex_free(&S.sheet.ptitle);
     tex_free(&S.sheet.psub);
-    for (int c = 0; c < S.sheet.ncat; c++) tex_free(&S.sheet.cat_tex[c]);
     S.sheet.ncat = S.sheet.split = S.sheet.side = 0;
     for (int i = 0; i < S.sheet.n; i++) {
         tex_free(&S.sheet.it[i].tex);
@@ -168,6 +167,7 @@ static float sheet_panel_h(void)
     if (S.sheet.page == PAGE_TVSTATUS) return TVSTATUS_CARD_H;
     if (S.sheet.page == PAGE_UPDATES) return UPDATES_CARD_H;
     if (S.sheet.page == PAGE_SEARCH_KB) return SEARCH_CARD_H;
+    if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) return APP_CARD_H;
     return 0;
 }
 
@@ -451,6 +451,9 @@ void draw_sheet(void)
     } else if (S.sheet.page == PAGE_SEARCH_KB) {
         draw_search_panel(px + PAD, y, pw - 2 * PAD, ca);
         y += SEARCH_CARD_H;
+    } else if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) {
+        draw_item_opts_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += APP_CARD_H;
     }
     float bx = px + PAD, bw = pw - 2 * PAD, list_h = rows * (BH + BGAP);
     float more_above = fminf(fmaxf(S.sheet.scroll, 0), 1), more_below = fminf(fmaxf(nlist - rows - S.sheet.scroll, 0), 1);

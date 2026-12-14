@@ -25,7 +25,8 @@ const LOOKS = [['default', tn('Default'), tn('Each app’s own colours.')], ['da
 const TINTS = [[tn('Red'), '#ff453a'], [tn('Orange'), '#ff9f0a'], [tn('Yellow'), '#ffd60a'], [tn('Green'), '#30d158'], [tn('Teal'), '#40c8e0'],
   [tn('Blue'), '#0a84ff'], [tn('Indigo'), '#5e5ce6'], [tn('Purple'), '#bf5af2'], [tn('Pink'), '#ff375f'], [tn('Graphite'), '#8e8e93']];
 const TINT_DEFAULT = 'Indigo';
-const APPS_MS = 60000; /* how long a look at the TV's apps is good for */
+const SIZE_NAMES = { small: tn('Small'), wide: tn('Wide'), large: tn('Large') };
+const APPS_MS = 10 * 60 * 1000; /* how long a look at the TV's apps is good for */
 const STREMIO_ORIGIN = 'tv.stremioorigin.app'; /* it plays Stremio's titles; paired with Home+, from their start too (stremio-origin.js) */
 
 // Other apps for Jellyfin and Plex, whose names don't say so (the launcher's CLIENTS: util.c)
@@ -216,15 +217,24 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   // The TV's apps, for Accounts and TV Settings: they don't change while a panel's open, and each key press
   // reads the pages twice, so webOS's long list isn't asked for each time. TV Settings' names come in the
   // language they were asked in: another language asks again
-  let known = null, knownAt = 0, knownIn = '';
-  async function theApps() {
-    if (!known || knownIn !== tag() || Date.now() - knownAt > APPS_MS) {
-      knownIn = tag();
-      const [all, tv] = await Promise.all([apps(), tvApps()]);
+  let known = null, knownAt = 0, knownIn = '', fetchingApps = null;
+  async function refreshApps() {
+    if (fetchingApps) return fetchingApps;
+    const reqIn = tag();
+    fetchingApps = Promise.all([apps(), tvApps()]).then(([all, tv]) => {
+      knownIn = reqIn;
       known = { installed: new Set(all.map(source).concat(all.some((x) => x.id === STREMIO_ORIGIN) ? ['stremio-origin'] : [])), tv };
       knownAt = Date.now();
+      return known;
+    }).finally(() => { fetchingApps = null; });
+    return fetchingApps;
+  }
+  async function theApps() {
+    if (known && knownIn === tag()) {
+      if (Date.now() - knownAt > 60000) refreshApps().catch(() => {});
+      return known;
     }
-    return known;
+    return refreshApps();
   }
 
   // Settings' pages, as the launcher lists them, those this TV has a use for
@@ -249,6 +259,35 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           const next = e.placed ? cur.filter((c) => c.id !== e.id) : cur.concat([{ id: e.id, size: e.sizes[0] || 'wide' }]);
           await control.act('layout', undefined, { controls: next });
         }));
+      }
+      const placedList = cc.controls || [];
+      if (placedList.length > 1) {
+        placedList.forEach((c, idx) => {
+          const name = c.name || c.title || c.id;
+          ccRows.push(step(`ccpos-${c.id}`, tr('Order: %s', name), `#${idx + 1}`,
+            tr('Left or Right moves it earlier or later in the Control Center.'), async (dir) => {
+              const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
+              const i = cur.findIndex((x) => x.id === c.id);
+              const to = i + (dir < 0 ? -1 : 1);
+              if (i < 0 || to < 0 || to >= cur.length) return;
+              const moved = cur.splice(i, 1)[0];
+              cur.splice(to, 0, moved);
+              await control.act('layout', undefined, { controls: cur });
+            }));
+        });
+      }
+      for (const c of placedList) {
+        const e = (cc.catalog || []).find((x) => x.id === c.id);
+        if (!e || !Array.isArray(e.sizes) || e.sizes.length < 2) continue;
+        const name = c.name || c.title || c.id;
+        ccRows.push(step(`ccsize-${c.id}`, tr('Size: %s', name), tr(SIZE_NAMES[c.size] || c.size),
+          tr('Change how much space this control takes.'), async (dir) => {
+            const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
+            const item = cur.find((x) => x.id === c.id);
+            if (!item) return;
+            item.size = along(e.sizes, item.size, dir);
+            await control.act('layout', undefined, { controls: cur });
+          }));
       }
       ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }

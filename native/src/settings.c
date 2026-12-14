@@ -76,16 +76,31 @@ static int cat_shown(int page)
 
 static void cats_build(void)
 {
+    static Tex *cache[MAX_CATS];
+    static int cw[MAX_CATS], ch[MAX_CATS];
+    static unsigned seen;
+    static int was_oled = -1, was_tv = -1;
+    int has_tv = S.nsettings > 0;
+    if (lang_stale(&seen) || was_oled != S.is_oled || was_tv != has_tv) {
+        for (int i = 0; i < MAX_CATS; i++) tex_free(&cache[i]);
+        was_oled = S.is_oled;
+        was_tv = has_tv;
+    }
     S.sheet.ncat = 0;
     for (int i = 0; i < NCATS && S.sheet.ncat < MAX_CATS; i++) {
         if (!cat_shown(CATS[i].page)) continue;
         int c = S.sheet.ncat++;
         S.sheet.cat_page[c] = CATS[i].page;
         S.sheet.cat_icon[c] = CATS[i].icon;
-        const char *override = (CATS[i].page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : NULL;
-        S.sheet.cat_tex[c] = override
-            ? text_render(S.f_medium, 29, override, SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &S.sheet.cat_w[c], &S.sheet.cat_h[c])
-            : text_render(S.f_medium, 29, T(CATS[i].name), SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &S.sheet.cat_w[c], &S.sheet.cat_h[c]);
+        if (!cache[c]) {
+            const char *override = (CATS[i].page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : NULL;
+            cache[c] = override
+                ? text_render(S.f_medium, 29, override, SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &cw[c], &ch[c])
+                : text_render(S.f_medium, 29, T(CATS[i].name), SPLIT_SIDE - PAD - PAD / 2 - 76 - 24, &cw[c], &ch[c]);
+        }
+        S.sheet.cat_tex[c] = cache[c];
+        S.sheet.cat_w[c] = cw[c];
+        S.sheet.cat_h[c] = ch[c];
     }
 }
 
@@ -103,7 +118,7 @@ int settings_steps(Action act)
     switch (act) {
     case ACT_HOME_TOGGLE: case ACT_DEFAULT_HOME: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
     case ACT_DIM: case ACT_OFF: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
-    case ACT_CLOCK: case ACT_WP_MODE: case ACT_WP_DIM:
+    case ACT_CLOCK: case ACT_WP_MODE: case ACT_WP_DIM: case ACT_CC_ORDER: case ACT_CC_LAYOUT_SIZE:
         return 1;
     default:
         return 0;
@@ -247,9 +262,30 @@ void settings_page(int page, int index)
                          "Blur Over Video pauses PicCap while the Control Center is open,\n"
                          "so its glass can blur the video too."));
         }
-        for (int i = 0; i < S.cc.ncat && S.sheet.n < MAX_SHEET - 2; i++) {
+        for (int i = 0; i < S.cc.ncat && S.sheet.n < MAX_SHEET - 4; i++) {
             if (!S.cc.cat[i].available || S.cc.cat[i].pinned) continue;
             toggle_row(S.cc.cat[i].title, S.cc.cat[i].placed, ACT_CC_TOGGLE, i, S.cc.cat[i].group);
+        }
+        if (S.cc.n > 1) {
+            for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 2; i++) {
+                char lbl[160], pos[16];
+                const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
+                text_fmt(lbl, sizeof lbl, T("Order: %s"), cname);
+                snprintf(pos, sizeof pos, "#%d", i + 1);
+                row(lbl, pos, ACT_CC_ORDER, 0, 0, T("Left or Right moves it earlier or later in the Control Center."));
+                copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
+            }
+        }
+        for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 2; i++) {
+            int cat = -1;
+            for (int c = 0; c < S.cc.ncat; c++) if (!strcmp(S.cc.cat[c].id, S.cc.it[i].id)) { cat = c; break; }
+            if (cat < 0 || !S.cc.cat[cat].sizes[1]) continue;
+            static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
+            char lbl[160];
+            const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
+            text_fmt(lbl, sizeof lbl, T("Size: %s"), cname);
+            row(lbl, T(SNAME[S.cc.it[i].units]), ACT_CC_LAYOUT_SIZE, 0, 0, T("Change how much space this control takes."));
+            copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
         }
         row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
@@ -453,6 +489,24 @@ void settings_again(void)
     settings_page(S.at_page, S.at_index);
 }
 
+void settings_row_value(int idx, const char *val)
+{
+    if (!S.sheet.open || idx < 0 || idx >= S.sheet.n) { settings_again(); return; }
+    SheetItem *it = &S.sheet.it[idx];
+    tex_free(&it->val);
+    if (val && *val) it->val = text_render(S.f_medium, SHEET_BUTTON_PX, val, 380, &it->vw, &it->vh);
+    else it->vw = it->vh = 0;
+}
+
+void settings_tint_update(int idx, int tint_i)
+{
+    if (!S.sheet.open || idx < 0 || idx >= S.sheet.n || !S.sheet.it[idx].swatches) { settings_again(); return; }
+    SheetItem *it = &S.sheet.it[idx];
+    tex_free(&it->tex);
+    int room = row_room(it, 0);
+    it->tex = text_render(S.f_medium, SHEET_BUTTON_PX, T(TINTS[tint_i].name), room < 600 ? room : 600, &it->w, &it->h);
+}
+
 float swatch_x(float bx, float bw, int i)
 {
     return bx + bw - 36 - SWATCH_D / 2.0f - (NTINTS - 1 - i) * SWATCH_PITCH;
@@ -475,7 +529,10 @@ void icon_tint_set(int i)
     S.icon_tint = i;
     snprintf(body, sizeof body, "{\"iconTint\":\"%s\"}", TINTS[i].name);
     net_post("/api/prefs", body, 0);
-    settings_page(PAGE_ICONS, index);
+    if (S.sheet.open && S.sheet.split && !S.sheet.side && S.sheet.cat_page[S.sheet.cat] == PAGE_ICONS)
+        settings_tint_update(index, i);
+    else
+        settings_page(PAGE_ICONS, index);
 }
 
 void open_settings_sheet(void)

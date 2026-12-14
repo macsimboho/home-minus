@@ -141,6 +141,12 @@ enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
 #define CC_LIST_HEAD 66  /* and its title's band */
 #define CC_LIST_PX 24    /* a row's name, and its tick */
 #define CC_DETAIL_PX 18  /* a row's detail: "Nothing Connected" */
+#define IN_LIST_W 680    /* larger Inputs list in Control Center */
+#define IN_LIST_ROW_H 74
+#define IN_LIST_GAP 10
+#define IN_LIST_HEAD 76
+#define IN_LIST_PX 27
+#define IN_DETAIL_PX 20
 
 /* A control on show: what the service says it is, and where it's placed (cc_pack) */
 typedef struct {
@@ -156,7 +162,7 @@ typedef struct {
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
        PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
-       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM };
+       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_FOLDER_OPTS, PAGE_APP_OPTS, PAGE_HIDDEN, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -232,7 +238,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_YOUTUBE_LINK, ACT_YOUTUBE_UNLINK, ACT_SO_PAIR, ACT_SO_DIGIT, ACT_SO_CANCEL, ACT_SO_FORGET,
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
                ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_SUPPRESS_HOME,
-               ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE,
+               ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE, ACT_CC_ORDER, ACT_CC_LAYOUT_SIZE,
                ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT,
                ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE,
                ACT_TVSTATUS_BT, ACT_TVSTATUS_REFRESH,
@@ -519,7 +525,7 @@ typedef struct {
         float plus_s, plus_v, reset_s, reset_v; /* while editing: the + slot's and Reset's focus */
         struct { char id[24], title[96], group[64], sizes[4]; int available, placed, pinned, icon; } cat[MAX_CAT];
         int ncat;
-        struct { char app[ID_LEN], name[120]; int plugged; } inputs[12];
+        struct { char app[ID_LEN], name[120]; int plugged, active; } inputs[12];
         struct { char id[32], name[96]; } modes[24]; /* the picture modes this input offers now */
         int nmodes, mode, marquee;   /* mode: the one on (-1 unknown); marquee: a long value is scrolling */
         Uint32 focus_at;             /* when the focused control got focus: its long value scrolls from then */
@@ -790,6 +796,8 @@ void resume_title(const App *a, const char *id, int from_start);
 void close_apps(const char *id);
 App *app_by_id(const char *id);
 void open_app_sheet(void);
+void draw_item_opts_panel(float x, float y, float w, Uint8 ca);
+#define APP_CARD_H 82
 void open_card_sheet(void);
 void open_at_title(const App *a, const char *name);
 void open_hidden_sheet(void);
@@ -827,6 +835,8 @@ void settings_enter(void);
 void settings_leave(void);
 int settings_pointer(int mx, int my, int apply);
 void settings_again(void);
+void settings_row_value(int idx, const char *val);
+void settings_tint_update(int idx, int tint_i);
 float swatch_x(float bx, float bw, int i);
 int swatch_at(float mx);
 void icon_tint_set(int i);

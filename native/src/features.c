@@ -145,6 +145,8 @@ void folder_sheet_opts(int fi)
     if (fi < 0 || fi >= S.nfolders) return;
     Folder *f = &S.folders[fi];
     sheet_open(f->name[0] ? f->name : T("Folder"));
+    S.sheet.page = PAGE_FOLDER_OPTS;
+    S.sheet.parent_index = fi;
     sheet_add(T("Open"), ACT_FOLDER_OPEN, fi, 0);
     sheet_add(T("Move"), ACT_MOVE, 0, 0);
     sheet_add(T("Rename Folder"), ACT_FOLDER_RENAME, fi, 0);
@@ -680,8 +682,9 @@ void search_open_kb(void)
         int n = S.sheet.n;
         sheet_add(yt, ACT_SEARCH_YOUTUBE, 0, 0);
         if (S.sheet.n > n) snprintf(S.sheet.it[n].id, sizeof S.sheet.it[n].id, "%s", S.search_q);
+        sheet_add(T("Clear"), ACT_SEARCH_CLEAR, 0, 0);
     }
-    sheet_add(T("Back to Results"), ACT_SEARCH_QR, 1, 0); /* arg 1 = show results sheet without forced QR */
+    sheet_add(T("Phone Keyboard (QR)"), ACT_SEARCH_QR, 0, 0);
     sheet_add(T("Done"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
 }

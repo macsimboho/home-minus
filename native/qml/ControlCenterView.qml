@@ -56,6 +56,12 @@ FocusScope {
     readonly property int listHead: 66
     readonly property int listPx: 24
     readonly property int detailPx: 18
+    readonly property int inListW: 680
+    readonly property int inListRowH: 74
+    readonly property int inListGap: 10
+    readonly property int inListHead: 76
+    readonly property int inListPx: 27
+    readonly property int inDetailPx: 20
     readonly property int sheetW: 720
     readonly property int sheetPad: 40
     readonly property int sheetBtn: 80
@@ -384,6 +390,7 @@ FocusScope {
         case "power": run({ action: "powerOff" }); close(); return;
         case "screenOff": run({ action: "screenOff" }); close(); return;
         case "lgQuickSettings": run({ action: "lgQuickSettings" }); close(); return;
+        case "lgSettings": run({ action: "lgSettings" }); close(); return;
         case "pictureMode": openList(1); return;
         case "inputs": openList(2); return;
         case "network":
@@ -395,6 +402,11 @@ FocusScope {
         case "settings": openSettings(""); return;
         }
         if (t.kind === "stepper" || t.kind === "switch") {
+            if (t.kind === "switch") {
+                var nextOn = !t.active;
+                tiles.setProperty(i, "active", nextOn);
+                tiles.setProperty(i, "disc", !nextOn);
+            }
             run({ action: "run", value: t.cid }, function () {
                 var again = grid.itemAt(i);
                 if (again && t.kind === "stepper" && again.small) again.flash();
@@ -559,7 +571,8 @@ FocusScope {
             var inputs = cc.inputs || [];
             for (i = 0; i < inputs.length; i++) // named as Home+ names them: "Soundbar · PS5"
                 items.push({ id: inputs[i].appId, label: inputs[i].device ? inputs[i].label + " · " + inputs[i].device : inputs[i].label,
-                             detail: inputs[i].plugged ? "" : tr("Nothing Connected"), ticked: false });
+                             icon: inputs[i].appId === "com.webos.app.livetv" ? "tv" : "input", plugged: !!inputs[i].plugged,
+                             detail: inputs[i].plugged ? "" : tr("Nothing Connected"), ticked: !!inputs[i].active });
         }
         listItems = items;
         listIndex = 0;
@@ -693,6 +706,17 @@ FocusScope {
             if (along <= 1 || (!beside && across > along)) continue;
             var score = along + 2.5 * across;
             if (score < bestScore) { bestScore = score; best = i; }
+        }
+        if (best < 0 && dy > 0) {
+            var minY = 1e9, bestX = -1e9;
+            for (i = 0; i < count; i++) {
+                if (i === from) continue;
+                b = rect(i);
+                if (!b || b.y < a.y + a.h - 4) continue;
+                var bx2 = b.x + b.w / 2;
+                if (b.y < minY - 4) { minY = b.y; bestX = bx2; best = i; }
+                else if (b.y <= minY + 40 && bx2 > bestX) { bestX = bx2; best = i; }
+            }
         }
         return best;
     }
@@ -1048,7 +1072,7 @@ FocusScope {
                     width: parent.width
                     text: model.value
                     color: tile.lit > 0.5 ? view.ink : "white"
-                    opacity: view.textSecondary / 255
+                    opacity: (model.active && model.available ? view.textStatic : view.textSecondary) / 255
                     font.family: medium.name
                     font.weight: Font.Medium
                     font.pixelSize: 18
@@ -1183,15 +1207,20 @@ FocusScope {
         id: list
         property real t: view.listKind === 1 || view.listKind === 2 ? 1 : 0 // (closing, it goes with the panel)
         Behavior on t { NumberAnimation { duration: view.standard; easing.type: Easing.OutCubic } }
-        readonly property int rowH: view.listRowH
-        readonly property int rowGap: view.listGap
-        readonly property int head: view.listHead
+        readonly property bool isInputs: view.listKind === 2
+        readonly property int rowH: isInputs ? view.inListRowH : view.listRowH
+        readonly property int rowGap: isInputs ? view.inListGap : view.listGap
+        readonly property int head: isInputs ? view.inListHead : view.listHead
+        readonly property int rowPx: isInputs ? view.inListPx : view.listPx
+        readonly property int detPx: isInputs ? view.inDetailPx : view.detailPx
         readonly property int shown: Math.min(view.listItems.length, 8)
         readonly property int first: Math.max(0, Math.min(view.listIndex - 4, view.listItems.length - shown))
-        x: view.gridX + view.slideX(view.shown, view.gridX)
+        readonly property real panelW: isInputs ? view.inListW : view.gridW
+        readonly property real baseX: isInputs ? view.rightEdge - panelW : view.gridX
+        x: baseX + view.slideX(view.shown, baseX)
         y: view.gridY - 12 * (1 - t)
-        width: view.gridW
-        height: head + (shown ? shown * (rowH + rowGap) - rowGap : 40) + 14
+        width: panelW
+        height: head + (shown ? shown * (rowH + rowGap) - rowGap : 40) + (isInputs ? 18 : 14)
         opacity: t * view.fadeIn(view.shown)
         visible: t > 0.01
 
@@ -1211,7 +1240,7 @@ FocusScope {
             color: "white"
             font.family: semi.name
             font.weight: Font.DemiBold
-            font.pixelSize: 24
+            font.pixelSize: list.isInputs ? 28 : 24
         }
         Repeater {
             model: list.shown
@@ -1223,30 +1252,60 @@ FocusScope {
                 y: list.head + index * (list.rowH + list.rowGap)
                 width: list.width - 28
                 height: list.rowH
-                Rectangle { anchors.fill: parent; radius: height / 2; color: view.white; visible: parent.f }
-                Text {
-                    x: 24
+                Rectangle {
+                    anchors.fill: parent
+                    radius: height / 2
+                    color: parent.f ? view.white : (list.isInputs ? Qt.rgba(1, 1, 1, 14 / 255) : "transparent")
+                }
+                Image {
+                    id: rowIcon
+                    visible: list.isInputs
+                    x: 22
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(300, parent.width - 48 - detail.width)
+                    width: 28; height: 28
+                    source: "glyphs/" + (parent.it.icon || "input") + ".png"
+                    sourceSize: Qt.size(64, 64)
+                    opacity: parent.f ? 0 : (parent.it.plugged ? view.textStatic / 255 : view.textSecondary / 255)
+                }
+                Tint {
+                    anchors.fill: rowIcon
+                    visible: list.isInputs && parent.f
+                    src: rowIcon
+                    color: view.ink
+                }
+                Text {
+                    x: list.isInputs ? 62 : 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(list.isInputs ? list.width - 148 : 300, parent.width - x - (detail.visible ? detail.width + 16 : 24) - (signalDot.visible ? 22 : 0))
                     text: parent.it.label || ""
                     color: parent.f ? view.ink : "white"
                     opacity: parent.f ? 1 : view.textStatic / 255
                     font.family: medium.name
                     font.weight: Font.Medium
-                    font.pixelSize: view.listPx
+                    font.pixelSize: list.rowPx
                     elide: Text.ElideRight
+                }
+                Rectangle {
+                    id: signalDot
+                    visible: list.isInputs
+                    anchors.right: parent.right
+                    anchors.rightMargin: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 10; height: 10; radius: 5
+                    color: parent.it.plugged ? "#34c759" : (parent.f ? "#8c8c91" : "white")
+                    opacity: parent.it.plugged ? 1 : (parent.f ? 0.45 : 0.2)
                 }
                 Text { // on the right: the tick, as its name; a detail, dimmer
                     id: detail
-                    anchors.right: parent.right
-                    anchors.rightMargin: 24
+                    anchors.right: signalDot.visible ? signalDot.left : parent.right
+                    anchors.rightMargin: signalDot.visible ? 12 : 24
                     anchors.verticalCenter: parent.verticalCenter
                     text: parent.it.ticked ? "✓" : parent.it.detail || ""
                     color: parent.f ? view.ink : "white"
                     opacity: parent.it.ticked ? (parent.f ? 1 : view.textStatic / 255) : view.textSecondary / 255
                     font.family: medium.name
                     font.weight: Font.Medium
-                    font.pixelSize: parent.it.ticked ? view.listPx : view.detailPx
+                    font.pixelSize: parent.it.ticked ? list.rowPx : list.detPx
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -1421,7 +1480,7 @@ FocusScope {
                     width: Math.min(implicitWidth, 900)
                     text: modelData
                     color: "white"
-                    opacity: view.textSecondary / 255
+                    opacity: (model.active && model.available ? view.textStatic : view.textSecondary) / 255
                     font.family: medium.name
                     font.weight: Font.Medium
                     font.pixelSize: view.sheetBodyPx

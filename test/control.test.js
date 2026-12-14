@@ -61,9 +61,9 @@ test('control: what the panel shows: network, sound output, sleep timer and inpu
   assert.deepEqual(st.sound, { output: 'external_arc', label: 'HDMI ARC', outputs: ['tv_speaker', 'external_arc'] });
   assert.equal(st.sleepTimer, 'off');
   assert.deepEqual(st.inputs, [
-    { appId: 'com.webos.app.hdmi1', label: 'HDMI 1', device: '', plugged: false },
-    { appId: 'com.webos.app.hdmi2', label: 'HW-Q990F', device: 'PS5', plugged: true },
-    { appId: 'com.webos.app.livetv', label: 'TV', device: '', plugged: true }]);
+    { appId: 'com.webos.app.hdmi1', label: 'HDMI 1', device: '', plugged: false, active: false },
+    { appId: 'com.webos.app.hdmi2', label: 'HW-Q990F', device: 'PS5', plugged: true, active: false },
+    { appId: 'com.webos.app.livetv', label: 'TV', device: '', plugged: true, active: false }]);
 });
 
 test('control: no Wi-Fi: Ethernet (the tile says so; its line says "Connected"), or not connected', async () => {
@@ -313,4 +313,12 @@ test('control: a name too long for a Wide tile has a short one there; its option
   assert.equal(st.catalog.find((e) => e.id === 'brightness').title, 'Backlight', 'the gallery has the whole name');
   const wired = await fakeTv(Object.assign({ wifi: '', wired: true }, memoryConfig({ controlCenter: [{ id: 'network', size: 'wide' }] }))).control.state();
   assert.deepEqual([wired.controls[0].title, wired.controls[0].name], ['Ethernet', 'Ethernet'], 'what the network is, both');
+});
+
+test('control: All Settings tile launches com.palm.app.settings', async () => {
+  const { control, calls } = fakeTv();
+  const st = await control.state();
+  assert.ok(st.catalog.some((e) => e.id === 'lgSettings' && e.available));
+  await control.act('lgSettings');
+  assert.ok(calls.some((c) => c.uri === 'luna://com.webos.applicationManager/launch' && c.params.id === 'com.palm.app.settings'));
 });

@@ -123,6 +123,7 @@ void parse_control(const char *json)
         if (dev[0]) text_fmt(in->name, sizeof in->name, "%s \xC2\xB7 %s", jstr(v, "label"), dev); /* "Soundbar · PS5" */
         else text_fmt(in->name, sizeof in->name, "%s", jstr(v, "label"));
         in->plugged = cJSON_IsTrue(cJSON_GetObjectItem(v, "plugged"));
+        in->active = cJSON_IsTrue(cJSON_GetObjectItem(v, "active"));
     }
     if (S.cc.list == 1 || S.cc.list == 2) cc_list_texts(); /* the tick follows the picture mode; the inputs come in */
     cJSON_Delete(o);
@@ -373,7 +374,16 @@ void cc_move(int dx, int dy)
         if (d < best_d) best_d = d, best = i;
     }
     if (best >= 0) S.cc.index = best, S.cc.focus_at = SDL_GetTicks(), cc_problem(NULL); /* what went wrong goes with the focus */
-    else if (dy < 0 && !S.cc.editing) cc_close();
+    else if (dy > 0) { /* narrow bottom row (left-aligned): step down to the rightmost tile of the row below */
+        float min_y = 1e9f, best_x = -1e9f;
+        for (int i = 0; i < n; i++) {
+            float ix, iy, iw, ih;
+            if (i == S.cc.index || !cc_rect(i, &ix, &iy, &iw, &ih) || iy < y + h - 4.0f) continue;
+            if (iy < min_y - 4.0f) { min_y = iy; best_x = ix + iw / 2; best = i; }
+            else if (iy <= min_y + 40.0f && ix + iw / 2 > best_x) { best_x = ix + iw / 2; best = i; }
+        }
+        if (best >= 0) S.cc.index = best, S.cc.focus_at = SDL_GetTicks(), cc_problem(NULL);
+    } else if (dy < 0 && !S.cc.editing) cc_close();
 }
 
 /* While the Control Center is being edited, or its last row is over the dock, the home screen steps
@@ -492,6 +502,9 @@ void cc_activate(void)
     } else if (!strcmp(c->id, "lgQuickSettings")) {
         cc_post("{\"action\":\"lgQuickSettings\"}");
         cc_close();
+    } else if (!strcmp(c->id, "lgSettings")) {
+        cc_post("{\"action\":\"lgSettings\"}");
+        cc_close();
     } else if (!strcmp(c->id, "network")) { /* LG's network settings, as its own Quick Settings open them */
         cc_close();
         launch_app("com.webos.app.firstuse-overlay", "{\"target\":\"network\"}", NULL);
@@ -509,6 +522,10 @@ void cc_activate(void)
         cc_close();
         open_settings_sheet();
     } else if (!strcmp(c->kind, "stepper") || !strcmp(c->kind, "switch")) { /* the service steps or switches it */
+        if (!strcmp(c->kind, "switch")) {
+            c->on = !c->on;
+            c->stateful = 1;
+        }
         char body[96];
         snprintf(body, sizeof body, "{\"action\":\"run\",\"value\":\"%s\"}", c->id);
         cc_post(body);
@@ -604,7 +621,8 @@ void draw_control_center(void)
             float vh = c->value ? c->vh : 0, ty = cy - (c->th + vh) / 2;
             Uint32 since = i == S.cc.index && S.cc.open && !S.cc.editing ? S.cc.focus_at : 0; /* only the focused one scrolls */
             draw_marquee(c->title, c->tw, c->th, tx, ty, room, col, ca, since);
-            draw_marquee(c->value, c->vw, c->vh, tx, ty + c->th, room, col, (Uint8)(TEXT_SECONDARY * ca / 255), since);
+            draw_marquee(c->value, c->vw, c->vh, tx, ty + c->th, room, col,
+                     (Uint8)(((c->on && c->available) ? TEXT_STATIC : TEXT_SECONDARY) * ca / 255), since);
         } else { /* Small: the glyph; a stepper's new value shows under it for a moment */
             float is = 40 * sc;
             if (disc) cc_disc(cx, cy, is * 1.4f, g, ti);

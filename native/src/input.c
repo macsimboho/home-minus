@@ -92,7 +92,7 @@ float focus_x(void)
 static void activate(void)
 {
     if (S.zone == ZONE_TOP) {
-        if (S.top_index == TOP_SEARCH) search_open_sheet();
+        if (S.top_index == TOP_SEARCH) search_open_kb();
         else if (S.top_index == TOP_WEATHER) weather_open_sheet();
         else if (S.top_index == TOP_STATUS) tvstatus_open_sheet();
         else if (S.top_index == TOP_INPUTS) input_key();
@@ -462,7 +462,7 @@ void ok_release(void)
         S.at_page = S.sheet.page; /* a Settings action rebuilds its page in place */
         S.at_index = S.sheet.index;
         S.at_parent_index = S.sheet.parent_index;
-        if (!S.at_page || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID) {
+        if (!S.at_page || S.at_page == PAGE_APP_OPTS || S.at_page == PAGE_FOLDER_OPTS || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID) {
             if (S.at_page == PAGE_SEARCH || S.at_page == PAGE_SEARCH_KB) search_close();
             sheet_dismiss(); /* else its page is rebuilt */
         }

@@ -11,8 +11,13 @@
 
 void cc_list_texts(void)
 {
+    int inputs = S.cc.list == 2;
+    int lw = inputs ? IN_LIST_W : 4 * CC_U + 3 * CC_G;
+    int title_px = inputs ? 28 : 24;
+    int row_px = inputs ? IN_LIST_PX : CC_LIST_PX;
+    int det_px = inputs ? IN_DETAIL_PX : CC_DETAIL_PX;
     tex_free(&S.cc.list_title);
-    S.cc.list_title = text_render(S.f_semi, 24, S.cc.list == 1 ? T("Picture Mode") : T("Inputs"), 4 * CC_U + 3 * CC_G - 76, &S.cc.ltw,
+    S.cc.list_title = text_render(S.f_semi, title_px, S.cc.list == 1 ? T("Picture Mode") : T("Inputs"), lw - 76, &S.cc.ltw,
                                    &S.cc.lth); /* (in the grid's place, as far from its ends as a row's words) */
     S.cc.list_n = S.cc.list == 1 ? S.cc.nmodes : S.cc.ninputs;
     if (S.cc.list_n > 24) S.cc.list_n = 24;
@@ -21,14 +26,15 @@ void cc_list_texts(void)
         tex_free(&S.cc.list_val[i]);
         if (i >= S.cc.list_n) continue;
         const char *name = S.cc.list == 1 ? S.cc.modes[i].name : S.cc.inputs[i].name;
-        int tick = S.cc.list == 1 && i == S.cc.mode; /* the mode in use; an input with nothing on it says so, in smaller words */
+        int tick = S.cc.list == 1 ? i == S.cc.mode : S.cc.inputs[i].active;
         const char *val = tick ? "\xE2\x9C\x93" : S.cc.list == 1 || S.cc.inputs[i].plugged ? "" : T("Nothing Connected");
-        int room = 4 * CC_U + 3 * CC_G - 28 - 2 * 24; /* (draw_cc_list: the row's, less what its value takes) */
+        int room = lw - 28 - 2 * 24 - (inputs ? 44 : 0) - (inputs ? 22 : 0);
         if (val[0]) {
-            S.cc.list_val[i] = text_render(S.f_medium, tick ? CC_LIST_PX : CC_DETAIL_PX, val, 200, &S.cc.lvw[i], &S.cc.lvh[i]);
+            S.cc.list_val[i] = text_render(S.f_medium, tick ? row_px : det_px, val, 240, &S.cc.lvw[i], &S.cc.lvh[i]);
             room -= S.cc.lvw[i] + 16;
         }
-        S.cc.list_row[i] = text_render(S.f_medium, CC_LIST_PX, name, room < 300 ? room : 300, &S.cc.lrw[i], &S.cc.lrh[i]);
+        int max_row = inputs ? lw - 120 : 300;
+        S.cc.list_row[i] = text_render(S.f_medium, row_px, name, room < max_row ? room : max_row, &S.cc.lrw[i], &S.cc.lrh[i]);
     }
 }
 
@@ -120,7 +126,12 @@ void cc_list_open(int which)
         return;
     }
     cc_list_texts();
-    S.cc.list_index = which == 1 && S.cc.mode >= 0 ? S.cc.mode : 0;
+    S.cc.list_index = 0;
+    if (which == 1 && S.cc.mode >= 0) S.cc.list_index = S.cc.mode;
+    else if (which == 2) {
+        for (int i = 0; i < S.cc.ninputs; i++)
+            if (S.cc.inputs[i].active) { S.cc.list_index = i; break; }
+    }
     S.cc.list_first = S.cc.list_index >= CC_LIST_ROWS ? S.cc.list_index - CC_LIST_ROWS + 1 : 0;
 }
 
@@ -167,11 +178,15 @@ void cc_list_ok(void)
  * ticked; inputs with nothing behind them say so). in: how far in the panel is (cc_slide) */
 void draw_cc_list(float a, float in)
 {
-    float x = cc_grid_x(), y = cc_grid_y(), w = 4 * CC_U + 3 * CC_G;
+    int inputs = S.cc.list_kind == 2;
+    float w = inputs ? (float)IN_LIST_W : (float)(4 * CC_U + 3 * CC_G);
+    float x = (inputs ? RIGHT - w : cc_grid_x()), y = cc_grid_y();
     x += cc_slide(in, x);
     int rows = S.cc.list_n < CC_LIST_ROWS ? S.cc.list_n : CC_LIST_ROWS;
-    const float rh = CC_LIST_ROW_H, gap = CC_LIST_GAP, head = CC_LIST_HEAD;
-    float h = head + (rows ? rows * (rh + gap) - gap : 40) + 14;
+    const float rh = inputs ? (float)IN_LIST_ROW_H : (float)CC_LIST_ROW_H;
+    const float gap = inputs ? (float)IN_LIST_GAP : (float)CC_LIST_GAP;
+    const float head = inputs ? (float)IN_LIST_HEAD : (float)CC_LIST_HEAD;
+    float h = head + (rows ? rows * (rh + gap) - gap : 40) + (inputs ? 18 : 14);
     if (!S.reduce_motion) y -= 12 * (1 - a); /* it settles in */
     r_shadow(x, y, w, h, 34, 30, 12, 0.35f * a);
     cc_panel(x, y, w, h, 34, 0, a);
@@ -183,11 +198,29 @@ void draw_cc_list(float a, float in)
         float ry = y + head + r * (rh + gap), rx = x + 14, rw = w - 28;
         int f = i == S.cc.list_index;
         if (f) r_shape(rx, ry, rw, rh, rh / 2, 245, 245, 247, al, 0, 1, 1);
+        else if (inputs) r_shape(rx, ry, rw, rh, rh / 2, 255, 255, 255, (Uint8)(14 * a), 0, 1, 1);
         Uint8 c = f ? 28 : 255, ra = (Uint8)(f ? al : TEXT_STATIC * al / 255);
-        r_image(S.cc.list_row[i], rx + 24, ry + (rh - S.cc.lrh[i]) / 2, S.cc.lrw[i], S.cc.lrh[i], c, c, c, ra, 0);
+        float text_x = rx + 24;
+        if (inputs) {
+            int ic = !strcmp(S.cc.inputs[i].app, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT;
+            Tex *gx = cc_glyph(ic, 0);
+            float is = 28.0f;
+            if (gx) r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, c, c, c,
+                            (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
+            text_x = rx + 62;
+        }
+        r_image(S.cc.list_row[i], text_x, ry + (rh - S.cc.lrh[i]) / 2, S.cc.lrw[i], S.cc.lrh[i], c, c, c, ra, 0);
+        float right_x = rx + rw - 24;
+        if (inputs) {
+            int plug = S.cc.inputs[i].plugged;
+            r_shape(right_x - 10, ry + (rh - 10) / 2.0f, 10, 10, 5,
+                    plug ? 52 : (f ? 140 : 255), plug ? 199 : (f ? 140 : 255), plug ? 89 : (f ? 145 : 255),
+                    (Uint8)((plug ? 255 : (f ? 110 : 50)) * a), 0, 1, 1);
+            right_x -= 22;
+        }
         if (S.cc.list_val[i]) /* the tick as its name; a detail dimmer */
-            r_image(S.cc.list_val[i], rx + rw - 24 - S.cc.lvw[i], ry + (rh - S.cc.lvh[i]) / 2, S.cc.lvw[i], S.cc.lvh[i], c, c, c,
-                    S.cc.list_kind == 1 ? ra : (Uint8)(TEXT_SECONDARY * al / 255), 0);
+            r_image(S.cc.list_val[i], right_x - S.cc.lvw[i], ry + (rh - S.cc.lvh[i]) / 2, S.cc.lvw[i], S.cc.lvh[i], c, c, c,
+                    (!inputs || S.cc.inputs[i].active) ? ra : (Uint8)(TEXT_SECONDARY * al / 255), 0);
     }
 }
 

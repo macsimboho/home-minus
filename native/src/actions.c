@@ -111,9 +111,49 @@ void run_action(Action act, int arg, const char *id)
                 if (cc_find(S.cc.cat[arg].id) >= 0) S.cc.cat[arg].placed = 1;
                 else toast(T("No room in Control Center"), 3000);
             }
-            toggle_row_set(S.cc.cat[arg].placed);
+            settings_again();
         }
         break;
+    case ACT_CC_ORDER: {
+        int idx = id && id[0] ? cc_find(id) : -1;
+        int to = idx + (arg < 0 ? -1 : 1);
+        if (idx >= 0 && to >= 0 && to < S.cc.n) {
+            CCItem tmp = S.cc.it[idx];
+            S.cc.it[idx] = S.cc.it[to];
+            S.cc.it[to] = tmp;
+            cc_pack();
+            cc_save();
+            S.at_index += to - idx;
+            settings_again();
+        }
+        break;
+    }
+    case ACT_CC_LAYOUT_SIZE: {
+        int idx = id && id[0] ? cc_find(id) : -1;
+        int cat = -1;
+        for (int c = 0; idx >= 0 && c < S.cc.ncat; c++)
+            if (!strcmp(S.cc.cat[c].id, id)) { cat = c; break; }
+        if (idx >= 0 && cat >= 0 && S.cc.cat[cat].sizes[1]) {
+            CCItem *c = &S.cc.it[idx];
+            const char *sz = S.cc.cat[cat].sizes;
+            int ns = (int)strlen(sz), k = 0;
+            while (k < ns && sz[k] != (char)c->units) k++;
+            int nxt = sz[(k + (arg < 0 ? ns - 1 : 1)) % ns];
+            const char try_sz[2] = { (char)nxt, 0 };
+            if (!cc_fit(idx, try_sz, cc_placed())) {
+                toast(T("No room for it at that size"), 3000);
+                break;
+            }
+            char title[sizeof c->title_s];
+            text_fmt(title, sizeof title, "%s", c->title_s);
+            c->title_s[0] = 0;
+            cc_texts(c, title, c->value_s);
+            cc_save();
+            static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
+            settings_row_value(S.sheet.index, T(SNAME[c->units]));
+        }
+        break;
+    }
     case ACT_PLAY_START: /* (Stremio Origin's link can't say "from the start": only its receiver, paired, can) */
         if (a && is_stremio_origin(a) && !S.origin_paired) origin_offer(id);
         else if (a) resume_title(a, id, 1);
@@ -172,6 +212,17 @@ void run_action(Action act, int arg, const char *id)
         }
         rebuild_items();
         save_layout();
+        if (act == ACT_UNHIDE && S.nhidden > 0) {
+            int p = S.sheet.parent, pi = S.sheet.parent_index, keep_idx = S.sheet.index;
+            open_hidden_sheet();
+            S.sheet.parent = p;
+            S.sheet.parent_index = pi;
+            if (S.sheet.n > 0) S.sheet.index = keep_idx < S.sheet.n ? keep_idx : S.sheet.n - 1;
+        } else if (S.sheet.parent) {
+            settings_page(S.sheet.parent, S.sheet.parent_index);
+        } else {
+            sheet_dismiss();
+        }
         break;
     case ACT_HOME_MODE:
         if (!S.default_home_enabled && !S.home_pending) {
@@ -378,7 +429,7 @@ void run_action(Action act, int arg, const char *id)
         S.clock24 = !S.clock24;
         S.clock_min = -1; /* redraw the clock now */
         net_post("/api/prefs", S.clock24 ? "{\"clock24\":true}" : "{\"clock24\":false}", 0);
-        settings_again();
+        settings_row_value(S.sheet.index, S.clock24 ? T("24-Hour") : T("12-Hour"));
         break;
     case ACT_DIM:
     case ACT_OFF: { /* each press steps to the next choice (arg -1: Left, to the one before) */
@@ -392,10 +443,11 @@ void run_action(Action act, int arg, const char *id)
         Uint32 ms = next < 0 ? IDLE_NEVER : (Uint32)next * 60000;
         if (is_dim) S.idle_dim_ms = ms;
         else S.idle_off_ms = ms;
-        char body[48];
+        char body[48], val[32];
         snprintf(body, sizeof body, "{\"%s\":%d}", is_dim ? "dimMinutes" : "offMinutes", next);
         net_post("/api/prefs", body, 0);
-        settings_again();
+        if (next < 0) settings_row_value(S.sheet.index, T("Never"));
+        else { text_fmt(val, sizeof val, T("%d min"), next); settings_row_value(S.sheet.index, val); }
         break;
     }
     case ACT_ICON_LOOK: { /* the tiles behind the sheet change as it's picked */
@@ -420,7 +472,7 @@ void run_action(Action act, int arg, const char *id)
     case ACT_SHELF: /* the carousel turns to its next title every 10 s, or waits for Up and Left/Right */
         S.shelf_still = !S.shelf_still;
         net_post("/api/prefs", S.shelf_still ? "{\"shelfTurns\":false}" : "{\"shelfTurns\":true}", 0);
-        settings_again();
+        settings_row_value(S.sheet.index, S.shelf_still ? T("Stays Still") : T("Turns Pages"));
         break;
     case ACT_SHELF_DETAILS: {
         static const char *const pref[] = { "off", "compact", "full" };
@@ -429,7 +481,8 @@ void run_action(Action act, int arg, const char *id)
         shelf_set_details(next);
         snprintf(body, sizeof body, "{\"topShelfDetails\":\"%s\"}", pref[next]);
         net_post("/api/prefs", body, TAG_PREFS);
-        settings_again();
+        settings_row_value(S.sheet.index, next == SHELF_DETAILS_OFF ? T("Off") :
+                           next == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"));
         break;
     }
     case ACT_ORBIT:
@@ -475,7 +528,7 @@ void run_action(Action act, int arg, const char *id)
         char body[48];
         snprintf(body, sizeof body, "{\"screensaver\":\"%s\"}", keys[nxt]);
         net_post("/api/prefs", body, 0);
-        settings_again();
+        settings_row_value(S.sheet.index, saver_label(S.saver_mode));
         break;
     }
     case ACT_SCREENSAVER_QR:
@@ -582,7 +635,8 @@ void run_action(Action act, int arg, const char *id)
     case ACT_SEARCH_CLEAR:
         S.search_q[0] = 0;
         search_run();
-        search_open_sheet();
+        if (S.sheet.page == PAGE_SEARCH_KB) search_open_kb();
+        else search_open_sheet();
         break;
     case ACT_SEARCH_YOUTUBE:
         search_close();
@@ -603,7 +657,7 @@ void run_action(Action act, int arg, const char *id)
         char body[48];
         snprintf(body, sizeof body, "{\"wallpaper\":\"%s\"}", keys[nxt]);
         net_post("/api/prefs", body, 0);
-        settings_again();
+        settings_row_value(S.sheet.index, wp_label(S.wp_mode));
         break;
     }
     case ACT_WP_DIM: {
@@ -612,10 +666,11 @@ void run_action(Action act, int arg, const char *id)
         for (int i = 0; i < n; i++) if (dims[i] == S.wp_dim) k = i;
         int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
         wp_set_dim(dims[nxt]);
-        char body[48];
+        char body[48], val[16];
         snprintf(body, sizeof body, "{\"wallpaperDim\":%d}", dims[nxt]);
         net_post("/api/prefs", body, 0);
-        settings_again();
+        text_fmt(val, sizeof val, T("%d%%"), S.wp_dim);
+        settings_row_value(S.sheet.index, val);
         break;
     }
     case ACT_WP_PICK:

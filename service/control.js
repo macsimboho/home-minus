@@ -152,11 +152,17 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     return liveTvPresent;
   }
   async function inputs() {
-    const [r, live] = await Promise.all([luna('luna://com.webos.service.eim/getAllInputStatus', {}), hasLiveTv()]);
+    const [r, live, fg] = await Promise.all([
+      luna('luna://com.webos.service.eim/getAllInputStatus', {}),
+      hasLiveTv(),
+      luna('luna://com.webos.applicationManager/getForegroundAppInfo', {})
+    ]);
+    const frontApp = (fg && fg.appId) || '';
     const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
-      appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn
+      appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn,
+      active: d.appId === frontApp
     }));
-    if (live) list.push({ appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true });
+    if (live) list.push({ appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true, active: frontApp === 'com.webos.app.livetv' });
     return { list };
   }
 
@@ -218,6 +224,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     { id: 'sleepTimer', title: tn('Sleep Timer'), kind: 'stepper', icon: 'timer', group: tn('TV'), sizes: ['wide', 'small'], available: always,
       run: () => act('sleepTimer', 'next') },
     { id: 'lgQuickSettings', title: tn('LG Quick Settings'), short: tn('Quick Settings'), kind: 'action', icon: 'controls', group: tn('TV'), sizes: ['wide', 'small'], available: always },
+    { id: 'lgSettings', title: tn('All Settings'), short: tn('All Settings'), kind: 'action', icon: 'tv', group: tn('TV'), sizes: ['wide', 'small'], available: always },
     { id: 'inputs', title: tn('Inputs'), kind: 'list', icon: 'input', group: tn('TV'), sizes: ['small'], available: always },
     { id: 'pictureMode', title: tn('Picture'), kind: 'list', icon: 'picture', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always },
     { id: 'eyeComfort', title: tn('Eye Comfort'), kind: 'switch', icon: 'eye', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always,
@@ -334,6 +341,8 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         if (r && r.returnValue !== false) return r;
         return ok(await luna('luna://com.webos.applicationManager/launch', { id: 'com.webos.app.quicksettings' }));
       }
+      case 'lgSettings':
+        return ok(await luna('luna://com.webos.applicationManager/launch', { id: 'com.palm.app.settings' }));
       case 'sound': {
         const cur = (await settings('sound', ['soundOutput'])).soundOutput;
         remember(cur);
