@@ -15,6 +15,7 @@ static UpdateState U;
 /* kept: the release this run shows no more notices for (kept, or the Homebrew Channel opened for it) */
 static char shown_version[48], kept[48];
 static int pending, getting, generation, valid, update_view_dirty, about_view_dirty;
+static unsigned updates_gen;
 static int busy(void) { return !strcmp(U.phase, "checking"); }
 
 static void text(char *out, size_t size, cJSON *object, const char *key)
@@ -32,12 +33,11 @@ static void page(void)
     sheet_open(!strcmp(U.phase, "checking") ? T("Checking for Home+ Updates") :
                !strcmp(U.phase, "error") ? T("Home+ Update Status") : U.title[0] ? U.title : T("Home+ Updates"));
     S.sheet.page = PAGE_UPDATES;
-    char versions[300], body[1200]; /* three lines: the versions, then what the service says of the release and of its check */
-    const char *current = U.current[0] ? U.current : S.svc_version;
-    if (U.version[0]) text_fmt(versions, sizeof versions, T("Installed %s  >  Available %s"), current, U.version);
-    else text_fmt(versions, sizeof versions, T("Installed %s  >  Available Not checked"), current);
-    text_fmt(body, sizeof body, "%s\n%s\n%s", versions, U.summary, U.message);
-    sheet_body(body);
+    updates_gen++;
+    char body[900];
+    if (U.summary[0] && U.message[0]) text_fmt(body, sizeof body, "%s\n%s", U.summary, U.message);
+    else snprintf(body, sizeof body, "%s", U.summary[0] ? U.summary : U.message);
+    if (body[0]) sheet_body(body);
     snprintf(shown_version, sizeof shown_version, "%s", U.version);
     int ready = !busy() && valid && !strcmp(U.phase, "ready") && shown_version[0];
     if (ready) sheet_add(T("Open Homebrew Channel"), ACT_UPDATE_OPEN, 0, 0);
@@ -45,6 +45,44 @@ static void page(void)
     if (!pending && !busy()) sheet_add(T("Check Again"), ACT_UPDATE_CHECK, 0, 0);
     /* A held OK that opened this sheet must never activate its first choice. */
     S.ok_long = 1;
+}
+
+void draw_updates_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_lbl_cur, *t_lbl_new, *t_cur, *t_new, *t_arrow;
+    static int wlc, hlc, wln, hln, wc, hc, wn, hn, wa, ha;
+    static unsigned built_gen, seen_lang;
+    const float ch = 70.0f, cw = (w - 40.0f) / 2.0f;
+    if (lang_stale(&seen_lang) || built_gen != updates_gen || !t_lbl_cur) {
+        built_gen = updates_gen;
+        tex_free(&t_lbl_cur); tex_free(&t_lbl_new); tex_free(&t_cur); tex_free(&t_new);
+        if (!t_arrow) t_arrow = text_render(S.f_semi, 24, "\xE2\x86\x92", 40, &wa, &ha);
+        const char *current = U.current[0] ? U.current : S.svc_version;
+        const char *latest = U.version[0] ? U.version :
+                             !strcmp(U.phase, "checking") ? T("Checking\xE2\x80\xA6") :
+                             !strcmp(U.phase, "error") ? "\xE2\x80\x94" : T("Up to date");
+        t_lbl_cur = text_render(S.f_medium, 18, T("Installed"), (int)cw - 32, &wlc, &hlc);
+        t_lbl_new = text_render(S.f_medium, 18, T("Available"), (int)cw - 32, &wln, &hln);
+        t_cur = text_render(S.f_bold, 24, current[0] ? current : "\xE2\x80\x94", (int)cw - 32, &wc, &hc);
+        t_new = text_render(S.f_bold, 24, latest, (int)cw - 32, &wn, &hn);
+    }
+    r_shape(x, y, cw, ch, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x, y, cw, ch, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    if (t_lbl_cur) draw_text(t_lbl_cur, wlc, hlc, x + (cw - wlc) / 2.0f, y + 11, (Uint8)(TEXT_SECONDARY * ca / 255));
+    if (t_cur) draw_text(t_cur, wc, hc, x + (cw - wc) / 2.0f, y + 36, (Uint8)(TEXT_STATIC * ca / 255));
+
+    if (t_arrow) draw_text(t_arrow, wa, ha, x + cw + (40.0f - wa) / 2.0f, y + (ch - ha) / 2.0f, (Uint8)(TEXT_SECONDARY * ca / 255));
+
+    float x2 = x + cw + 40.0f;
+    Uint8 br = 255, bg = 255, bb = 255, ba = 26;
+    if (!strcmp(U.phase, "ready") && U.version[0]) br = 88, bg = 208, bb = 138, ba = 165;
+    else if (!strcmp(U.phase, "checking")) br = 96, bg = 180, bb = 255, ba = 140;
+    else if (!strcmp(U.phase, "error")) br = 244, bg = 186, bb = 78, ba = 150;
+    r_shape(x2, y, cw, ch, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x2, y, cw, ch, 18, br, bg, bb, (Uint8)(ba * ca / 255), 1.2f, 1, 1);
+    if (t_lbl_new) draw_text(t_lbl_new, wln, hln, x2 + (cw - wln) / 2.0f, y + 11, (Uint8)(TEXT_SECONDARY * ca / 255));
+    if (t_new) r_image(t_new, x2 + (cw - wn) / 2.0f, y + 36, (float)wn, (float)hn,
+                       ba > 40 ? br : 255, ba > 40 ? bg : 255, ba > 40 ? bb : 255, ca, 0);
 }
 
 static void refresh_view(void)
@@ -142,7 +180,7 @@ void updates_result(Result *result)
     }
     cJSON_Delete(object);
     S.updates_poll = SDL_GetTicks() + (busy() ? 1000 : 60000);
-    if (was_pending || memcmp(&old, &U, sizeof U)) update_view_dirty = 1;
+    if (was_pending || memcmp(&old, &U, sizeof U)) { updates_gen++; update_view_dirty = 1; }
     if (old.automatic != U.automatic) about_view_dirty = 1;
     refresh_view();
 }

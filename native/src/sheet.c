@@ -103,6 +103,12 @@ void sheet_add_app(const char *label, Action act, const char *id, int destructiv
     if (S.sheet.n > n) copy_id(S.sheet.it[n].id, id);
 }
 
+void sheet_clear_body(void)
+{
+    for (int i = 0; i < S.sheet.nbody; i++) tex_free(&S.sheet.body[i]);
+    S.sheet.nbody = 0;
+}
+
 /* A few lines of explanation under the sheet's title: each paragraph (they're split at '\n') wrapped at 900 px, in
  * SHEET_BODY_LINES lines at most, the last with an ellipsis if its paragraph goes on. */
 void sheet_body(const char *text)
@@ -155,10 +161,20 @@ static float sheet_body_h(void)
     return h ? h + 18 : 0;
 }
 
+static float sheet_panel_h(void)
+{
+    if (S.sheet.page == PAGE_WEATHER) return WEATHER_CARD_H;
+    if (S.sheet.page == PAGE_SYSINFO && sysinfo_ready()) return SYSINFO_CARD_H;
+    if (S.sheet.page == PAGE_TVSTATUS) return TVSTATUS_CARD_H;
+    if (S.sheet.page == PAGE_UPDATES) return UPDATES_CARD_H;
+    if (S.sheet.page == PAGE_SEARCH_KB) return SEARCH_CARD_H;
+    return 0;
+}
+
 float sheet_head(void)
 {
     return PAD + S.sheet.th + 24 + sheet_body_h() + (S.sheet_qr_s ? S.sheet_qr_s + 24 : 0) + (S.sheet_big ? S.sheet_big_h + 24 : 0) +
-           (S.sheet.code ? CODE_BOX_H + 24 : 0) + (S.sheet.page == PAGE_WEATHER ? WEATHER_CARD_H : 0);
+           (S.sheet.code ? CODE_BOX_H + 24 : 0) + sheet_panel_h();
 }
 
 /* List rows on screen: all of them when they fit, else as many as fit above the
@@ -384,6 +400,10 @@ void draw_sheet(void)
     }
     draw_text(S.sheet.title, S.sheet.tw, S.sheet.th, px + (pw - S.sheet.tw) / 2, py + PAD, (Uint8)(TEXT_STATIC * ca / 255));
     float y = py + PAD + S.sheet.th + 24;
+    if (S.sheet.page == PAGE_UPDATES) {
+        draw_updates_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += UPDATES_CARD_H;
+    }
     for (int i = 0; i < S.sheet.nbody; i++) {
         draw_text(S.sheet.body[i], S.sheet.bw[i], S.sheet.bh[i], px + (pw - S.sheet.bw[i]) / 2, y, (Uint8)(TEXT_SECONDARY * ca / 255));
         y += S.sheet.bh[i] + 6;
@@ -406,6 +426,15 @@ void draw_sheet(void)
     if (S.sheet.page == PAGE_WEATHER) {
         draw_weather_panel(px + PAD, y, pw - 2 * PAD, ca);
         y += WEATHER_CARD_H;
+    } else if (S.sheet.page == PAGE_SYSINFO && sysinfo_ready()) {
+        draw_sysinfo_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += SYSINFO_CARD_H;
+    } else if (S.sheet.page == PAGE_TVSTATUS) {
+        draw_tvstatus_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += TVSTATUS_CARD_H;
+    } else if (S.sheet.page == PAGE_SEARCH_KB) {
+        draw_search_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += SEARCH_CARD_H;
     }
     float bx = px + PAD, bw = pw - 2 * PAD, list_h = rows * (BH + BGAP);
     float more_above = fminf(fmaxf(S.sheet.scroll, 0), 1), more_below = fminf(fmaxf(nlist - rows - S.sheet.scroll, 0), 1);

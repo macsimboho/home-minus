@@ -688,6 +688,7 @@ void sheet_add_w(const char *label, Action act, int arg, int destructive, int ma
 void sheet_add_choice(const char *label, Action act, int arg, const char *id, int on);
 void sheet_add_app(const char *label, Action act, const char *id, int destructive);
 void sheet_body(const char *text);
+void sheet_clear_body(void);
 int sheet_footer(void);
 float sheet_head(void);
 int sheet_rows(int nfoot);
@@ -915,6 +916,10 @@ void on_weather(Result *r);
 void weather_rebuild(void);
 int weather_shown(void);
 #define WEATHER_CARD_H 346
+#define SYSINFO_CARD_H 290
+#define TVSTATUS_CARD_H 130
+#define UPDATES_CARD_H 86
+#define SEARCH_CARD_H 76
 Tex *weather_glyph(const char *kind);
 void weather_color(const char *kind, Uint8 *r, Uint8 *g, Uint8 *b);
 void draw_weather_panel(float x, float y, float w, Uint8 ca);
@@ -924,6 +929,9 @@ void weather_close_qr(void);
 void on_weather_open(Result *r);
 void sysinfo_open(void);
 void on_sysinfo(Result *r);
+int sysinfo_ready(void);
+void draw_sysinfo_panel(float x, float y, float w, Uint8 ca);
+void draw_updates_panel(float x, float y, float w, Uint8 ca);
 
 /* perf.c */
 enum { PROBE_ART, PROBE_SCREEN, PROBE_SCENE, PROBE_BACKDROP, PROBE_OVERLAYS, PROBE_N }; /* a frame's parts */
@@ -973,6 +981,7 @@ void on_tvstatus(Result *r);
 void on_bt_conn(Result *r);
 void tvstatus_open_sheet(void);
 void tvstatus_bt_toggle(int idx);
+void draw_tvstatus_panel(float x, float y, float w, Uint8 ca);
 
 void search_open_sheet(void);
 void search_open_kb(void);
@@ -983,6 +992,7 @@ void on_search(Result *r);
 void on_search_open(Result *r);
 int search_kb_key(SDL_Keycode k);
 void draw_search_kb(float bx, float y, float bw, int row, int focused, Uint8 a);
+void draw_search_panel(float x, float y, float w, Uint8 ca);
 int search_kb_at(int row, float bx, float bw, float mx);
 void search_kb_activate(int row);
 

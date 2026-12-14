@@ -279,6 +279,23 @@ static int icon_inside(int kind, float x, float y)
     case ICON_FOLDER: /* rounded folder silhouette outline */
         if (in_ring_rrect(x, y, 0, 0.04f, 0.36f, 0.25f, 0.06f, T)) return 1;
         return sd_segment(x, y, -0.32f, -0.22f, -0.06f, -0.22f) < T * 0.5f;
+    case ICON_USB: { /* USB trident glyph */
+        if (sd_segment(x, y, 0, 0.28f, 0, -0.26f) < T * 0.46f) return 1;
+        if (x * x + (y - 0.31f) * (y - 0.31f) <= 0.075f * 0.075f) return 1;
+        if (y >= -0.40f && y <= -0.24f && fabsf(x) <= (y + 0.40f) * 0.65f) return 1;
+        if (sd_segment(x, y, 0, 0.14f, -0.18f, -0.02f) < T * 0.44f ||
+            sd_segment(x, y, -0.18f, -0.02f, -0.18f, -0.11f) < T * 0.44f ||
+            (x + 0.18f) * (x + 0.18f) + (y + 0.15f) * (y + 0.15f) <= 0.058f * 0.058f) return 1;
+        return sd_segment(x, y, 0, 0.04f, 0.18f, -0.10f) < T * 0.44f ||
+               sd_segment(x, y, 0.18f, -0.10f, 0.18f, -0.17f) < T * 0.44f ||
+               in_rrect(x, y, 0.18f, -0.21f, 0.055f, 0.055f, 0.015f);
+    }
+    case ICON_BT: /* classic Bluetooth rune */
+        return sd_segment(x, y, 0, -0.34f, 0, 0.34f) < T * 0.46f ||
+               sd_segment(x, y, 0, -0.34f, 0.19f, -0.16f) < T * 0.46f ||
+               sd_segment(x, y, 0.19f, -0.16f, -0.18f, 0.16f) < T * 0.46f ||
+               sd_segment(x, y, 0, 0.34f, 0.19f, 0.16f) < T * 0.46f ||
+               sd_segment(x, y, 0.19f, 0.16f, -0.18f, -0.16f) < T * 0.46f;
     case ICON_W_SUN: {
         float rr = sqrtf(x * x + y * y);
         if (rr <= 0.19f) return 1;
@@ -331,6 +348,14 @@ Tex *gfx_icon(int kind, int size)
     Tex *t = r_tex(px, size, size);
     free(px);
     return t;
+}
+
+Tex *gfx_icon_cached(int kind)
+{
+    static Tex *cache[ICON_COUNT];
+    if (kind < 0 || kind >= ICON_COUNT) return NULL;
+    if (!cache[kind]) cache[kind] = gfx_icon(kind, 64);
+    return cache[kind];
 }
 
 /* ------------------------------------------------------------------ text */

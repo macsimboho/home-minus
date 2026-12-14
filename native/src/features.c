@@ -426,6 +426,8 @@ void tvstatus_rebuild(void)
     }
 }
 
+static unsigned tvstatus_gen;
+
 void on_tvstatus(Result *r)
 {
     cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
@@ -470,6 +472,7 @@ void on_tvstatus(Result *r)
     }
     S.notif_count = (int)jnum(o, "notifCount");
     cJSON_Delete(o);
+    tvstatus_gen++;
     tvstatus_rebuild();
     if (S.sheet.open && S.sheet.page == PAGE_TVSTATUS) tvstatus_open_sheet();
 }
@@ -487,17 +490,10 @@ void tvstatus_open_sheet(void)
 {
     int was_same = S.sheet.open && S.sheet.page == PAGE_TVSTATUS;
     int idx = was_same ? S.sheet.index : 0;
+    tvstatus_gen++;
     sheet_open(T("TV Status & Devices"));
     S.sheet.page = PAGE_TVSTATUS;
     S.sheet.wide = 1;
-    char l1[160], l2[160], l3[160], body[512];
-    if (S.usb_count > 0) text_fmt(l1, sizeof l1, T("USB Storage: %s (%d)"), S.usb_name[0] ? S.usb_name : "USB", S.usb_count);
-    else text_fmt(l1, sizeof l1, "%s", T("USB Storage: None connected"));
-    if (S.bt_conn_count > 0) text_fmt(l2, sizeof l2, T("Bluetooth: Connected to %s"), S.bt_name);
-    else text_fmt(l2, sizeof l2, T("Bluetooth: %d paired"), S.bt_total);
-    text_fmt(l3, sizeof l3, T("Notifications: %d active"), S.notif_count);
-    text_fmt(body, sizeof body, "%s\n%s\n%s", l1, l2, l3);
-    sheet_body(body);
     if (S.usb_count > 0) {
         sheet_add_app(T("Open Media Player"), ACT_LAUNCH_ID, "com.webos.app.mediadiscovery", 0);
     }
@@ -505,12 +501,59 @@ void tvstatus_open_sheet(void)
         char lbl[96];
         text_fmt(lbl, sizeof lbl, bt_list[i].connected ? T("Disconnect %s") : T("Connect %s"), bt_list[i].name);
         sheet_add(lbl, ACT_TVSTATUS_BT, i, 0);
+        if (bt_list[i].connected && S.sheet.n > 0) S.sheet.it[S.sheet.n - 1].check = 1;
     }
     sheet_add_app(T("LG Notifications"), ACT_LAUNCH_ID, "com.webos.app.notificationcenter", 0);
     sheet_add(T("Refresh"), ACT_TVSTATUS_REFRESH, 0, 0);
     sheet_add(T("Done"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
     if (!was_same) net_get_json("/api/tvstatus", TAG_TVSTATUS, 0, 0);
+}
+
+void draw_tvstatus_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_lbl[3], *t_val[3];
+    static int wl[3], hl[3], wv[3], hv[3];
+    static unsigned built_gen, seen_lang;
+    const float gap = 12.0f, ch = 114.0f, cw = (w - 2.0f * gap) / 3.0f;
+    if (lang_stale(&seen_lang) || built_gen != tvstatus_gen || !t_lbl[0]) {
+        built_gen = tvstatus_gen;
+        for (int i = 0; i < 3; i++) { tex_free(&t_lbl[i]); tex_free(&t_val[i]); }
+        char b[128];
+        t_lbl[0] = text_render(S.f_medium, 19, T("USB Storage"), (int)cw - 76, &wl[0], &hl[0]);
+        if (S.usb_count > 1) text_fmt(b, sizeof b, "%s (%d)", S.usb_name[0] ? S.usb_name : "USB", S.usb_count);
+        else if (S.usb_count == 1) snprintf(b, sizeof b, "%s", S.usb_name[0] ? S.usb_name : "USB");
+        else snprintf(b, sizeof b, "%s", T("Not connected"));
+        t_val[0] = text_render(S.f_semi, 22, b, (int)cw - 36, &wv[0], &hv[0]);
+
+        t_lbl[1] = text_render(S.f_medium, 19, T("Bluetooth"), (int)cw - 76, &wl[1], &hl[1]);
+        if (S.bt_conn_count > 0) snprintf(b, sizeof b, "%s", S.bt_name[0] ? S.bt_name : "Bluetooth");
+        else if (S.bt_total > 0) text_fmt(b, sizeof b, T("%d paired"), S.bt_total);
+        else snprintf(b, sizeof b, "%s", T("None"));
+        t_val[1] = text_render(S.f_semi, 22, b, (int)cw - 36, &wv[1], &hv[1]);
+
+        t_lbl[2] = text_render(S.f_medium, 19, T("Notifications"), (int)cw - 76, &wl[2], &hl[2]);
+        if (S.notif_count > 0) text_fmt(b, sizeof b, T("%d active"), S.notif_count);
+        else snprintf(b, sizeof b, "%s", T("None"));
+        t_val[2] = text_render(S.f_semi, 22, b, (int)cw - 36, &wv[2], &hv[2]);
+    }
+    static const int icons[3] = { ICON_USB, ICON_BT, ICON_BELL };
+    static const Uint8 col[3][3] = { { 88, 208, 138 }, { 96, 180, 255 }, { 244, 186, 78 } };
+    int active[3] = { S.usb_count > 0, S.bt_conn_count > 0, S.notif_count > 0 };
+    for (int i = 0; i < 3; i++) {
+        float cx = x + i * (cw + gap);
+        r_shape(cx, y, cw, ch, 20, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+        r_shape(cx, y, cw, ch, 20, active[i] ? col[i][0] : 255, active[i] ? col[i][1] : 255,
+                active[i] ? col[i][2] : 255, (Uint8)((active[i] ? 90 : 22) * ca / 255), 1.0f, 1, 1);
+        Tex *ic = gfx_icon_cached(icons[i]);
+        if (ic) r_image(ic, cx + 18, y + 18, 28, 28, active[i] ? col[i][0] : 220, active[i] ? col[i][1] : 224,
+                        active[i] ? col[i][2] : 232, (Uint8)((active[i] ? 255 : 185) * ca / 255), 0);
+        r_shape(cx + cw - 26, y + 26, 8, 8, 4, active[i] ? col[i][0] : 255, active[i] ? col[i][1] : 255,
+                active[i] ? col[i][2] : 255, (Uint8)((active[i] ? 255 : 40) * ca / 255), 0, 1, 1);
+        if (t_lbl[i]) draw_text(t_lbl[i], wl[i], hl[i], cx + 56, y + 21, (Uint8)(TEXT_SECONDARY * ca / 255));
+        if (t_val[i]) draw_text(t_val[i], wv[i], hv[i], cx + 18, y + 66,
+                                (Uint8)((active[i] ? TEXT_STATIC : TEXT_SECONDARY) * ca / 255));
+    }
 }
 
 void tvstatus_bt_toggle(int idx)
@@ -615,10 +658,6 @@ void search_open_kb(void)
     sheet_open(T("Search"));
     S.sheet.page = PAGE_SEARCH_KB;
     S.sheet.wide = 1;
-    char body[256];
-    if (S.search_q[0]) text_fmt(body, sizeof body, T("Query: %s_"), S.search_q);
-    else text_fmt(body, sizeof body, "%s", T("Use arrows + OK to type, or Down to open matching results."));
-    sheet_body(body);
     for (int r = 0; r < 3; r++) {
         if (S.sheet.n < MAX_SHEET) {
             SheetItem *it = &S.sheet.it[S.sheet.n++];
@@ -795,4 +834,31 @@ void search_kb_activate(int row)
     }
     search_run();
     search_open_kb();
+}
+
+void draw_search_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_q;
+    static char last_q[sizeof S.search_q];
+    static int wq, hq, last_empty = -1;
+    static unsigned seen_lang;
+    int is_empty = !S.search_q[0];
+    if (lang_stale(&seen_lang) || last_empty != is_empty || strcmp(last_q, S.search_q) || !t_q) {
+        tex_free(&t_q);
+        snprintf(last_q, sizeof last_q, "%s", S.search_q);
+        last_empty = is_empty;
+        if (!is_empty) {
+            char b[sizeof S.search_q + 4];
+            snprintf(b, sizeof b, "%s_", S.search_q);
+            t_q = text_render(S.f_semi, 24, b, (int)w - 84, &wq, &hq);
+        } else {
+            t_q = text_render(S.f_medium, 21, T("Use arrows + OK to type, or Down to open matching results."), (int)w - 84, &wq, &hq);
+        }
+    }
+    const float bh = 60.0f;
+    r_shape(x, y, w, bh, 18, 10, 12, 18, (Uint8)(125 * ca / 255), 0, 1, 1);
+    r_shape(x, y, w, bh, 18, 255, 255, 255, (Uint8)(42 * ca / 255), 1.0f, 1, 1);
+    Tex *ic = gfx_icon_cached(ICON_SEARCH);
+    if (ic) r_image(ic, x + 20, y + (bh - 26) / 2.0f, 26, 26, 220, 226, 236, (Uint8)((is_empty ? 160 : 255) * ca / 255), 0);
+    if (t_q) draw_text(t_q, wq, hq, x + 58, y + (bh - hq) / 2.0f, (Uint8)((is_empty ? TEXT_TERTIARY : TEXT_STATIC) * ca / 255));
 }

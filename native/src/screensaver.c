@@ -433,6 +433,14 @@ void on_weather_open(Result *r)
     net_get_image("/api/weather/qr", TAG_QR, 0, S.qr_gen, 0, 0, 0, PRIO_NOW);
 }
 
+static struct {
+    int ok, avail, total, swap_u, swap_t, has_disk, d_free, d_tot;
+    char model[64], ip[48], uptime[48];
+    unsigned gen;
+} sysinfo;
+
+int sysinfo_ready(void) { return sysinfo.ok; }
+
 void sysinfo_open(void)
 {
     int was_same = S.sheet.open && S.sheet.page == PAGE_SYSINFO;
@@ -440,7 +448,8 @@ void sysinfo_open(void)
     int parent = was_same ? S.sheet.parent : (S.at_page ? S.at_page : PAGE_SYSTEM);
     int p_idx = was_same ? S.sheet.parent_index : S.at_index;
     sheet_open(T("System Status"));
-    sheet_body(T("Checking TV status\xE2\x80\xA6"));
+    if (!was_same) sysinfo.ok = 0;
+    if (!sysinfo.ok) sheet_body(T("Checking TV status\xE2\x80\xA6"));
     S.sheet.page = PAGE_SYSINFO;
     S.sheet.parent = parent;
     S.sheet.parent_index = p_idx;
@@ -456,31 +465,108 @@ void on_sysinfo(Result *r)
 {
     if (!S.sheet.open || S.sheet.page != PAGE_SYSINFO) return;
     cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+    sheet_clear_body();
     if (!o) {
+        sysinfo.ok = 0;
         sheet_body(T("Couldn\xE2\x80\x99t read system status."));
         return;
     }
-    const char *model = jstr(o, "model");
-    const char *ip = jstr(o, "ip");
-    const char *uptime = jstr(o, "uptime");
-    int avail = (int)jnum(o, "availMb");
-    int total = (int)jnum(o, "totalMb");
-    int swap_u = (int)jnum(o, "swapUsedMb");
-    int swap_t = (int)jnum(o, "swapTotalMb");
+    snprintf(sysinfo.model, sizeof sysinfo.model, "%s", jstr(o, "model"));
+    snprintf(sysinfo.ip, sizeof sysinfo.ip, "%s", jstr(o, "ip"));
+    snprintf(sysinfo.uptime, sizeof sysinfo.uptime, "%s", jstr(o, "uptime"));
+    sysinfo.avail = (int)jnum(o, "availMb");
+    sysinfo.total = (int)jnum(o, "totalMb");
+    sysinfo.swap_u = (int)jnum(o, "swapUsedMb");
+    sysinfo.swap_t = (int)jnum(o, "swapTotalMb");
     cJSON *df = cJSON_GetObjectItem(o, "diskFreeMb");
     cJSON *dt = cJSON_GetObjectItem(o, "diskTotalMb");
-    int has_disk = df && dt && cJSON_IsNumber(df) && cJSON_IsNumber(dt);
-    int d_free = has_disk ? (int)df->valuedouble : 0;
-    int d_tot = has_disk ? (int)dt->valuedouble : 0;
-
-    char l1[192], l2[192], l3[128], l4[128], body[640];
-    text_fmt(l1, sizeof l1, T("Model: %s  \xC2\xB7  IP: %s"), model[0] ? model : "-", ip[0] ? ip : "-");
-    text_fmt(l2, sizeof l2, T("Free RAM: %d / %d MB  \xC2\xB7  Swap: %d / %d MB"), avail, total, swap_u, swap_t);
-    if (has_disk) text_fmt(l3, sizeof l3, T("Storage Free: %d / %d MB"), d_free, d_tot);
-    else l3[0] = 0;
-    text_fmt(l4, sizeof l4, T("Uptime: %s"), uptime[0] ? uptime : "-");
-    if (l3[0]) text_fmt(body, sizeof body, "%s\n%s\n%s\n%s", l1, l2, l3, l4);
-    else text_fmt(body, sizeof body, "%s\n%s\n%s", l1, l2, l4);
+    sysinfo.has_disk = df && dt && cJSON_IsNumber(df) && cJSON_IsNumber(dt);
+    sysinfo.d_free = sysinfo.has_disk ? (int)df->valuedouble : 0;
+    sysinfo.d_tot = sysinfo.has_disk ? (int)dt->valuedouble : 0;
     cJSON_Delete(o);
-    sheet_body(body);
+    sysinfo.ok = 1;
+    sysinfo.gen++;
+}
+
+static void bar_color(float ratio, int blue_base, Uint8 *r, Uint8 *g, Uint8 *b)
+{
+    if (ratio >= 0.88f) *r = 240, *g = 102, *b = 102;
+    else if (ratio >= 0.70f) *r = 244, *g = 186, *b = 78;
+    else if (blue_base) *r = 96, *g = 180, *b = 255;
+    else *r = 88, *g = 208, *b = 138;
+}
+
+static void draw_sys_bar(float x, float y, float w, int icon, Tex *lbl, int wl, int hl, Tex *val, int wv, int hv,
+                         float ratio, int blue_base, Uint8 ca)
+{
+    const float h = 62.0f;
+    r_shape(x, y, w, h, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x, y, w, h, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    Tex *ic = gfx_icon_cached(icon);
+    if (ic) r_image(ic, x + 16, y + 12, 24, 24, 220, 226, 236, ca, 0);
+    if (lbl) draw_text(lbl, wl, hl, x + 50, y + 11, (Uint8)(TEXT_STATIC * ca / 255));
+    if (val) draw_text(val, wv, hv, x + w - 20 - wv, y + 12, (Uint8)(TEXT_SECONDARY * ca / 255));
+    float bx = x + 50, bw = w - 70, by = y + 43, bh = 8.0f;
+    r_shape(bx, by, bw, bh, 4, 255, 255, 255, (Uint8)(24 * ca / 255), 0, 1, 1);
+    float rc = ratio < 0 ? 0 : ratio > 1 ? 1 : ratio;
+    float fw = rc * bw;
+    if (fw > 0.5f) {
+        if (fw < bh) fw = bh;
+        Uint8 cr, cg, cb;
+        bar_color(rc, blue_base, &cr, &cg, &cb);
+        r_shape(bx, by, fw, bh, 4, cr, cg, cb, ca, 0, 1, 1);
+    }
+}
+
+void draw_sysinfo_panel(float x, float y, float w, Uint8 ca)
+{
+    static Tex *t_host, *t_up, *t_lbl[3], *t_val[3];
+    static int wh, hh, wu, hu, wl[3], hl[3], wv[3], hv[3];
+    static unsigned built_gen, seen_lang;
+    float w1 = (w - 12.0f) * 0.60f, w2 = w - 12.0f - w1;
+    if (lang_stale(&seen_lang) || built_gen != sysinfo.gen || !t_host) {
+        built_gen = sysinfo.gen;
+        tex_free(&t_host); tex_free(&t_up);
+        for (int i = 0; i < 3; i++) { tex_free(&t_lbl[i]); tex_free(&t_val[i]); }
+        char b[192];
+        snprintf(b, sizeof b, "%s  \xC2\xB7  %s", sysinfo.model[0] ? sysinfo.model : "-", sysinfo.ip[0] ? sysinfo.ip : "-");
+        t_host = text_render(S.f_medium, 20, b, (int)w1 - 68, &wh, &hh);
+        text_fmt(b, sizeof b, T("Uptime: %s"), sysinfo.uptime[0] ? sysinfo.uptime : "-");
+        t_up = text_render(S.f_medium, 20, b, (int)w2 - 68, &wu, &hu);
+
+        t_lbl[0] = text_render(S.f_semi, 21, T("RAM"), 200, &wl[0], &hl[0]);
+        text_fmt(b, sizeof b, T("%d / %d MB free"), sysinfo.avail, sysinfo.total);
+        t_val[0] = text_render(S.f_medium, 20, b, 360, &wv[0], &hv[0]);
+
+        t_lbl[1] = text_render(S.f_semi, 21, T("Swap"), 200, &wl[1], &hl[1]);
+        if (sysinfo.swap_t > 0) text_fmt(b, sizeof b, T("%d / %d MB used"), sysinfo.swap_u, sysinfo.swap_t);
+        else snprintf(b, sizeof b, "%s", T("Off"));
+        t_val[1] = text_render(S.f_medium, 20, b, 360, &wv[1], &hv[1]);
+
+        t_lbl[2] = text_render(S.f_semi, 21, T("Storage"), 200, &wl[2], &hl[2]);
+        if (sysinfo.has_disk) text_fmt(b, sizeof b, T("%d / %d MB free"), sysinfo.d_free, sysinfo.d_tot);
+        else snprintf(b, sizeof b, "%s", T("Not Available"));
+        t_val[2] = text_render(S.f_medium, 20, b, 360, &wv[2], &hv[2]);
+    }
+    const float top_h = 54.0f;
+    r_shape(x, y, w1, top_h, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x, y, w1, top_h, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    Tex *tv = gfx_icon_cached(ICON_TV);
+    if (tv) r_image(tv, x + 16, y + (top_h - 26) / 2.0f, 26, 26, 220, 226, 236, ca, 0);
+    if (t_host) draw_text(t_host, wh, hh, x + 52, y + (top_h - hh) / 2.0f, (Uint8)(TEXT_STATIC * ca / 255));
+
+    float x2 = x + w1 + 12.0f;
+    r_shape(x2, y, w2, top_h, 18, 16, 18, 26, (Uint8)(100 * ca / 255), 0, 1, 1);
+    r_shape(x2, y, w2, top_h, 18, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+    Tex *tm = gfx_icon_cached(ICON_TIMER);
+    if (tm) r_image(tm, x2 + 16, y + (top_h - 26) / 2.0f, 26, 26, 220, 226, 236, ca, 0);
+    if (t_up) draw_text(t_up, wu, hu, x2 + 52, y + (top_h - hu) / 2.0f, (Uint8)(TEXT_STATIC * ca / 255));
+
+    float r_ram = sysinfo.total > 0 ? (float)(sysinfo.total - sysinfo.avail) / sysinfo.total : 0.0f;
+    float r_swap = sysinfo.swap_t > 0 ? (float)sysinfo.swap_u / sysinfo.swap_t : 0.0f;
+    float r_disk = sysinfo.has_disk && sysinfo.d_tot > 0 ? (float)(sysinfo.d_tot - sysinfo.d_free) / sysinfo.d_tot : 0.0f;
+    float by = y + top_h + 12.0f;
+    draw_sys_bar(x, by, w, ICON_RAM, t_lbl[0], wl[0], hl[0], t_val[0], wv[0], hv[0], r_ram, 0, ca);
+    draw_sys_bar(x, by + 72.0f, w, ICON_CONTROLS, t_lbl[1], wl[1], hl[1], t_val[1], wv[1], hv[1], r_swap, 1, ca);
+    draw_sys_bar(x, by + 144.0f, w, ICON_FOLDER, t_lbl[2], wl[2], hl[2], t_val[2], wv[2], hv[2], r_disk, 1, ca);
 }
