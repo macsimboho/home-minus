@@ -51,9 +51,11 @@ const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dfl
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
   language = () => ({ languages: [] }), isOled = () => true, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
   const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
+  const toggle = (id, label, on, desc, set) => ({ id, kind: 'toggle', label, value: '', desc, on: !!on, set });
+  const action = (id, label, desc, set) => ({ id, kind: 'action', label, value: '', desc, set });
   const inHome = (id, label, value, desc, page) => ({ id, kind: 'home', label, value, desc, page });
   // a pref that's on or off
-  const onOff = (id, label, on, desc, key) => step(id, label, on ? tr('On') : tr('Off'), desc, () => setPrefs({ [key]: !on }));
+  const onOff = (id, label, on, desc, key) => toggle(id, label, on, desc, () => setPrefs({ [key]: !on }));
 
   function remote(h) {
     const on = h.mode !== 'off', chooser = h.mode === 'chooser', rows = [];
@@ -69,11 +71,11 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           if (!h.defaultHomeEnabled && !h.defaultHomeAvailable) throw new Error(h.defaultHomeReason || tn('Default Home+ isn’t available on this TV.'));
           return setHome({ defaultHome: !h.defaultHomeEnabled });
         }));
-      rows.push(step('startupHome', tr('Open Home+ at Startup'), h.startupEnabled ? tr('On') : tr('Off'),
+      rows.push(toggle('startupHome', tr('Open Home+ at Startup'), h.startupEnabled,
         tr('Open Home+ after the TV starts. Off leaves startup to the TV.'),
         () => setHome({ startupEnabled: !h.startupEnabled })));
       if (on && h.noFlashAvailable && !h.defaultHomeEnabled) {
-        rows.push(step('noFlash', tr('No Flash'), h.noFlashActive ? tr('On') : tr('Off'), tr('LG’s home screen never shows, not even for a moment.'),
+        rows.push(toggle('noFlash', tr('No Flash'), h.noFlashActive, tr('LG’s home screen never shows, not even for a moment.'),
           () => setHome({ mode: h.mode === 'watch' ? 'redirect' : 'watch' })));
       }
     }
@@ -143,9 +145,9 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   function general(p, hidden, lang) {
     const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
     const rows = (lang ? [lang] : []).concat([
-      step('sounds', tr('Sounds'), p.sounds === false ? tr('Off') : tr('On'), tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
+      toggle('sounds', tr('Sounds'), p.sounds !== false, tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
       step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 })),
-      step('weatherWidget', tr('Weather Widget'), p.weather === false ? tr('Off') : tr('On'), tr('Show current temperature next to the clock.'),
+      toggle('weatherWidget', tr('Weather Widget'), p.weather !== false, tr('Show current temperature next to the clock.'),
         () => setPrefs({ weather: p.weather === false })),
       inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
       step('topShelf', tr('Top Shelf'), p.shelfTurns === false ? tr('Stays Still') : tr('Turns Pages'), tr('A new title every 10 seconds, or only when you ask.'),
@@ -167,9 +169,9 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
         onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
         onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
-        step('syncTime', tr('Sync Network Time'), '', tr('Set the TV clock from the internet right now.'),
+        action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
           () => (syncTime ? syncTime(true) : Promise.resolve())),
-        step('restartService', tr('Restart Service'), '', tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
+        action('restartService', tr('Restart Service'), tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
       ]
     };
   }
@@ -199,7 +201,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   const about = () => ({
     rows: (updates ? [
       inHome('checkUpdates', tr('Check for Updates'), `Home+ ${version}`, tr('Check for a newer Home+ release.'), 'updates'),
-      step('automaticUpdates', tr('Automatic Update Checks'), updates.state().automatic ? tr('On') : tr('Off'),
+      toggle('automaticUpdates', tr('Automatic Update Checks'), updates.state().automatic,
         tr('Check daily. Updates are installed in the Homebrew Channel.'), () => updates.act({ action: 'automatic', enabled: !updates.state().automatic }))
     ] : []).concat([ /* (a QR code each, and the notices: sheets of Home+'s own) */
       inHome('github', tr('Home+ on GitHub'), '', tr('The guide, the source and new releases, on your phone.'), 'about'),
@@ -242,13 +244,13 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     if (cc && Array.isArray(cc.catalog)) {
       for (const e of cc.catalog) {
         if (!e.available || e.pinned) continue;
-        ccRows.push(step(`cc-${e.id}`, e.title, e.placed ? tr('On') : tr('Off'), e.group, async () => {
+        ccRows.push(toggle(`cc-${e.id}`, e.title, e.placed, e.group, async () => {
           const cur = (cc.controls || []).map((c) => ({ id: c.id, size: c.size }));
           const next = e.placed ? cur.filter((c) => c.id !== e.id) : cur.concat([{ id: e.id, size: e.sizes[0] || 'wide' }]);
           await control.act('layout', undefined, { controls: next });
         }));
       }
-      ccRows.push(step('ccReset', tr('Reset Control Center'), '', tr('Restore the default quick controls.'), () => control.act('reset')));
+      ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }
     list.push({
       id: 'controlCenter',

@@ -394,6 +394,7 @@ void on_key_down(SDL_KeyboardEvent *e)
             if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
             if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
             if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+            else if (S.sheet.split && !S.sheet.side) settings_leave();
             else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
             else sheet_dismiss();
         }

@@ -24,7 +24,7 @@ void sheet_close(void)
         tex_free(&S.sheet.it[i].tex);
         tex_free(&S.sheet.it[i].val);
         tex_free(&S.sheet.it[i].desc);
-        S.sheet.it[i].chevron = S.sheet.it[i].check = S.sheet.it[i].swatches = S.sheet.it[i].keypad = S.sheet.it[i].kb_row = 0;
+        S.sheet.it[i].chevron = S.sheet.it[i].check = S.sheet.it[i].toggle = S.sheet.it[i].on = S.sheet.it[i].swatches = S.sheet.it[i].keypad = S.sheet.it[i].kb_row = 0;
     }
     S.sheet.open = 0;
     S.sheet.n = 0;
@@ -201,7 +201,7 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
         return;
     }
     /* Settings rows (a value or a page): label on the left, value and › on the right */
-    int row = it->val || it->chevron || it->swatches || it->desc;
+    int row = it->val || it->chevron || it->swatches || it->desc || it->toggle;
     float tx = row ? bx + 36 : bx + (bw - it->w) / 2, ty = y + (BH - it->h) / 2;
     if (it->desc) ty = y + (BH - it->h - it->dh) / 2; /* the name, and its line under it */
     Uint8 lr, lg, lb, la;
@@ -228,6 +228,22 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
         static int kw, kh;
         if (!tick) tick = text_render(S.f_medium, SHEET_BUTTON_PX, "\xE2\x9C\x93", 0, &kw, &kh);
         r_image(tick, bx + bw - 36 - kw, y + (BH - kh) / 2, (float)kw, (float)kh, lr, lg, lb, la, 0);
+    }
+    if (it->toggle) { /* pill switch on the right: green track when on, glass/grey when off */
+        float sx = bx + bw - 36 - SWITCH_W, sy = y + (BH - SWITCH_H) / 2.0f;
+        float pad = (SWITCH_H - SWITCH_D) / 2.0f;
+        float kx = sx + (it->on ? SWITCH_W - SWITCH_D - pad : pad), ky = sy + pad;
+        if (it->on) {
+            r_shape(sx, sy, SWITCH_W, SWITCH_H, SWITCH_H / 2.0f, 52, 199, 89, a, 0, 1, 1);
+        } else if (focused) {
+            r_shape(sx, sy, SWITCH_W, SWITCH_H, SWITCH_H / 2.0f, 194, 194, 202, a, 0, 1, 1);
+        } else {
+            r_shape(sx, sy, SWITCH_W, SWITCH_H, SWITCH_H / 2.0f, 120, 120, 128, (Uint8)(125 * a / 255), 0, 1, 1);
+            r_shape(sx, sy, SWITCH_W, SWITCH_H, SWITCH_H / 2.0f, 255, 255, 255, (Uint8)(36 * a / 255), 1.0f, 1, 1);
+        }
+        r_shadow(kx, ky, SWITCH_D, SWITCH_D, SWITCH_D / 2.0f, 8, 2, 0.22f * a / 255.0f);
+        r_shape(kx, ky, SWITCH_D, SWITCH_D, SWITCH_D / 2.0f, 255, 255, 255, a, 0, 1, 1);
+        return;
     }
     if (!row) return;
     if (it->swatches) { /* the colour that's on ringed, in the label's colour */

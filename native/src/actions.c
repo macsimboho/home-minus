@@ -32,6 +32,16 @@ static void home_chooser(int welcome)
 
 static int chooser(void) { return !strcmp(S.home_mode, "chooser"); }
 
+static void toggle_row_set(int on)
+{
+    if (S.sheet.open && S.sheet.split && !S.sheet.side && S.sheet.index >= 0 && S.sheet.index < S.sheet.n &&
+        S.sheet.it[S.sheet.index].toggle) {
+        S.sheet.it[S.sheet.index].on = !!on;
+        return;
+    }
+    settings_again();
+}
+
 void run_action(Action act, int arg, const char *id)
 {
     App *a = item_app(S.focus);
@@ -101,7 +111,7 @@ void run_action(Action act, int arg, const char *id)
                 if (cc_find(S.cc.cat[arg].id) >= 0) S.cc.cat[arg].placed = 1;
                 else toast(T("No room in Control Center"), 3000);
             }
-            settings_again();
+            toggle_row_set(S.cc.cat[arg].placed);
         }
         break;
     case ACT_PLAY_START: /* (Stremio Origin's link can't say "from the start": only its receiver, paired, can) */
@@ -164,8 +174,10 @@ void run_action(Action act, int arg, const char *id)
         save_layout();
         break;
     case ACT_HOME_MODE:
-        if (!S.default_home_enabled)
+        if (!S.default_home_enabled && !S.home_pending) {
             home_mode(!strcmp(S.home_mode, "watch") ? "redirect" : "watch", 0);
+            toggle_row_set(!S.noflash_active);
+        }
         break;
     case ACT_DEFAULT_HOME:
         if (!S.default_home_enabled && !S.default_home_available) {
@@ -175,7 +187,10 @@ void run_action(Action act, int arg, const char *id)
         home_post(S.default_home_enabled ? "{\"defaultHome\":false}" : "{\"defaultHome\":true}");
         break;
     case ACT_STARTUP:
-        home_post(S.startup_enabled ? "{\"startupEnabled\":false}" : "{\"startupEnabled\":true}");
+        if (!S.home_pending) {
+            home_post(S.startup_enabled ? "{\"startupEnabled\":false}" : "{\"startupEnabled\":true}");
+            toggle_row_set(!S.startup_enabled);
+        }
         break;
     case ACT_SETUP_RETRY:
         setup_retry_now();
@@ -386,10 +401,15 @@ void run_action(Action act, int arg, const char *id)
     case ACT_ICON_LOOK: { /* the tiles behind the sheet change as it's picked */
         static const char *const pref[] = { "default", "dark", "clear", "tinted" };
         char body[40];
+        int was_tint = S.icon_look == LOOK_TINTED, is_tint = arg == LOOK_TINTED;
         S.icon_look = arg;
         snprintf(body, sizeof body, "{\"iconLook\":\"%s\"}", pref[arg]);
         net_post("/api/prefs", body, 0);
-        settings_again();
+        if (!was_tint && !is_tint && S.sheet.open && S.sheet.split && !S.sheet.side && S.sheet.cat_page[S.sheet.cat] == PAGE_ICONS) {
+            for (int l = LOOK_DEFAULT; l <= LOOK_TINTED && l < S.sheet.n; l++) S.sheet.it[l].check = (l == arg);
+        } else {
+            settings_again();
+        }
         break;
     }
     case ACT_ICON_TINT: { /* OK steps to the next colour; a click picks the one under the pointer */
@@ -415,13 +435,13 @@ void run_action(Action act, int arg, const char *id)
     case ACT_ORBIT:
         S.orbit_off = !S.orbit_off;
         net_post("/api/prefs", S.orbit_off ? "{\"pixelShift\":false}" : "{\"pixelShift\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.orbit_off);
         break;
     case ACT_CALM: /* covers are made from the icons: fetch them again to remake them */
         S.vivid_covers = !S.vivid_covers;
         net_post("/api/prefs", S.vivid_covers ? "{\"calmColours\":false}" : "{\"calmColours\":true}", 0);
         request_icons();
-        settings_again();
+        toggle_row_set(!S.vivid_covers);
         break;
     case ACT_REDUCE_MOTION:
     case ACT_REDUCE_TRANSPARENCY: {
@@ -431,19 +451,19 @@ void run_action(Action act, int arg, const char *id)
         snprintf(body, sizeof body, "{\"%s\":%s}", act == ACT_REDUCE_MOTION ? "reduceMotion" : "reduceTransparency",
                  *flag ? "true" : "false");
         net_post("/api/prefs", body, 0);
-        settings_again();
+        toggle_row_set(*flag);
         break;
     }
     case ACT_CC_BLUR_VIDEO:
         S.cc_blur_video = !S.cc_blur_video;
         net_post("/api/prefs", S.cc_blur_video ? "{\"ccBlurVideo\":true}" : "{\"ccBlurVideo\":false}", 0);
-        settings_again();
+        toggle_row_set(S.cc_blur_video);
         break;
     case ACT_SOUNDS:
         S.sounds_off = !S.sounds_off;
         snd_enable(!S.sounds_off);
         net_post("/api/prefs", S.sounds_off ? "{\"sounds\":false}" : "{\"sounds\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.sounds_off);
         break;
     case ACT_SCREENSAVER: {
         static const int modes[] = { SAVER_MYSTIFY, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
@@ -465,7 +485,7 @@ void run_action(Action act, int arg, const char *id)
         S.weather_off = !S.weather_off;
         weather_rebuild();
         net_post("/api/prefs", S.weather_off ? "{\"weather\":false}" : "{\"weather\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.weather_off);
         break;
     case ACT_WEATHER_QR:
         weather_open_qr();
@@ -481,27 +501,27 @@ void run_action(Action act, int arg, const char *id)
     case ACT_SUPPRESS_HOME:
         S.suppress_off = !S.suppress_off;
         net_post("/api/prefs", S.suppress_off ? "{\"suppressStockHome\":false}" : "{\"suppressStockHome\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.suppress_off);
         break;
     case ACT_TRIM_SYSTEM:
         S.trim_off = !S.trim_off;
         net_post("/api/prefs", S.trim_off ? "{\"trimSystem\":false}" : "{\"trimSystem\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.trim_off);
         break;
     case ACT_BG_AIRPLAY:
         S.bg_airplay = !S.bg_airplay;
         net_post("/api/prefs", S.bg_airplay ? "{\"bgAirplay\":true}" : "{\"bgAirplay\":false}", 0);
-        settings_again();
+        toggle_row_set(S.bg_airplay);
         break;
     case ACT_BG_EPG:
         S.bg_epg_off = !S.bg_epg_off;
         net_post("/api/prefs", S.bg_epg_off ? "{\"bgEpg\":false}" : "{\"bgEpg\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.bg_epg_off);
         break;
     case ACT_BG_IOT:
         S.bg_iot_off = !S.bg_iot_off;
         net_post("/api/prefs", S.bg_iot_off ? "{\"bgIot\":false}" : "{\"bgIot\":true}", 0);
-        settings_again();
+        toggle_row_set(!S.bg_iot_off);
         break;
     case ACT_SYSINFO:
         sysinfo_open();

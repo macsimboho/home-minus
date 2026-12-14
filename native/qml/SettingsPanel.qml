@@ -32,6 +32,9 @@ Item {
     readonly property int splitDescPx: 24
     readonly property int splitHintPx: 22
     readonly property int swatchD: 34
+    readonly property int switchW: 68
+    readonly property int switchH: 38
+    readonly property int switchD: 30
     readonly property int swatchPitch: 50
     readonly property int catPx: 29
     readonly property int pad: view.sheetPad
@@ -101,7 +104,11 @@ Item {
     // needn't reach the service in the order they were sent
     function change(r, dir) {
         problem = "";
-        changes.push({ row: r.id, dir: dir, closes: r.closes === true });
+        if (r.kind === "toggle") {
+            r.on = !r.on;
+            pages = pages.slice();
+        }
+        changes.push({ row: r.id, dir: dir, closes: r.closes === true, isToggle: r.kind === "toggle", wasOn: !r.on });
         if (changes.length === 1) sendChange();
     }
 
@@ -109,7 +116,13 @@ Item {
         var c = changes[0];
         view.host.call("settings", { row: c.row, dir: c.dir }, function (a) {
             changes.shift();
-            if (a.returnValue === false) problem = view.tr("The TV didn’t do that"); // (as it was: nothing has changed)
+            if (a.returnValue === false) {
+                problem = view.tr("The TV didn’t do that"); // (as it was: nothing has changed)
+                if (c.isToggle) {
+                    var target = rowOf(c.row);
+                    if (target >= 0) { rows[target].on = c.wasOn; pages = pages.slice(); }
+                }
+            }
             else if (c.closes) return view.close(); // (what it opened is under the panel; what's still to send goes with it)
             else load(a);
             if (changes.length) sendChange();
@@ -358,6 +371,7 @@ Item {
                     // where what's on its right begins (a tick, the colours, its value and arrows): its name and the line
                     // under it end 24 px before that, as Home+'s (settings.c: row_room)
                     property real ends: checkMark.visible ? checkMark.x
+                        : r.kind === "toggle" ? width - 36 - panel.switchW
                         : r.kind === "tint" ? width - 36 - panel.swatchD - (r.colours.length - 1) * panel.swatchPitch - 6
                         : backArrow.visible ? backArrow.x : value.visible ? value.x : forward.visible ? forward.x : width - 36
 
@@ -408,6 +422,29 @@ Item {
                         font.family: panel.view.fontMedium
                         font.weight: Font.Medium
                         font.pixelSize: panel.splitDescPx
+                    }
+                    Rectangle { // pill toggle switch on the right
+                        id: toggleSwitch
+                        visible: rowItem.r.kind === "toggle"
+                        anchors.right: parent.right
+                        anchors.rightMargin: 36
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: panel.switchW
+                        height: panel.switchH
+                        radius: height / 2
+                        color: rowItem.r.on ? "#34c759" : (rowItem.f ? "#c2c2ca" : Qt.rgba(120 / 255, 120 / 255, 128 / 255, 125 / 255))
+                        border.width: !rowItem.r.on && !rowItem.f ? 1 : 0
+                        border.color: Qt.rgba(1, 1, 1, 36 / 255)
+                        Behavior on color { enabled: !panel.view.still; ColorAnimation { duration: 110 } }
+                        Rectangle {
+                            width: panel.switchD
+                            height: width
+                            radius: width / 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: rowItem.r.on ? parent.width - width - (parent.height - height) / 2 : (parent.height - height) / 2
+                            color: "white"
+                            Behavior on x { enabled: !panel.view.still; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        }
                     }
                     Text { // the choice that's on: a tick, in its label's colour
                         id: checkMark

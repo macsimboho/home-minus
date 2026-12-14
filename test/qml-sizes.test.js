@@ -80,7 +80,7 @@ test('qml sizes: the overlay\'s lists and sheets are Home+\'s', () => {
 test('qml sizes: the overlay\'s Settings is Home+\'s two panes', () => {
   for (const [q, c] of [['splitW', 'SPLIT_W'], ['splitH', 'SPLIT_H'], ['splitSide', 'SPLIT_SIDE'], ['splitCat', 'SPLIT_CAT'], ['splitCatGap', 'SPLIT_CAT_GAP'],
     ['splitRow', 'SPLIT_ROW'], ['splitGap', 'SPLIT_GAP'], ['splitTitlePx', 'SPLIT_TITLE_PX'], ['splitDescPx', 'SPLIT_DESC_PX'], ['splitHintPx', 'SPLIT_HINT_PX'],
-    ['swatchD', 'SWATCH_D'], ['swatchPitch', 'SWATCH_PITCH']]) {
+    ['swatchD', 'SWATCH_D'], ['switchW', 'SWITCH_W'], ['switchH', 'SWITCH_H'], ['switchD', 'SWITCH_D'], ['swatchPitch', 'SWATCH_PITCH']]) {
     assert.equal(prop(q, {}, SETTINGS), define(c), `${q} is ${c}`);
   }
   assert.match(C, new RegExp(`text_render\\(S\\.f_medium, ${prop('catPx', {}, SETTINGS)}, T\\(CATS\\[i\\]\\.name\\)`), 'its list\'s words');

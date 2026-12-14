@@ -17,9 +17,11 @@ test('QML About exposes manual and opt-in automatic release checks', async () =>
   const service = settings(updates);
   let about = (await service.state()).pages.find(page => page.id === 'about');
   assert.strictEqual(about.rows.find(row => row.id === 'checkUpdates').page, 'updates');
-  assert.strictEqual(about.rows.find(row => row.id === 'automaticUpdates').value, 'Off');
+  let autoRow = about.rows.find(row => row.id === 'automaticUpdates');
+  assert.deepStrictEqual([autoRow.kind, autoRow.on], ['toggle', false]);
   await service.act('automaticUpdates', 1);
   assert.deepStrictEqual(actions, [{ action: 'automatic', enabled: true }]);
   about = (await service.state()).pages.find(page => page.id === 'about');
-  assert.strictEqual(about.rows.find(row => row.id === 'automaticUpdates').value, 'On');
+  autoRow = about.rows.find(row => row.id === 'automaticUpdates');
+  assert.deepStrictEqual([autoRow.kind, autoRow.on], ['toggle', true]);
 });

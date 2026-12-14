@@ -263,6 +263,8 @@ typedef struct {
     int vw, vh;
     int chevron; /* opens a page */
     int check;   /* the choice that's on: a tick on the right (its label still in the middle) */
+    int toggle;  /* on/off pill switch on the right; Left returns to category list */
+    int on;
     int swatches; /* Tinted's colours, the one that's on ringed: Left and Right pick another */
     Tex *desc;   /* Settings: a line on what the row does, under its name */
     int dw, dh;
@@ -562,6 +564,9 @@ enum { OPEN_SETTINGS = 1, OPEN_RECENTS, OPEN_ACCESSIBILITY, OPEN_GENERAL, OPEN_A
 
 /* Tinted's colours on their row in App Tiles: swatch i's centre, the row's right end like a value's */
 #define SWATCH_D 34
+#define SWITCH_W 68
+#define SWITCH_H 38
+#define SWITCH_D 30
 
 /* ------------------------------------------------------------------ input */
 
@@ -819,6 +824,7 @@ void settings_row(const char *label, const char *value, Action act, int arg, int
 int settings_steps(Action act);
 int settings_keydown(SDL_Keycode k);
 void settings_enter(void);
+void settings_leave(void);
 int settings_pointer(int mx, int my, int apply);
 void settings_again(void);
 float swatch_x(float bx, float bw, int i);

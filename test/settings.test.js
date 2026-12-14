@@ -76,14 +76,15 @@ test('settings: with nothing saved, the times are the launcher\'s defaults, and 
 test('settings: what\'s on by default says so, and turns off', async () => {
   const { settings, store, row } = setup();
   for (const [id, page, key] of [['pixelShift', 'display', 'pixelShift'], ['calmColours', 'general', 'calmColours']]) {
-    assert.equal((await row(page, id)).value, 'On');
+    const r0 = await row(page, id);
+    assert.deepEqual([r0.kind, r0.on], ['toggle', true]);
     await settings.act(id, 1);
     assert.equal(store.get().prefs[key], false);
-    assert.equal((await row(page, id)).value, 'Off');
+    assert.equal((await row(page, id)).on, false);
   }
-  assert.equal((await row('general', 'sounds')).value, 'On');
-  await settings.act('sounds', -1);
-  assert.equal(store.get().prefs.sounds, false, 'Left turns it too');
+  assert.deepEqual([(await row('general', 'sounds')).kind, (await row('general', 'sounds')).on], ['toggle', true]);
+  await settings.act('sounds', 1);
+  assert.equal(store.get().prefs.sounds, false, 'OK turns it off');
   assert.equal((await row('general', 'topShelf')).value, 'Turns Pages');
   await settings.act('topShelf', 1);
   assert.equal(store.get().prefs.shelfTurns, false);
@@ -92,9 +93,10 @@ test('settings: what\'s on by default says so, and turns off', async () => {
   await settings.act('clock', 1);
   assert.equal((await row('general', 'clock')).value, '24-Hour');
   for (const id of ['reduceMotion', 'reduceTransparency']) {
-    assert.equal((await row('accessibility', id)).value, 'Off');
+    const r0 = await row('accessibility', id);
+    assert.deepEqual([r0.kind, r0.on], ['toggle', false]);
     await settings.act(id, 1);
-    assert.equal((await row('accessibility', id)).value, 'On');
+    assert.equal((await row('accessibility', id)).on, true);
   }
 });
 
@@ -282,13 +284,13 @@ test('settings: System & Memory and About pages contain the right tools and work
   const sys = pages.find((p) => p.id === 'system');
   assert.deepEqual(sys.rows.map((r) => [r.id, r.kind, r.page]), [
     ['sysinfo', 'home', 'system'],
-    ['suppressStockHome', 'step', undefined],
-    ['trimSystem', 'step', undefined],
-    ['bgAirplay', 'step', undefined],
-    ['bgEpg', 'step', undefined],
-    ['bgIot', 'step', undefined],
-    ['syncTime', 'step', undefined],
-    ['restartService', 'step', undefined]
+    ['suppressStockHome', 'toggle', undefined],
+    ['trimSystem', 'toggle', undefined],
+    ['bgAirplay', 'toggle', undefined],
+    ['bgEpg', 'toggle', undefined],
+    ['bgIot', 'toggle', undefined],
+    ['syncTime', 'action', undefined],
+    ['restartService', 'action', undefined]
   ]);
   for (const id of ['suppressStockHome', 'trimSystem', 'bgAirplay', 'bgEpg', 'bgIot', 'syncTime', 'restartService']) {
     await s.act(id, 1);

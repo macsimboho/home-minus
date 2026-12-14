@@ -148,9 +148,15 @@ void updates_action(Action act, int arg)
     if (act == ACT_UPDATE_KEEP) { updates_keep(); return; }
     if (act == ACT_UPDATE_CHECK) { updates_open(1); return; }
     if (act != ACT_UPDATE_AUTO || pending) return;
+    int next = !S.updates_automatic;
+    S.updates_automatic = next;
+    if (S.sheet.open && S.sheet.split && !S.sheet.side && S.sheet.cat_page[S.sheet.cat] == PAGE_ABOUT) {
+        for (int i = 0; i < S.sheet.n; i++)
+            if (S.sheet.it[i].act == ACT_UPDATE_AUTO && S.sheet.it[i].toggle) S.sheet.it[i].on = next;
+    }
     cJSON *object = cJSON_CreateObject();
     cJSON_AddStringToObject(object, "action", "automatic");
-    cJSON_AddBoolToObject(object, "enabled", !S.updates_automatic);
+    cJSON_AddBoolToObject(object, "enabled", next);
     post(object);
 }
 
@@ -181,7 +187,14 @@ void updates_result(Result *result)
     cJSON_Delete(object);
     S.updates_poll = SDL_GetTicks() + (busy() ? 1000 : 60000);
     if (was_pending || memcmp(&old, &U, sizeof U)) { updates_gen++; update_view_dirty = 1; }
-    if (old.automatic != U.automatic) about_view_dirty = 1;
+    if (old.automatic != U.automatic) {
+        if (S.sheet.open && S.sheet.split && S.sheet.cat_page[S.sheet.cat] == PAGE_ABOUT) {
+            for (int i = 0; i < S.sheet.n; i++)
+                if (S.sheet.it[i].act == ACT_UPDATE_AUTO && S.sheet.it[i].toggle) S.sheet.it[i].on = U.automatic;
+        } else {
+            about_view_dirty = 1;
+        }
+    }
     refresh_view();
 }
 

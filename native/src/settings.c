@@ -19,6 +19,8 @@ static int row_room(const SheetItem *it, int stepper)
     int w = S.sheet.split ? SPLIT_W - SPLIT_SIDE - 2 * PAD : (S.sheet.wide ? 900 : SHEET_W) - 2 * PAD, right = 0;
     if (it->swatches) {
         right = SWATCH_D + (NTINTS - 1) * SWATCH_PITCH + 6; /* (the ring round the one that's on) */
+    } else if (it->toggle) {
+        right = SWITCH_W;
     } else if (it->check) {
         right = tick;
     } else {
@@ -99,12 +101,9 @@ static int cat_of(int page)
 int settings_steps(Action act)
 {
     switch (act) {
-    case ACT_HOME_TOGGLE: case ACT_HOME_MODE: case ACT_DEFAULT_HOME: case ACT_STARTUP: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
-    case ACT_DIM: case ACT_OFF: case ACT_ORBIT: case ACT_CALM: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
-    case ACT_UPDATE_AUTO: case ACT_SOUNDS: case ACT_CLOCK: case ACT_WEATHER_PREF: case ACT_TIME_SYNC: case ACT_SUPPRESS_HOME:
-    case ACT_REDUCE_MOTION: case ACT_REDUCE_TRANSPARENCY: case ACT_CC_BLUR_VIDEO: case ACT_CC_TOGGLE: case ACT_CC_RESET:
-    case ACT_SVC_RESTART: case ACT_TRIM_SYSTEM: case ACT_BG_AIRPLAY: case ACT_BG_EPG: case ACT_BG_IOT:
-    case ACT_WP_MODE: case ACT_WP_DIM:
+    case ACT_HOME_TOGGLE: case ACT_DEFAULT_HOME: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
+    case ACT_DIM: case ACT_OFF: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
+    case ACT_CLOCK: case ACT_WP_MODE: case ACT_WP_DIM:
         return 1;
     default:
         return 0;
@@ -124,6 +123,19 @@ static void settings_desc(const char *text)
 static void row(const char *label, const char *value, Action act, int arg, int chevron, const char *desc)
 {
     settings_row(label, value, act, arg, chevron, 0);
+    if (desc) settings_desc(desc);
+}
+
+static void toggle_row(const char *label, int on, Action act, int arg, const char *desc)
+{
+    if (S.sheet.n >= MAX_SHEET) return;
+    SheetItem tmp = { 0 };
+    tmp.toggle = 1;
+    int room = row_room(&tmp, 0);
+    sheet_add_w(label, act, arg, 0, room < 600 ? room : 600);
+    SheetItem *it = &S.sheet.it[S.sheet.n - 1];
+    it->toggle = 1;
+    it->on = !!on;
     if (desc) settings_desc(desc);
 }
 
@@ -169,10 +181,10 @@ void settings_page(int page, int index)
                 !S.default_home_available ? (S.default_home_reason[0] ? S.default_home_reason :
                 T("Default Home+ isn\xE2\x80\x99t available on this TV.")) :
                 T("Home+ as the TV\xE2\x80\x99s default Home app. LG Home stays available."));
-            row(T("Open Home+ at Startup"), S.startup_enabled ? T("On") : T("Off"), ACT_STARTUP, 0, 0,
+            toggle_row(T("Open Home+ at Startup"), S.startup_enabled, ACT_STARTUP, 0,
                 T("Open Home+ after the TV starts. Off leaves startup to the TV."));
             if (home_on && S.noflash_available && !S.default_home_enabled)
-                row(T("No Flash"), S.noflash_active ? T("On") : T("Off"), ACT_HOME_MODE, 0, 0,
+                toggle_row(T("No Flash"), S.noflash_active, ACT_HOME_MODE, 0,
                     T("LG\xE2\x80\x99s home screen never shows, not even for a moment."));
         }
         if (S.settings_key_available) { /* Home+'s key filter or LG Input Hook catches the keys */
@@ -205,7 +217,7 @@ void settings_page(int page, int index)
             T("With no key pressed, all but the focused tile dims."));
         row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 0,
             T("Starts the screensaver, or turns the screen black. A key wakes it."));
-        if (S.is_oled) row(T("Pixel Shift"), S.orbit_off ? T("Off") : T("On"), ACT_ORBIT, 0, 0, T("The picture moves a pixel every minute."));
+        if (S.is_oled) toggle_row(T("Pixel Shift"), !S.orbit_off, ACT_ORBIT, 0, T("The picture moves a pixel every minute."));
         break;
     }
     case PAGE_ICONS: {
@@ -228,7 +240,7 @@ void settings_page(int page, int index)
     case PAGE_CC:
         if (!S.cc.ncat) net_get_json("/api/control", TAG_CONTROL, 1, 0);
         if (S.settings_key_available && S.piccap) {
-            row(T("Blur Over Video"), S.cc_blur_video ? T("On") : T("Off"), ACT_CC_BLUR_VIDEO, 0, 0,
+            toggle_row(T("Blur Over Video"), S.cc_blur_video, ACT_CC_BLUR_VIDEO, 0,
                 T("Pauses PicCap while the Control Center is open."));
             sheet_body(T("Over other apps, the Control Center\xE2\x80\x99s glass blurs what\xE2\x80\x99s behind it.\n"
                          "The TV captures video for one app at a time, and PicCap has it:\n"
@@ -237,7 +249,7 @@ void settings_page(int page, int index)
         }
         for (int i = 0; i < S.cc.ncat && S.sheet.n < MAX_SHEET - 2; i++) {
             if (!S.cc.cat[i].available || S.cc.cat[i].pinned) continue;
-            row(S.cc.cat[i].title, S.cc.cat[i].placed ? T("On") : T("Off"), ACT_CC_TOGGLE, i, 0, S.cc.cat[i].group);
+            toggle_row(S.cc.cat[i].title, S.cc.cat[i].placed, ACT_CC_TOGGLE, i, S.cc.cat[i].group);
         }
         row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
@@ -249,9 +261,9 @@ void settings_page(int page, int index)
             row(T("Language"), automatic ? T("Automatic") : language_name(S.language_picked), ACT_LANGUAGES, 0, 1,
                 automatic ? now : T("Home+ stays in this language, whatever the TV\xE2\x80\x99s is."));
         }
-        row(T("Sounds"), S.sounds_off ? T("Off") : T("On"), ACT_SOUNDS, 0, 0, T("A soft tick when focus moves."));
+        toggle_row(T("Sounds"), !S.sounds_off, ACT_SOUNDS, 0, T("A soft tick when focus moves."));
         row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 0, T("The clock at the top right."));
-        row(T("Weather Widget"), S.weather_off ? T("Off") : T("On"), ACT_WEATHER_PREF, 0, 0,
+        toggle_row(T("Weather Widget"), !S.weather_off, ACT_WEATHER_PREF, 0,
             T("Show current temperature next to the clock."));
         row(T("Weather Location"), S.weather_city, ACT_WEATHER_QR, 0, 1,
             T("Search and choose your city for the forecast."));
@@ -260,7 +272,7 @@ void settings_page(int page, int index)
         row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
             S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 0,
             T("Off: open hint. Compact: genre and rating. Full: synopsis."));
-        row(T("Calm Colours"), S.vivid_covers ? T("Off") : T("On"), ACT_CALM, 0, 0, T("Dark app backgrounds, so ambient lights stay calm."));
+        toggle_row(T("Calm Colours"), !S.vivid_covers, ACT_CALM, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         if (S.nhidden) {
             snprintf(v, sizeof v, "%d", S.nhidden);
             row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
@@ -268,24 +280,24 @@ void settings_page(int page, int index)
         break;
     case PAGE_SYSTEM:
         row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
-        row(T("Free Stock Home RAM"), S.suppress_off ? T("Off") : T("On"), ACT_SUPPRESS_HOME, 0, 0,
+        toggle_row(T("Free Stock Home RAM"), !S.suppress_off, ACT_SUPPRESS_HOME, 0,
             T("Closes hidden LG Home in background while Home+ is active."));
-        row(T("System Trim"), S.trim_off ? T("Off") : T("On"), ACT_TRIM_SYSTEM, 0, 0,
+        toggle_row(T("System Trim"), !S.trim_off, ACT_TRIM_SYSTEM, 0,
             T("Stops LG preloader, telemetry and tunes swap (root)."));
-        row(T("Background AirPlay"), S.bg_airplay ? T("On") : T("Off"), ACT_BG_AIRPLAY, 0, 0,
+        toggle_row(T("Background AirPlay"), S.bg_airplay, ACT_BG_AIRPLAY, 0,
             T("Keeps AirPlay and HomeKit loaded in background (root)."));
-        row(T("Live TV Guide (EPG)"), S.bg_epg_off ? T("Off") : T("On"), ACT_BG_EPG, 0, 0,
+        toggle_row(T("Live TV Guide (EPG)"), !S.bg_epg_off, ACT_BG_EPG, 0,
             T("DVB channel guide and background tuner data (root)."));
-        row(T("ThinQ IoT Client"), S.bg_iot_off ? T("Off") : T("On"), ACT_BG_IOT, 0, 0,
+        toggle_row(T("ThinQ IoT Client"), !S.bg_iot_off, ACT_BG_IOT, 0,
             T("LG ThinQ smart home background client (root)."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
         row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home+ service."));
         break;
     case PAGE_ACCESS:
-        row(T("Reduce Motion"), S.reduce_motion ? T("On") : T("Off"), ACT_REDUCE_MOTION, 0, 0,
+        toggle_row(T("Reduce Motion"), S.reduce_motion, ACT_REDUCE_MOTION, 0,
             T("Menus appear in place, without growing or sliding."));
-        row(T("Reduce Transparency"), S.reduce_transparency ? T("On") : T("Off"), ACT_REDUCE_TRANSPARENCY, 0, 0,
+        toggle_row(T("Reduce Transparency"), S.reduce_transparency, ACT_REDUCE_TRANSPARENCY, 0,
             T("Glass is less see-through, so text stands out."));
         break;
     case PAGE_ACCOUNTS:
@@ -326,8 +338,8 @@ void settings_page(int page, int index)
         sheet_body(about);
         settings_row(T("Check for Updates"), S.svc_version, ACT_UPDATE_CHECK, 0, 1, 0);
         settings_desc(T("Check for a newer Home+ release."));
-        settings_row(T("Automatic Update Checks"), S.updates_automatic ? T("On") : T("Off"), ACT_UPDATE_AUTO, 0, 0, 0);
-        settings_desc(T("Check daily. Updates are installed in the Homebrew Channel."));
+        toggle_row(T("Automatic Update Checks"), S.updates_automatic, ACT_UPDATE_AUTO, 0,
+            T("Check daily. Updates are installed in the Homebrew Channel."));
         /* for a phone: a QR code each (actions.c), Home+'s page and the form for a report from this TV */
         row(T("Home+ on GitHub"), "", ACT_ABOUT_CODE, 0, 1, T("The guide, the source and new releases, on your phone."));
         row(T("Compatibility Report"), "", ACT_ABOUT_CODE, 1, 1, T("Say how Home+ runs on this TV, from your phone."));
@@ -349,13 +361,30 @@ void settings_page(int page, int index)
     S.sheet.scroll = (float)S.sheet.first;
 }
 
-/* from the list on the left into the page on show (App Tiles: on the look that's on) */
+/* from the list on the left into the page on show (already built when the category was focused) */
 void settings_enter(void)
 {
     if (!S.sheet.split || !S.sheet.side || !S.sheet.n) return;
     int page = S.sheet.cat_page[S.sheet.cat];
-    settings_page(page, page == PAGE_ICONS ? S.icon_look : 0);
+    S.sheet.side = 0;
+    S.sheet.page = page;
+    S.sheet.parent = PAGE_MAIN;
+    S.sheet.parent_index = S.sheet.cat;
+    int idx = (page == PAGE_ICONS && S.icon_look < S.sheet.n) ? S.icon_look : 0;
+    int rows = split_rows();
+    S.sheet.index = idx;
+    S.sheet.first = keep_in_view(0, S.sheet.index, rows, S.sheet.n, rows > 4);
+    S.sheet.scroll = (float)S.sheet.first;
     if (page == PAGE_HOME) net_get_json("/api/home", TAG_HOME, 0, 0);
+}
+
+void settings_leave(void)
+{
+    if (!S.sheet.split || S.sheet.side) return;
+    S.sheet.side = 1;
+    S.sheet.page = PAGE_MAIN;
+    S.sheet.parent = 0;
+    S.sheet.parent_index = S.sheet.cat;
 }
 
 /* Left or Right on a row that steps: as OK would, a step back for Left */
@@ -370,7 +399,7 @@ static void settings_step(int dir)
 }
 
 /* Settings' own keys (1: handled). Up and Down in the list show each page; Right or OK goes into it.
- * In a page, Left and Right change a row in place; elsewhere Left goes back to the list. */
+ * In a page, Left and Right change steppers in place; on toggles and other rows Left returns to the list. */
 int settings_keydown(SDL_Keycode k)
 {
     if (!S.sheet.split) return 0;
@@ -385,7 +414,7 @@ int settings_keydown(SDL_Keycode k)
     SheetItem *it = &S.sheet.it[S.sheet.index];
     if (it->swatches) return 0; /* Tinted's colours: input.c */
     if (settings_steps(it->act)) settings_step(k == SDLK_RIGHT ? 1 : -1);
-    else if (k == SDLK_LEFT) settings_page(PAGE_MAIN, S.sheet.cat);
+    else if (k == SDLK_LEFT) settings_leave();
     return 1;
 }
 
@@ -407,12 +436,12 @@ int settings_pointer(int mx, int my, int apply)
     if (r - i > SPLIT_ROW / step || i < 0 || i >= S.sheet.n || (my - S.sheet.ly) / step >= rows) return 0;
     if (apply) {
         if (S.sheet.side) {
-            int first = S.sheet.first;
-            settings_page(S.sheet.cat_page[S.sheet.cat], i);
-            S.sheet.first = first, S.sheet.scroll = (float)first; /* (as it is, under the pointer) */
-        } else {
-            S.sheet.index = i;
+            S.sheet.side = 0;
+            S.sheet.page = S.sheet.cat_page[S.sheet.cat];
+            S.sheet.parent = PAGE_MAIN;
+            S.sheet.parent_index = S.sheet.cat;
         }
+        S.sheet.index = i;
     }
     return 1;
 }
