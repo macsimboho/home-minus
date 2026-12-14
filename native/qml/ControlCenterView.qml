@@ -177,8 +177,8 @@ FocusScope {
         else { fadeTo.to = which; fadeTo.restart(); }
         hasFrame = true;
     }
-    FastBlur { id: blurA; width: 160; height: 90; source: frameA; radius: 32; visible: false }
-    FastBlur { id: blurB; width: 160; height: 90; source: frameB; radius: 32; visible: false }
+    FastBlur { id: blurA; width: 160; height: 90; source: frameA; radius: 48; visible: false }
+    FastBlur { id: blurB; width: 160; height: 90; source: frameB; radius: 48; visible: false }
     ShaderEffectSource { id: glassA; sourceItem: blurA; width: 160; height: 90; visible: false; smooth: true }
     ShaderEffectSource { id: glassB; sourceItem: blurB; width: 160; height: 90; visible: false; smooth: true }
     readonly property Item pictureA: glassA // (for the panels of their own)

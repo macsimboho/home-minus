@@ -136,6 +136,28 @@ static const char *FS_SHADOW =
     "    gl_FragColor = vec4(u_color.rgb, u_color.a * a * a);\n"
     "}\n";
 
+static const char *FS_ARC =
+    "uniform vec4 u_color;\n"
+    "uniform vec4 u_rect;\n"
+    "uniform float u_radius;\n"
+    "uniform float u_stroke;\n"
+    "uniform vec2 u_grad;\n" /* x: midpoint angle (rad), y: half sweep (rad) */
+    "void main() {\n"
+    "    if (u_grad.y <= 0.0005) discard;\n"
+    "    vec2 p = v_px - u_rect.xy - u_rect.zw * 0.5;\n"
+    "    float r = length(p);\n"
+    "    float ra = clamp(0.5 - (r - u_radius), 0.0, 1.0) - clamp(0.5 - (r - (u_radius - u_stroke)), 0.0, 1.0);\n"
+    "    if (ra <= 0.0) discard;\n"
+    "    float arc_a = 1.0;\n"
+    "    if (u_grad.y < 3.14159) {\n"
+    "        float ang = atan(p.y, p.x);\n"
+    "        float diff = mod(ang - u_grad.x + 9.424778, 6.2831853) - 3.14159265;\n"
+    "        float aa = 0.75 / max(r, 1.0);\n"
+    "        arc_a = clamp((u_grad.y - abs(diff)) / aa + 0.5, 0.0, 1.0);\n"
+    "    }\n"
+    "    gl_FragColor = vec4(u_color.rgb, u_color.a * ra * arc_a);\n"
+    "}\n";
+
 /* A rim that catches the light: brightest where it faces u_light (the direction
  * the light comes from), a fainter reflection opposite. */
 static const char *FS_RIM =
@@ -381,7 +403,7 @@ static struct {
     float orbit_x, orbit_y; /* OLED pixel orbit, screen only */
     float tx, ty;           /* r_translate(), on every target */
     float ox, oy;       /* offset for the current target */
-    Prog tex, logo, shape, shadow, rim, down, up, glass, sheen, saver;
+    Prog tex, logo, shape, shadow, rim, arc, down, up, glass, sheen, saver;
     const Prog *cur;
     GLuint quad;
     Tex white;          /* 1x1, for untextured image draws */
@@ -616,7 +638,7 @@ int r_init(SDL_Window *win, int logical_w, int logical_h)
     SDL_GL_GetDrawableSize(win, &R.dw, &R.dh);
 
     if (!program(&R.tex, FS_TEX) || !program(&R.logo, FS_LOGO) || !program(&R.shape, FS_SHAPE) || !program(&R.shadow, FS_SHADOW) || !program(&R.rim, FS_RIM) ||
-        !program(&R.down, FS_DOWN) || !program(&R.up, FS_UP) || !program(&R.glass, FS_GLASS) || !program(&R.sheen, FS_SHEEN) ||
+        !program(&R.arc, FS_ARC) || !program(&R.down, FS_DOWN) || !program(&R.up, FS_UP) || !program(&R.glass, FS_GLASS) || !program(&R.sheen, FS_SHEEN) ||
         !program(&R.saver, FS_SAVER))
         return 0;
 
@@ -770,6 +792,24 @@ void r_shape(float x, float y, float w, float h, float radius, Uint8 r, Uint8 g,
     gl.Uniform1f(R.shape.stroke, stroke);
     gl.Uniform2f(R.shape.grad, top_a, bottom_a);
     quad(&R.shape, x, y, w, h);
+}
+
+void r_arc(float cx, float cy, float radius, float stroke, float start_deg, float sweep_deg,
+           Uint8 r, Uint8 g, Uint8 b, Uint8 a)
+{
+    if (!a || sweep_deg <= 0.05f || radius <= 0 || stroke <= 0) return;
+    if (sweep_deg > 360.0f) sweep_deg = 360.0f;
+    if (noting(9, NULL, (float[]){ cx, cy, radius, stroke, start_deg, sweep_deg, r, g, b, a }, 10)) return;
+    float start = start_deg * (float)M_PI / 180.0f;
+    float half = (sweep_deg * 0.5f) * (float)M_PI / 180.0f;
+    float mid = fmodf(start + half, 2.0f * (float)M_PI);
+    float d = radius * 2.0f + 4.0f;
+    use(&R.arc);
+    gl.Uniform4f(R.arc.color, r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+    gl.Uniform1f(R.arc.radius, radius);
+    gl.Uniform1f(R.arc.stroke, stroke);
+    gl.Uniform2f(R.arc.grad, mid, half);
+    quad(&R.arc, cx - d * 0.5f, cy - d * 0.5f, d, d);
 }
 
 static void shadow(float x, float y, float w, float h, float radius, float blur, float dy, float alpha, int under)

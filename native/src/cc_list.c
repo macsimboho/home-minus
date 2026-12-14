@@ -174,7 +174,7 @@ void draw_cc_list(float a, float in)
     float h = head + (rows ? rows * (rh + gap) - gap : 40) + 14;
     if (!S.reduce_motion) y -= 12 * (1 - a); /* it settles in */
     r_shadow(x, y, w, h, 34, 30, 12, 0.35f * a);
-    panel(0, x, y, w, h, 34, 1, 0, a);
+    cc_panel(x, y, w, h, 34, 0, a);
     Uint8 al = (Uint8)(255 * a);
     draw_text(S.cc.list_title, S.cc.ltw, S.cc.lth, x + (w - S.cc.ltw) / 2, y + (head - S.cc.lth) / 2 + 3, al);
     for (int r = 0; r < rows; r++) {
@@ -199,7 +199,7 @@ void draw_cc_gallery(float a, float in)
     x += cc_slide(in, x);
     if (!S.reduce_motion) y -= 12 * (1 - a); /* it settles in */
     r_shadow(x, y, w, h, 34, 30, 12, 0.35f * a);
-    panel(0, x, y, w, h, 34, 1, 0, a);
+    cc_panel(x, y, w, h, 34, 0, a);
     Uint8 al = (Uint8)(255 * a);
     draw_text(S.cc.list_title, S.cc.ltw, S.cc.lth, x + (w - S.cc.ltw) / 2, y + (GAL_HEAD - S.cc.lth) / 2 + 3, al);
     for (int g = 0; g < S.cc.gal_nhead; g++) /* the group's name, small, on the left like iOS's */
@@ -218,7 +218,7 @@ void draw_cc_gallery(float a, float in)
         int f = k == S.cc.list_index;
         float bx = x + S.cc.gal_x[k], by = y + S.cc.gal_y[k], d = GAL_BTN * (f ? 1.08f : 1), ox = bx - (d - GAL_BTN) / 2, oy = by - (d - GAL_BTN) / 2;
         if (f) r_shadow(ox, oy, d, d, d / 2, 14, 6, 0.4f * a);
-        panel(0, ox, oy, d, d, d / 2, 1, f, a);
+        cc_panel(ox, oy, d, d, d / 2, f, a);
         if (f) r_shape(ox, oy, d, d, d / 2, 245, 245, 247, al, 0, 1, 1);
         Uint8 c = f ? 28 : 255;
         float is = 32 * d / GAL_BTN;

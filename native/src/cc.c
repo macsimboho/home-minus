@@ -539,6 +539,14 @@ void cc_warm(void)
     for (int i = 0; i < S.cc.n; i++) cc_glyph(S.cc.it[i].icon, S.cc.it[i].units == 4);
 }
 
+void cc_panel(float x, float y, float w, float h, float rad, float focus, float alpha)
+{
+    if (alpha <= 0.004f) return;
+    int lit = focus > 0.01f;
+    Glass g = { x, y, w, h, rad, 1, 1.0f, lit ? S.light_x : -0.6f, lit ? S.light_y : -0.8f, focus, alpha, CC_TINT };
+    glass(&g);
+}
+
 void draw_control_center(void)
 {
     S.cc.marquee = 0;
@@ -574,7 +582,7 @@ void draw_control_center(void)
         float rw = w * sc, rh = h * sc, rx = cx - rw / 2, ry = cy - rh / 2, rad = c->h == 2 ? 40 * sc : rh / 2;
         float lift = i == S.cc.picked ? 1 : k;
         if (lift > 0.01f) r_shadow(rx, ry, rw, rh, rad, 18, 8, 0.4f * lift * ti);
-        panel(0, rx, ry, rw, rh, rad, 1, k, ti);
+        cc_panel(rx, ry, rw, rh, rad, k, ti);
         if (g > 0.01f) r_shape(rx, ry, rw, rh, rad, 245, 245, 247, (Uint8)(255 * ti * g), 0, 1, 1);
         if (S.cc.editing && (S.reduce_motion || i == S.cc.picked)) /* still: an outline says it's editing */
             r_shape(rx, ry, rw, rh, rad, 255, 255, 255, (Uint8)(150 * ti), 2.0f, 1, 1);

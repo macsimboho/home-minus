@@ -72,6 +72,7 @@
 #define SHEET_BH 80                    /* sheet buttons, and the gap between them */
 #define SHEET_GAP 16
 #define SHEET_TINT 16, 16, 20, 135 /* sheets' glass: dark tint, 53% */
+#define CC_TINT 18, 20, 26, 95     /* Control Center's frosted glass: dark slate tint, 37% */
 #define SHEET_W 720                    /* a sheet (Settings' are wider: a label and its value) */
 #define SHEET_TITLE_PX 30              /* its title, its words, its buttons */
 #define SHEET_BODY_PX 26
@@ -728,6 +729,7 @@ void cc_add(int cat);
 void cc_activate(void);
 Tex *cc_glyph(int icon, int big);
 void cc_warm(void);
+void cc_panel(float x, float y, float w, float h, float rad, float focus, float alpha);
 void draw_control_center(void);
 void settings_key(void);
 void input_key(void);

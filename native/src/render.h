@@ -60,6 +60,9 @@ void r_cover(const Tex *t, float x, float y, float w, float h, Uint8 a, float ra
  * fades from top_a at the top edge to bottom_a at the bottom (both 0..1). */
 void r_shape(float x, float y, float w, float h, float radius, Uint8 r, Uint8 g, Uint8 b, Uint8 a,
              float stroke, float top_a, float bottom_a);
+/* Clockwise circular arc ring (angles in degrees, 0 = 3 o'clock, +90 = 6 o'clock). */
+void r_arc(float cx, float cy, float radius, float stroke, float start_deg, float sweep_deg,
+           Uint8 r, Uint8 g, Uint8 b, Uint8 a);
 /* Soft shadow of a rounded rect: blur in px, offset dy, alpha 0..1. */
 void r_shadow(float x, float y, float w, float h, float radius, float blur, float dy, float alpha);
 /* The same under something opaque of that shape: only what shows around it is drawn (a big panel's

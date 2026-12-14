@@ -206,7 +206,7 @@ Item {
             radius: panel.rad
             sourceA: panel.view.pictureA; sourceB: panel.view.pictureB; fade: panel.view.fade
             live: panel.view.hasFrame
-            solid: panel.view.solid; dim: panel.view.editDim
+            solid: panel.view.solid; dim: panel.view.editDim; frost: 0
             screenX: box.x
             screenY: box.y
         }

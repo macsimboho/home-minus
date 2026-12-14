@@ -17,6 +17,7 @@ Item {
     property bool live: false      // there's a picture
     property bool solid: false     // Reduce Transparency
     property real dim: 0           // the picture behind stepped back (editing): this much black over it
+    property real frost: 0.36      // frosted dark-slate tint so white text stays crisp over busy text/UI
     property real radius: height / 2
     property real screenX: 0       // where it is on the screen, before any movement
     property real screenY: 0
@@ -31,6 +32,7 @@ Item {
         property variant srcB: glass.sourceB
         property real fade: glass.fade
         property real dim: glass.dim
+        property real frost: glass.frost
         property rect area: Qt.rect(glass.screenX / 1920, glass.screenY / 1080, glass.width / 1920, glass.height / 1080)
         property real radius: Math.min(glass.radius, Math.min(width, height) / 2)
         property size box: Qt.size(width, height)
@@ -40,6 +42,7 @@ Item {
             uniform sampler2D srcB;
             uniform lowp float fade;
             uniform lowp float dim;
+            uniform lowp float frost;
             uniform highp vec4 area;
             uniform highp float radius;
             uniform highp vec2 box;
@@ -53,7 +56,8 @@ Item {
                 return mix(texture2D(srcA, uv).rgb, texture2D(srcB, uv).rgb, fade) * (1.0 - dim);
             }
             lowp vec3 dimmed(lowp vec3 col) {
-                return col * (1.0 - 0.60 * smoothstep(0.35, 0.75, dot(col, vec3(0.299, 0.587, 0.114))));
+                col *= 1.0 - 0.65 * smoothstep(0.35, 0.75, dot(col, vec3(0.299, 0.587, 0.114)));
+                return mix(col, vec3(0.07, 0.08, 0.10), frost);
             }
             void main() {
                 highp vec2 h = box * 0.5;
@@ -87,7 +91,7 @@ Item {
         anchors.fill: parent
         visible: glass.pic < 1
         radius: glass.radius
-        color: glass.solid ? Qt.rgba(38 / 255, 38 / 255, 44 / 255, 0.96) : Qt.rgba(0.11, 0.11, 0.13, 0.3)
+        color: glass.solid ? Qt.rgba(38 / 255, 38 / 255, 44 / 255, 0.96) : Qt.rgba(0.08, 0.09, 0.11, 0.72)
     }
     ShaderEffect {
         anchors.fill: parent

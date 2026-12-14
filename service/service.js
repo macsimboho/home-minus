@@ -1272,7 +1272,10 @@ async function onForeground(appId) {
   const cfg = readConfig();
   const target = homeTarget(cfg);
   if (appId === target) takeoverLanded = true;
-  if (appId === NATIVE_ID) homeSuppress.scheduleSoon(2500);
+  if (appId === NATIVE_ID) {
+    homeSuppress.scheduleSoon(2500);
+    timeSync.nudge();
+  }
   if (cfg.defaultHomeEnabled) return; // system Home handles Home; an explicit LG Home launch stays usable
   if (['off', 'chooser'].includes(homeMode(cfg))) return; // Home button left alone (fresh install, turned off, removed, or Home Chooser's)
   if (!homeApps(cfg).includes(appId)) return;
@@ -1467,6 +1470,7 @@ function watchPower() {
       }
       if (uninstalling || !tvOn || !['Active Standby', 'Suspend', 'Power Off'].includes(previous)) return;
       log('power wake', previous, '-> Active');
+      timeSync.nudge();
       const fromHome = homeBeforeStandby, cfg = readConfig();
       homeBeforeStandby = false;
       if (homeMode(cfg) === 'chooser') return; /* (Home Chooser's: what the TV wakes into is its to say) */

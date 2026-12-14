@@ -354,6 +354,13 @@ int app_shown(int i)
     return 0;
 }
 
+static float hold_progress(void)
+{
+    if (!S.ok_down || S.ok_long || S.sheet.open || S.recents.open || S.moving || S.zone != ZONE_GRID) return 0;
+    float p = (SDL_GetTicks() - S.ok_down - 250) / (float)(LONG_PRESS_MS - 250);
+    return p > 0 ? fminf(p, 1.0f) : 0;
+}
+
 static void draw_tile(int i, int backdrop)
 {
     App *a = item_app(i);
@@ -438,12 +445,12 @@ static void draw_tile(int i, int backdrop)
     }
     if (S.zone == ZONE_TOP && i == top_down_tile() && !backdrop) /* where Down from the top bar lands */
         r_shape(x, y, w, h, rad, 255, 255, 255, 128, 2.0f, 1, 1);
-    if (focused && S.ok_down && !S.ok_long && !S.sheet.open && !S.recents.open && !S.moving && !backdrop) {
-        float p = (SDL_GetTicks() - S.ok_down - 250) / (float)(LONG_PRESS_MS - 250);
+    if (focused && !backdrop) {
+        float p = hold_progress();
         if (p > 0) { /* holding OK: a bar fills until the options open */
             float hw = w * 0.5f, hx = x + (w - hw) / 2, hy = y + h + 10;
             r_shape(hx, hy, hw, 4, 2, 255, 255, 255, 60, 0, 1, 1);
-            r_shape(hx, hy, hw * fminf(p, 1), 4, 2, 255, 255, 255, 230, 0, 1, 1);
+            r_shape(hx, hy, hw * p, 4, 2, 255, 255, 255, 230, 0, 1, 1);
         }
     }
     if ((a || fld) && k > 0.01f && !backdrop && (fld || i >= COLS || launching)) { /* like tvOS, top row apps have no names; folders show name on focus */
@@ -582,7 +589,7 @@ static void draw_prompts(void)
 {
     if (S.sheet.open || S.recents.open || S.cc.t > 0.05f || S.saver_a > 0.05f || S.idle_stage >= 2 || S.launching) return;
     enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY,
-           P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_HOLD_TRACK, P_HOLD_ARC, P_MINI_CLOCK, P_N };
+           P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_MINI_CLOCK, P_N };
     static Tex *pt[P_N];
     static int pw[P_N], ph[P_N];
     static unsigned seen;
@@ -604,14 +611,10 @@ static void draw_prompts(void)
         pt[P_BACK_ICON] = gfx_icon(ICON_REM_BACK, 48);
         pt[P_DPAD_ICON] = gfx_icon(ICON_REM_DPAD, 48);
         pt[P_DOWN_ICON] = gfx_icon(ICON_REM_DOWN, 48);
-        pt[P_HOLD_TRACK] = gfx_icon(ICON_HOLD_TRACK, 64);
-        pt[P_HOLD_ARC] = gfx_icon(ICON_HOLD_ARC, 64);
         pt[P_MINI_CLOCK] = gfx_icon(ICON_MINI_CLOCK, 48);
         pw[P_BACK_ICON] = ph[P_BACK_ICON] = 22;
         pw[P_DPAD_ICON] = ph[P_DPAD_ICON] = 24;
         pw[P_DOWN_ICON] = ph[P_DOWN_ICON] = 20;
-        pw[P_HOLD_TRACK] = ph[P_HOLD_TRACK] = 40;
-        pw[P_HOLD_ARC] = ph[P_HOLD_ARC] = 40;
         pw[P_MINI_CLOCK] = ph[P_MINI_CLOCK] = 16;
     }
     int keys[3], labs[3], hold[3] = { 0 }, count = 0;
@@ -636,10 +639,7 @@ static void draw_prompts(void)
     if (!count) return;
     float alpha = 1.0f - fminf(fmaxf(S.toast_t, 0), 1);
     if (alpha < 0.05f) return;
-    float hp = 0.0f; /* live feedback as user actually holds OK */
-    if (S.ok_down && !S.ok_long) {
-        hp = fminf(1.0f, fmaxf(0.0f, (SDL_GetTicks() - S.ok_down - 180) / (float)(LONG_PRESS_MS - 180)));
-    }
+    float hp = hold_progress(); /* synchronized 1:1 with the progress bar under the tile */
     float h = 44, y = H - 54, rx = RIGHT;
     for (int i = count - 1; i >= 0; i--) {
         int ki = keys[i], li = labs[i];
@@ -653,12 +653,12 @@ static void draw_prompts(void)
         float sx = ix + pad_l, cy = y + h / 2.0f;
         float kx = sx + (slot_w - kbw) / 2.0f, ky = cy - kbh / 2.0f;
         if (hold[i]) {
-            float ring_d = 40.0f, rkx = sx + (slot_w - ring_d) / 2.0f, rky = cy - ring_d / 2.0f;
+            float acx = sx + slot_w * 0.5f;
             Uint8 tr = hp > 0.02f ? (Uint8)(255 - 239 * hp) : 255;
             Uint8 tg = hp > 0.02f ? (Uint8)(255 - 23 * hp) : 255;
             Uint8 tb = hp > 0.02f ? (Uint8)(255 - 11 * hp) : 255;
-            r_image(pt[P_HOLD_TRACK], rkx, rky, ring_d, ring_d, tr, tg, tb, (Uint8)((55 + 200 * hp) * alpha), 0);
-            r_image(pt[P_HOLD_ARC], rkx, rky, ring_d, ring_d, tr, tg, tb, (Uint8)(240 * alpha), 0);
+            r_arc(acx, cy, 19.5f, 2.6f, 12.0f, 252.0f, 255, 255, 255, (Uint8)(90 * alpha));
+            if (hp > 0.005f) r_arc(acx, cy, 19.5f, 2.8f, 12.0f, 252.0f * hp, 16, 232, 244, (Uint8)(245 * alpha));
             r_shape(kx, ky, kbw, kbh, kbw / 2.0f, 240, 242, 246, (Uint8)(235 * alpha), 0, 1, 1);
             r_image(pt[ki], kx + (kbw - pw[ki]) / 2.0f, ky + (kbh - ph[ki]) / 2.0f, (float)pw[ki], (float)ph[ki], 22, 24, 30, (Uint8)(250 * alpha), 0);
             /* mini clock badge seated cleanly in the open top-right quadrant of the arc */

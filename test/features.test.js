@@ -20,24 +20,57 @@ const { requestOptions } = require('../service/net');
 const remove = require('../service/remove');
 const { configStore } = require('./helpers');
 
-test('timesync: calls setSystemTime when TV clock drift exceeds 15s', async () => {
+test('timesync: calls setSystemTime when TV clock drift exceeds 15s and marks verified when local clock matches', async () => {
   const calls = [];
-  const luna = async (uri, params) => { calls.push({ uri, params }); return { returnValue: true }; };
-  const target = Math.floor(Date.now() / 1000) + 7200;
-  const ts = createTimeSync({ luna, log: () => {}, getEpoch: async () => target });
+  let fakeNowMs = 1000000000 * 1000;
+  const target = 1765000000;
+  const luna = async (uri, params) => {
+    calls.push({ uri, params });
+    if (uri.endsWith('/setSystemTime')) fakeNowMs = params.utc * 1000;
+    return { returnValue: true };
+  };
+  const ts = createTimeSync({
+    luna, log: () => {}, now: () => fakeNowMs, settleMs: 0,
+    checkNet: async () => true, getEpoch: async () => target
+  });
   const r = await ts.syncNow(false);
   assert.equal(r.ok, true);
   assert.equal(r.synced, true);
+  assert.equal(r.verified, true);
   assert.deepEqual(calls[0], { uri: 'luna://com.palm.systemservice/time/setSystemTime', params: { utc: target } });
+});
+
+test('timesync: marks unverified when offline (8.8.8.8 unreachable) or clock fails to apply', async () => {
+  let online = false;
+  let apply = false;
+  const target = Math.floor(Date.now() / 1000) + 7200;
+  const luna = async () => ({ returnValue: true });
+  const ts = createTimeSync({
+    luna, log: () => {}, settleMs: 0,
+    checkNet: async () => online,
+    getEpoch: async () => target
+  });
+  const r1 = await ts.syncNow(false);
+  assert.equal(r1.ok, false);
+  assert.equal(r1.online, false);
+  assert.equal(r1.verified, false);
+  online = true;
+  const r2 = await ts.syncNow(false);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.synced, true);
+  assert.equal(r2.verified, false);
+  assert.equal(ts.state().verified, false);
+  assert.equal(apply, false);
 });
 
 test('timesync: skips setSystemTime when clock is within 15s unless forced', async () => {
   const calls = [];
   const luna = async (uri, params) => { calls.push({ uri, params }); return { returnValue: true }; };
   const nowSec = Math.floor(Date.now() / 1000);
-  const ts = createTimeSync({ luna, log: () => {}, getEpoch: async () => nowSec + 2 });
+  const ts = createTimeSync({ luna, log: () => {}, settleMs: 0, getEpoch: async () => nowSec + 2 });
   const r1 = await ts.syncNow(false);
   assert.equal(r1.synced, false);
+  assert.equal(r1.verified, true);
   assert.equal(calls.length, 0);
   const r2 = await ts.syncNow(true);
   assert.equal(r2.synced, true);
