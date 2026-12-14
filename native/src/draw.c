@@ -357,8 +357,8 @@ int app_shown(int i)
 static float hold_progress(void)
 {
     if (!S.ok_down || S.ok_long || S.sheet.open || S.recents.open || S.moving || S.zone != ZONE_GRID) return 0;
-    float p = (SDL_GetTicks() - S.ok_down - 250) / (float)(LONG_PRESS_MS - 250);
-    return p > 0 ? fminf(p, 1.0f) : 0;
+    Sint32 held = (Sint32)(SDL_GetTicks() - S.ok_down) - 250;
+    return held > 0 ? fminf(held / (float)(LONG_PRESS_MS - 250), 1.0f) : 0;
 }
 
 static void draw_tile(int i, int backdrop)
@@ -523,7 +523,7 @@ static void draw_scene(int backdrop)
         if (i != S.focus) draw_tile(i, backdrop);
     if (dimmed) r_fill(0, 0, 0, (Uint8)(S.dim * 115)); /* OLED: idle dims all but what has focus */
     if (S.launching && !backdrop) { /* the rest steps back while the app opens */
-        float d = (SDL_GetTicks() - S.launch_at - 250) / 200.0f;
+        float d = ((Sint32)(SDL_GetTicks() - S.launch_at) - 250) / 200.0f;
         if (d > 0) r_fill(0, 0, 0, (Uint8)(77 * fminf(d, 1)));
     }
     if (S.focus < S.nitems) draw_tile(S.focus, backdrop);
