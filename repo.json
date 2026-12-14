@@ -8,24 +8,24 @@
                          "title":  "Home+ (home-minus)",
                          "manifest":  {
                                           "id":  "com.github.pbalazaar.homeplus",
-                                          "version":  "0.30.2",
+                                          "version":  "0.30.3",
                                           "type":  "native",
                                           "title":  "Home+",
                                           "appDescription":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
                                           "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
                                           "sourceUrl":  "https://github.com/macsimboho/home-minus",
                                           "rootRequired":  true,
-                                          "ipkUrl":  "com.github.pbalazaar.homeplus_0.30.2_all.ipk",
-                                          "ipkSize":  1328150,
+                                          "ipkUrl":  "com.github.pbalazaar.homeplus_0.30.3_all.ipk",
+                                          "ipkSize":  1328178,
                                           "ipkHash":  {
-                                                          "sha256":  "b4f342704cc8db2d10342cfd076b4cb6be36c3a0ec46689139f4899c0f29432e"
+                                                          "sha256":  "6d4c3481358e72b50aa4d2a0736806a858396d7abe38155b4c84a61529919c45"
                                                       }
                                       },
-                         "version":  "0.30.2",
+                         "version":  "0.30.3",
                          "manifestUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus.manifest.json",
-                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.30.2_all.ipk",
+                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.30.3_all.ipk",
                          "ipkHash":  {
-                                         "sha256":  "b4f342704cc8db2d10342cfd076b4cb6be36c3a0ec46689139f4899c0f29432e"
+                                         "sha256":  "6d4c3481358e72b50aa4d2a0736806a858396d7abe38155b4c84a61529919c45"
                                      }
                      }
                  ],
