@@ -314,3 +314,37 @@ for (const [name, front, config, env] of [
     }
   });
 }
+
+test('home chooser: when Home Chooser is set to Home+ and bootFirst is enabled, startup launches Home+ over LG Home', async () => {
+  for (const bootFirst of [true, false]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `homeplus-hc-boot-${bootFirst}-`));
+    const choice = path.join(dir, 'choice'), runtime = path.join(dir, 'runtime'), request = path.join(dir, 'startup-req');
+    fs.mkdirSync(runtime, { recursive: true });
+    fs.writeFileSync(choice, HP);
+    const t = await service(`hc-boot-${bootFirst}`, {
+      config: { homeAsked: true, homeMode: 'watch', prefs: bootFirst ? {} : { bootFirst: false } },
+      subs: { getForegroundAppInfo: [[100, { appId: 'com.webos.app.home' }]] },
+      env: {
+        HOMEPLUS_HOMECHOOSER_CHOICE: choice,
+        HOMEPLUS_RUNTIME_DIR: runtime,
+        HOMEPLUS_PREVIEW_LUNA_METHOD: 'startup',
+        HOMEPLUS_PREVIEW_LUNA_REQUEST: request
+      }
+    });
+    try {
+      fs.writeFileSync(request, '{}');
+      await until(() => fs.existsSync(request + '.response'), 5000, 'startup to answer');
+      const res = JSON.parse(fs.readFileSync(request + '.response', 'utf8'));
+      assert.equal(res.returnValue, true);
+      assert.equal(res.launched, bootFirst);
+      if (bootFirst) {
+        assert.ok(t.launches(HP).some((c) => c.params && c.params.params && c.params.params.source === 'homeplus-boot'), 'Home+ launched on boot');
+      } else {
+        assert.deepEqual(t.launches(HP), [], 'Home+ stays closed when bootFirst is false');
+      }
+    } finally {
+      await t.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

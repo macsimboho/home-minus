@@ -165,19 +165,24 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   }
 
   function system(p) {
-    return {
-      rows: [
-        inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'system'),
-        onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome'),
-        onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
-        onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
-        onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
-        onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
-        action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
-          () => (syncTime ? syncTime(true) : Promise.resolve())),
-        action('restartService', tr('Restart Service'), tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
-      ]
-    };
+    const rows = [
+      inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'system')
+    ];
+    if (elevated()) {
+      rows.push(onOff('bootFirst', tr('Launch Home+ First at Boot'), p.bootFirst !== false,
+        tr('Runs Home+ service first in init.d and opens Home+ at startup (root).'), 'bootFirst'));
+    }
+    rows.push(
+      onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome'),
+      onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
+      onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
+      onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
+      onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
+      action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
+        () => (syncTime ? syncTime(true) : Promise.resolve())),
+      action('restartService', tr('Restart Service'), tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
+    );
+    return { rows };
   }
 
   function signIns(a, installed) {

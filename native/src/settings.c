@@ -318,6 +318,9 @@ void settings_page(int page, int index)
         break;
     case PAGE_SYSTEM:
         row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
+        if (S.svc_elevated)
+            toggle_row(T("Launch Home+ First at Boot"), !S.boot_first_off, ACT_BOOT_FIRST, 0,
+                T("Runs Home+ service first in init.d and opens Home+ at startup (root)."));
         toggle_row(T("Free Stock Home RAM"), !S.suppress_off, ACT_SUPPRESS_HOME, 0,
             T("Closes hidden LG Home in background while Home+ is active."));
         toggle_row(T("System Trim"), !S.trim_off, ACT_TRIM_SYSTEM, 0,

@@ -232,6 +232,7 @@ int handle_result(Result *r)
             int woff = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "weather"));
             if (woff != S.weather_off) { S.weather_off = woff; weather_rebuild(); }
             S.suppress_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "suppressStockHome"));
+            S.boot_first_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bootFirst"));
             S.trim_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "trimSystem"));
             S.bg_airplay = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "bgAirplay"));
             S.bg_epg_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgEpg"));

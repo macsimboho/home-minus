@@ -285,6 +285,7 @@ test('settings: System & Memory and About pages contain the right tools and work
   const sys = pages.find((p) => p.id === 'system');
   assert.deepEqual(sys.rows.map((r) => [r.id, r.kind, r.page]), [
     ['sysinfo', 'home', 'system'],
+    ['bootFirst', 'toggle', undefined],
     ['suppressStockHome', 'toggle', undefined],
     ['trimSystem', 'toggle', undefined],
     ['bgAirplay', 'toggle', undefined],
@@ -293,14 +294,25 @@ test('settings: System & Memory and About pages contain the right tools and work
     ['syncTime', 'action', undefined],
     ['restartService', 'action', undefined]
   ]);
-  for (const id of ['suppressStockHome', 'trimSystem', 'bgAirplay', 'bgEpg', 'bgIot', 'syncTime', 'restartService']) {
+  assert.equal(sys.rows.find((r) => r.id === 'bootFirst').on, true, 'bootFirst defaults to ON when rooted');
+  for (const id of ['bootFirst', 'suppressStockHome', 'trimSystem', 'bgAirplay', 'bgEpg', 'bgIot', 'syncTime', 'restartService']) {
     await s.act(id, 1);
   }
   assert.equal(synced, 1);
   assert.equal(restarted, 1);
   assert.deepEqual(store.get().prefs, {
-    suppressStockHome: false, trimSystem: false, bgAirplay: true, bgEpg: false, bgIot: false
+    bootFirst: false, suppressStockHome: false, trimSystem: false, bgAirplay: true, bgEpg: false, bgIot: false
   });
+
+  const unrooted = createSettings({
+    log: () => {}, readConfig: () => ({}), setPrefs: () => {},
+    home: async () => ({ mode: 'watch', noFlashActive: false, noFlashAvailable: false, settingsKey: {}, inputKey: {}, piccap: false }),
+    setHome: async () => {}, apps: async () => [], tvApps: async () => [],
+    accounts: () => ({ stremio: {}, trakt: {}, jellyfin: {}, plex: {}, emby: {}, tmdb: {} }),
+    version: '1.2.3', elevated: () => false
+  });
+  const unrootedSys = (await unrooted.state()).pages.find((p) => p.id === 'system');
+  assert.equal(unrootedSys.rows.some((r) => r.id === 'bootFirst'), false, 'bootFirst hidden without root');
   await s.act('wallpaper', 1);
   await s.act('wallpaperDim', 1);
   await s.act('screensaver', 1);

@@ -456,7 +456,9 @@ const homeModeTimer = setTimeout(() => applyHomeMode().catch((e) => log('home mo
 
 const APP_DIR = process.env.HOMEPLUS_APP_DIR || path.join(__dirname, '..', '..', 'applications', NATIVE_ID); /* tests: elsewhere */
 const INITD_DIR = '/var/lib/webosbrew/init.d';
-const INITD = path.join(process.env.HOMEPLUS_INITD_DIR || INITD_DIR, '50-homeplus'); /* tests: elsewhere */
+const INITD_BASE = process.env.HOMEPLUS_INITD_DIR || INITD_DIR; /* tests: elsewhere */
+const INITD = path.join(INITD_BASE, '01-homeplus');
+const INITD_LEGACY = path.join(INITD_BASE, '50-homeplus');
 const BOOT_LOG = path.join(path.dirname(INITD), '..', 'homeplus-boot.log'); /* the boot script's */
 const bootHistory = require('./boot-history')({
   file: path.join(path.dirname(INITD), '..', 'homeplus-boots.log'), log, scriptFile: path.join(APP_DIR, 'init.d', '50-homeplus'),
@@ -494,24 +496,95 @@ const systemHome = require('./default-home')({
   resume: applyHomeMode
 });
 setTimeout(() => systemHome.recover().catch((e) => log('default Home recovery:', e.message)), 0);
+const HOMECHOOSER_CHOICE_FILE = process.env.HOMEPLUS_HOMECHOOSER_CHOICE || '/var/lib/webosbrew/homechooser/home';
+let bootWindowUntil = 0;
+
+function readHomeChooserChoice() {
+  try { return fs.readFileSync(HOMECHOOSER_CHOICE_FILE, 'utf8').trim(); } catch (e) { return ''; }
+}
+
+function canBootFirst(cfg = readConfig()) {
+  if (!isRoot() || uninstalling) return false;
+  if (cfg.prefs && cfg.prefs.bootFirst === false) return false;
+  if (homeChooser.installed()) return readHomeChooserChoice() === NATIVE_ID;
+  return ['watch', 'redirect', 'system'].includes(homeMode(cfg));
+}
+
+async function runBootLaunch() {
+  if (!canBootFirst()) return { launched: false };
+  const runtimeDir = process.env.HOMEPLUS_RUNTIME_DIR || '/tmp';
+  const marker = path.join(runtimeDir, 'homeplus-startup-requested');
+  try { fs.closeSync(fs.openSync(marker, 'wx', 0o600)); } catch (e) {
+    if (e.code === 'EEXIST') return { launched: false };
+    return { launched: false };
+  }
+  bootWindowUntil = Date.now() + 25000;
+  let cecOrNet = false;
+  try {
+    const pr = await Promise.race([
+      luna('luna://com.webos.service.tvpower/power/getPowerOnReason', {}),
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500))
+    ]);
+    if (pr && pr.returnValue === true && pr.reason && !['remoteKey', 'localKey', 'lastPowerOn'].includes(pr.reason)) {
+      cecOrNet = true;
+    }
+  } catch (e) { /* optional */ }
+  const end = Date.now() + 20000;
+  do {
+    if (!canBootFirst()) { bootWindowUntil = 0; return { launched: false }; }
+    const r = await luna(APPMGR + '/getForegroundAppInfo', {}).catch(() => null);
+    const id = r && (r.appId || (r.foregroundAppInfo && r.foregroundAppInfo[0] && r.foregroundAppInfo[0].appId));
+    if (id === NATIVE_ID) { homeSuppress.scheduleSoon(1500); return { launched: false }; }
+    if (id && id !== LG_HOME && !/^com\.webos\.app\.(livetv|hdmi[0-9]+)$/.exec(id)) {
+      bootWindowUntil = 0;
+      return { launched: false };
+    }
+    if (cecOrNet && id && id !== LG_HOME) {
+      bootWindowUntil = 0;
+      return { launched: false };
+    }
+    if (!tvOn) { await sleep(250); continue; }
+    if (!id || id === LG_HOME || /^com\.webos\.app\.(livetv|hdmi[0-9]+)$/.exec(id)) {
+      await luna(APPMGR + '/launch', { id: NATIVE_ID, params: { source: 'homeplus-boot' } });
+      log('boot: launched Home+ at startup (was ' + (id || 'blank') + ')');
+      homeSuppress.scheduleSoon(2500);
+      return { launched: true };
+    }
+    await sleep(250);
+  } while (Date.now() < end);
+  return { launched: false };
+}
+
 register('startup', async (msg) => {
-  try { /* (with Home Chooser, the TV opens what it would, and Home Chooser what the owner chose) */
-    msg.respond(Object.assign({ returnValue: true }, homeChooser.installed() ? { launched: false } : await systemHome.startup()));
+  try {
+    if (homeChooser.installed()) {
+      msg.respond(Object.assign({ returnValue: true }, await runBootLaunch()));
+    } else {
+      const r = await systemHome.startup();
+      msg.respond(Object.assign({ returnValue: true }, r.launched ? r : await runBootLaunch()));
+    }
   } catch (e) { fail(msg, e.message); }
 });
 
 function installBootScript() {
   if (!isRoot() || uninstalling) return false;
   const script = path.join(APP_DIR, 'init.d', '50-homeplus');
+  const prefs = readConfig().prefs || {};
+  const want = prefs.bootFirst === false ? INITD_LEGACY : INITD;
+  const other = want === INITD ? INITD_LEGACY : INITD;
   try {
+    try {
+      const st = fs.lstatSync(other);
+      if (st.isSymbolicLink() || st.isFile()) remove.rmSync(other, { force: true });
+    } catch (e) { /* absent */ }
     let have = null;
-    try { have = fs.readlinkSync(INITD); } catch (e) { /* not there yet, or a copy */ }
+    try { have = fs.readlinkSync(want); } catch (e) { /* not there yet, or a copy */ }
     if (have === script) return true;
     if (!fs.existsSync(script)) { log('boot script: no', script); return false; }
-    mkdirSync(path.dirname(INITD)); /* some ways of rooting never made it */
-    remove.rmSync(INITD, { force: true }); /* the copy Home+ 0.11 and older made */
-    fs.symlinkSync(script, INITD);
-    log('boot script linked:', INITD, '->', script);
+    mkdirSync(path.dirname(want)); /* some ways of rooting never made it */
+    remove.rmSync(want, { force: true }); /* the copy Home+ 0.11 and older made */
+    fs.symlinkSync(script, want);
+    log('boot script linked:', want, '->', script);
     return true;
   } catch (e) {
     log('boot script failed:', e.message);
@@ -1237,7 +1310,7 @@ async function uninstall() {
   await unmountRedirect().catch(() => {});
   steps.keyFilter = await keyFilter.remove().catch((e) => e.message); /* (out of the compositor's list; a reboot would do it too) */
   try {
-    [INITD, BOOT_LOG, BOOT_LOG + '.1', bootHistory.file].forEach((f) => remove.rmSync(f, { force: true }));
+    [INITD, INITD_LEGACY, BOOT_LOG, BOOT_LOG + '.1', bootHistory.file].forEach((f) => remove.rmSync(f, { force: true }));
     steps.bootScript = true;
   } catch (e) { steps.bootScript = e.message; }
   try { /* (binds left alone keep their scripts: they may run one) */
@@ -1288,6 +1361,12 @@ async function onForeground(appId) {
   if (appId === NATIVE_ID) {
     homeSuppress.scheduleSoon(2500);
     timeSync.nudge();
+  } else if (appId === LG_HOME && Date.now() < bootWindowUntil && canBootFirst(cfg)) {
+    bootWindowUntil = 0;
+    await takeover(target, ' (boot)');
+    return;
+  } else if (appId !== LG_HOME && !/^com\.webos\.app\.(livetv|hdmi[0-9]+)$/.exec(appId)) {
+    bootWindowUntil = 0;
   }
   if (cfg.defaultHomeEnabled) return; // system Home handles Home; an explicit LG Home launch stays usable
   if (['off', 'chooser'].includes(homeMode(cfg))) return; // Home button left alone (fresh install, turned off, removed, or Home Chooser's)
@@ -2244,6 +2323,7 @@ function setPrefs(b) {
   if (typeof b.ccBlurVideo === 'boolean') frameBlur = b.ccBlurVideo; /* (the panel open now too) */
   if (b.reduceTransparency === false) startFrames();
   if (b.suppressStockHome === true) homeSuppress.scheduleSoon(500);
+  if (typeof b.bootFirst === 'boolean') installBootScript();
   if (typeof b.trimSystem === 'boolean' || typeof b.bgAirplay === 'boolean' || typeof b.bgEpg === 'boolean' || typeof b.bgIot === 'boolean') {
     sysTrim.onPrefChange(b).catch(() => {});
   }
@@ -2537,7 +2617,7 @@ const imageServer = http.createServer(async (req, res) => {
     return sendJSON(res, 200, {
       id: pkg.name, /* (the launcher checks it's its own: the old Home+'s, still installed, takes the same port) */
       version: pkg.version, elevated: isRoot(), token: tokenWritten,
-      bootScript: fs.existsSync(INITD), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
+      bootScript: fs.existsSync(INITD) || fs.existsSync(INITD_LEGACY), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
       tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled, clock24: isClock24(cfg.prefs),
       language: lang.tag() /* (before the launcher asks for anything else: what it shows next is in it) */
     });

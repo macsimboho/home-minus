@@ -52,7 +52,7 @@ note() {
       break
     fi
     i=$((i + 1))
-    sleep 2
+    sleep 1
   done
   if [ $i -lt 30 ]; then
     reply=$(request 30000 startup 2>/dev/null | tr -d '\r')

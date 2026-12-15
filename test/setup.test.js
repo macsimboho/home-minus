@@ -61,9 +61,10 @@ test.after(async () => {
 });
 
 test('setup: the boot script is a link to the one in the package, in place of the old copy', { skip: windows }, async () => {
-  const link = path.join(initd, '50-homeplus'), script = path.join(app, 'init.d', '50-homeplus');
+  const link = path.join(initd, '01-homeplus'), legacy = path.join(initd, '50-homeplus'), script = path.join(app, 'init.d', '50-homeplus');
   const linked = () => { try { return fs.readlinkSync(link) === script; } catch (e) { return false; } };
   await until(linked, 8000, 'the boot script to be linked');
+  assert.throws(() => fs.lstatSync(legacy), /ENOENT/, 'legacy 50-homeplus link migrated to 01-homeplus');
   assert.ok(fs.statSync(link).mode & 0o100, 'run-parts runs only what it can execute');
   assert.equal((await svc.call('GET', '/api/status', { auth: false })).json.bootScript, true);
   assert.equal(fs.readFileSync(path.join(initd, '90-someone-else'), 'utf8'), '#!/bin/sh\n', 'other boot scripts stay');
@@ -275,7 +276,8 @@ test('setup: Remove Home+ takes away its boot script and log, its binds and its 
   assert.equal(r.status, 200);
   assert.equal(r.json.bootScript, true);
   assert.equal(r.json.inputhookBinds, 2);
-  assert.throws(() => fs.lstatSync(path.join(initd, '50-homeplus')), /ENOENT/, 'the boot script');
+  assert.throws(() => fs.lstatSync(path.join(initd, '01-homeplus')), /ENOENT/, 'the boot script');
+  assert.throws(() => fs.lstatSync(path.join(initd, '50-homeplus')), /ENOENT/, 'the legacy boot script');
   for (const f of ['homeplus-boot.log', 'homeplus-boot.log.1', 'homeplus-boots.log'])
     assert.equal(fs.existsSync(path.join(dir, 'webosbrew', f)), false, `its log: ${f}`);
   assert.ok(fs.existsSync(path.join(initd, '90-someone-else')), 'other boot scripts stay');

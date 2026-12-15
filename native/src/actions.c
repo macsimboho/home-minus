@@ -556,6 +556,11 @@ void run_action(Action act, int arg, const char *id)
         toast(T("Syncing time\xE2\x80\xA6"), 2500);
         net_post("/api/time/sync", "{}", TAG_TIME_SYNC);
         break;
+    case ACT_BOOT_FIRST:
+        S.boot_first_off = !S.boot_first_off;
+        net_post("/api/prefs", S.boot_first_off ? "{\"bootFirst\":false}" : "{\"bootFirst\":true}", 0);
+        toggle_row_set(!S.boot_first_off);
+        break;
     case ACT_SUPPRESS_HOME:
         S.suppress_off = !S.suppress_off;
         net_post("/api/prefs", S.suppress_off ? "{\"suppressStockHome\":false}" : "{\"suppressStockHome\":true}", 0);
