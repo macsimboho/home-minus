@@ -109,7 +109,7 @@
 #define MAX_LANGUAGES 32
 #define ID_LEN 160
 
-enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, TAG_QR, TAG_ICON, TAG_ART, TAG_RAIL_LOGO, TAG_RAIL_BG, TAG_FEATURED, TAG_CONTROL, TAG_LAUNCH, TAG_RESUME, TAG_WAKE,
+enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, TAG_QR, TAG_ICON, TAG_ART, TAG_RAIL_LOGO, TAG_RAIL_BG, TAG_RAIL_COVER, TAG_FEATURED, TAG_CONTROL, TAG_LAUNCH, TAG_RESUME, TAG_WAKE,
        TAG_SYSTEM, TAG_TRAKT_LINK, TAG_TRAKT_STATUS, TAG_RUNNING, TAG_CLOSED, TAG_HOME, TAG_HOME_SET, TAG_KEY_SET,
        TAG_STATUS, TAG_ELEVATE, TAG_RESTART, TAG_UNINSTALL,
        TAG_PREFS, TAG_EVENTS, TAG_DELETED, TAG_KEYS, TAG_KEYS_STATUS, TAG_RECS, TAG_YOUTUBE_LINK, TAG_YOUTUBE_STATUS,
@@ -217,7 +217,7 @@ typedef struct {
     int season, episode, remaining, year;
     Tex *bg_tex, *logo_tex, *title_tex, *title2_tex, *meta_tex, *resume_tex, *overview_tex[OVERVIEW_LINES]; /* title2: a long one's second line */
     int texts_made; /* title and detail textures are made (either can be NULL: a name with nothing to draw) */
-    int bg_state, logo_state; /* 0 idle, 1 loading, 2 ready, 3 failed */
+    int bg_state, logo_state, bg_cover; /* 0 idle, 1 loading, 2 ready, 3 failed; bg_cover: blur icon into cover */
     int tw, th, t2w, t2h, mw, mh, rw, rh, ow[OVERVIEW_LINES], oh[OVERVIEW_LINES], lw, lh;
 } RailItem;
 

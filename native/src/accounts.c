@@ -265,6 +265,7 @@ void on_keys_status(Result *r)
     S.src_connected[SRC_EMBY] = emby;
     if (S.sheet.open && S.sheet.page == PAGE_KEYS) {
         int jf_saved = S.keys_for == SRC_JELLYFIN && jellyfin && tmdb == had_tmdb && trakt == had_trakt && youtube == had_youtube;
+        int yt_start = S.keys_for == ACCOUNT_YOUTUBE && youtube && !had_youtube;
         const char *said = jf_saved ? T("Jellyfin server saved") : T("Keys saved");
         char connected[64];
         if (S.keys_for == SRC_EMBY) {
@@ -274,7 +275,12 @@ void on_keys_status(Result *r)
         S.keys_for = SRC_NONE;
         if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index); /* its row says so now */
         else sheet_dismiss();
-        toast(said, 3000);
+        if (yt_start) {
+            toast(T("Asking Google for a code\xE2\x80\xA6"), 6000);
+            net_post("/api/youtube/link", "{}", TAG_YOUTUBE_LINK);
+        } else {
+            toast(said, 3000);
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 /* Home+ native: the service's answers, as they arrive. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -389,6 +390,30 @@ int handle_result(Result *r)
             } else {
                 tex_free(&it->bg_tex);
                 it->bg_tex = t, it->bg_state = t ? 2 : 3;
+            }
+        }
+        break;
+    case TAG_RAIL_COVER:
+        if (r->generation == S.rail_generation && r->index < S.nrail) {
+            RailItem *it = &S.rail[r->index];
+            IconPrep *ip = r->prep;
+            unsigned char *cover = ip && ip->has_cover ? malloc((size_t)COVER_W * COVER_H * 4) : NULL;
+            if (cover) {
+                icon_cover(ip, S.vivid_covers, cover);
+                tex_free(&it->bg_tex);
+                it->bg_tex = r_tex(cover, COVER_W, COVER_H);
+                free(cover);
+            } else if (r->rgba) {
+                tex_free(&it->bg_tex);
+                it->bg_tex = r_tex(r->rgba, r->w, r->h);
+            }
+            it->bg_state = it->bg_tex ? 2 : 3;
+            if (r->rgba) {
+                tex_free(&it->logo_tex);
+                it->logo_tex = r_tex(r->rgba, r->w, r->h);
+                it->lw = r->w;
+                it->lh = r->h;
+                it->logo_state = it->logo_tex ? 2 : 3;
             }
         }
         break;

@@ -2013,6 +2013,7 @@ sysTrim.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
 const tvStatus = require('./tvstatus')({ luna, log });
 const search = require('./search')({ apps: apiApps, tmdb, log, emit: () => emit('search'), openApp });
+const browser = require('./browser')({ luna, log });
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
 // TMDB's key, Trakt's and YouTube's clients, a manual Jellyfin server address, and Emby's sign-in, entered on a phone: a page on the local network while the launcher shows its QR code
@@ -2034,10 +2035,14 @@ async function apiFeatured(id) {
   const prefs = readConfig().prefs || {};
   const detailsEnabled = prefs.topShelfDetails !== 'off';
   const own = !(Array.isArray(prefs.hiddenRecommendations) && prefs.hiddenRecommendations.indexOf(id) >= 0);
-  const f = await youtube.featured(id) || (own && await recommendations.featured(id, titles[id], detailsEnabled)) ||
+  const f = await youtube.featured(id) || (own && await browser.featured(id)) ||
+    (own && await recommendations.featured(id, titles[id], detailsEnabled)) ||
     await tmdb.featured(titles[id] ? { id, title: titles[id] } : null, hasArt);
   return { kind: f.kind, provider: f.provider, items: f.items.map(({ backgroundFallback, ...it }) =>
-    Object.assign(it, { background: proxied(it.background, backgroundFallback), logo: proxied(it.logo) })) };
+    Object.assign(it, {
+      background: it.background && it.background[0] === '/' ? it.background : proxied(it.background, backgroundFallback),
+      logo: proxied(it.logo)
+    })) };
 }
 
 // Continue Watching from every connected source: Stremio's library and Trakt's
@@ -2133,7 +2138,8 @@ async function openApp(id, params, toast, recommendationId) {
   clearWake();
   const video = youtube.contentId(id, recommendationId); /* one from the owner's YouTube subscriptions */
   const direct = video ? await recommendations.open(id, video)
-    : recommendationId ? await recommendations.launch(id, recommendationId) : null;
+    : browser.has(id, recommendationId) ? await browser.launch(id, recommendationId)
+      : recommendationId ? await recommendations.launch(id, recommendationId) : null;
   const openedTitle = direct && direct.returnValue !== false;
   const r = openedTitle ? direct : await luna(APPMGR + '/launch', params ? { id, params } : { id });
   if (toast && !openedTitle && r && r.returnValue !== false) {
@@ -2478,6 +2484,13 @@ async function handleApi(req, res) {
     }
     const img = /^\/img\/([0-9a-f]{16})$/.exec(url.pathname);
     if (img && remoteImages.has(img[1])) return sendImage(img[1], remoteImages.get(img[1]), res);
+    const webIcon = /^\/web-icon\/([0-9a-f]{16})$/.exec(url.pathname);
+    if (webIcon) {
+      const buf = browser.icon(webIcon[1]);
+      if (!buf) return sendJSON(res, 404, { returnValue: false, errorText: 'not found' });
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'max-age=86400' });
+      return res.end(buf);
+    }
     sendJSON(res, 404, { returnValue: false, errorText: 'not found' });
   } catch (e) {
     log('api error', url.pathname, e.message);

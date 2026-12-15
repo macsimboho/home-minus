@@ -242,7 +242,7 @@ void shelf_language(void)
 }
 
 /* what OK opens from a carousel: the app, or the title or the video on show, in it (each a sentence of its own) */
-enum { OPENS_APP, OPENS_TITLE, OPENS_VIDEO };
+enum { OPENS_APP, OPENS_TITLE, OPENS_VIDEO, OPENS_SITE };
 
 /* Puts titles (a JSON array) in the Top Shelf carousel: source src's, and for
  * popular titles app's, under a heading. OK opens the app called opens, or what's on show in it. */
@@ -259,6 +259,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         S.heading_tex = text_render(S.f_semi, HEADING_PX, heading, RAIL_TEXT_MAX_W, &S.hw, &S.hh); /* as big as the clock's */
         if (what == OPENS_TITLE) text_fmt(hint, sizeof hint, T("OK opens this title in %s"), opens);
         else if (what == OPENS_VIDEO) text_fmt(hint, sizeof hint, T("OK opens this video in %s"), opens);
+        else if (what == OPENS_SITE) text_fmt(hint, sizeof hint, T("OK opens site in %s"), opens);
         else text_fmt(hint, sizeof hint, T("OK opens %s"), opens);
         tex_free(&S.rail_hint);
         S.rail_hint = text_render(S.f_medium, HINT_PX, hint, RAIL_TEXT_MAX_W, &S.rail_hint_w, &S.rail_hint_h);
@@ -267,6 +268,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         if (src == SRC_JELLYFIN) text_fmt(hint, sizeof hint, "%s", T(PLAYS_HINT));
         else if (what == OPENS_TITLE) text_fmt(hint, sizeof hint, T("Left and right for more  \xC2\xB7  OK opens this title in %s"), opens);
         else if (what == OPENS_VIDEO) text_fmt(hint, sizeof hint, T("Left and right for more  \xC2\xB7  OK opens this video in %s"), opens);
+        else if (what == OPENS_SITE) text_fmt(hint, sizeof hint, T("Left and right for more  \xC2\xB7  OK opens site in %s"), opens);
         else text_fmt(hint, sizeof hint, T("Left and right for more  \xC2\xB7  OK opens %s"), opens);
         tex_free(&S.rail_browse);
         S.rail_browse = text_render(S.f_medium, HINT_PX, hint, RAIL_TEXT_MAX_W, &S.rail_browse_w, &S.rail_browse_h);
@@ -304,6 +306,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
     memset(S.rail, 0, sizeof S.rail);
     S.nrail = 0;
     net_drop(TAG_RAIL_BG, -1, S.rail_generation); /* pictures not yet on the way are for the old order */
+    net_drop(TAG_RAIL_COVER, -1, S.rail_generation);
     net_drop(TAG_RAIL_LOGO, -1, S.rail_generation);
     S.rail_generation++; /* and the ones on the way are ignored */
     cJSON_ArrayForEach(v, arr) {
@@ -318,6 +321,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         const char *bg = jstr(v, "background");
         snprintf(it->bg, sizeof it->bg, "%s", bg[0] ? bg : jstr(v, "thumbnail"));
         snprintf(it->logo, sizeof it->logo, "%s", jstr(v, "logo"));
+        it->bg_cover = cJSON_IsTrue(cJSON_GetObjectItem(v, "cover"));
         it->progress = (float)jnum(v, "progress");
         it->rating = (float)jnum(v, "rating");
         it->season = (int)jnum(v, "season");
@@ -333,7 +337,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
             RailItem *o = &old[k];
             if (strcmp(o->id, it->id)) continue;
             moved[k] = i;
-            if (strcmp(o->bg, it->bg) || strcmp(o->logo, it->logo)) break;
+            if (strcmp(o->bg, it->bg) || strcmp(o->logo, it->logo) || o->bg_cover != it->bg_cover) break;
             if (o->bg_state == 2) it->bg_tex = o->bg_tex, it->bg_state = 2, o->bg_tex = NULL, pic_to[k] = i;
             if (o->logo_state == 2) it->logo_tex = o->logo_tex, it->logo_state = 2, it->lw = o->lw, it->lh = o->lh, o->logo_tex = NULL;
             if (it->progress == o->progress && it->remaining == o->remaining && it->rating == o->rating &&
@@ -420,8 +424,9 @@ void parse_featured(const char *json, App *a)
     int n = cJSON_GetArraySize(arr), trending = o && !strcmp(jstr(o, "kind"), "trending");
     int recommended = o && !strcmp(jstr(o, "kind"), "recommendations");
     int subscriptions = o && !strcmp(jstr(o, "kind"), "subscriptions");
+    int web = o && !strcmp(jstr(o, "kind"), "web");
     a->feat = n > 0 ? 2 : 3;
-    a->feat_recs = recommended && n > 0;
+    a->feat_recs = (recommended || web) && n > 0;
     a->feat_subs = subscriptions && n > 0;
     if (n == 0 && rail_for(a)) S.rail_source = SRC_NONE, rail_clear(); /* (asked again, and none now: its own page) */
     if (n > 0 && a == shelf_app()) {
@@ -430,8 +435,10 @@ void parse_featured(const char *json, App *a)
         if (trending) text_fmt(heading, sizeof heading, T("Trending Now"));
         else if (recommended) text_fmt(heading, sizeof heading, T("Recommended on %s"), name);
         else if (subscriptions) text_fmt(heading, sizeof heading, T("From Your Subscriptions"));
+        else if (web) text_fmt(heading, sizeof heading, T("Recent & Bookmarks"));
         else text_fmt(heading, sizeof heading, T("Popular on %s"), name);
-        rail_fill(arr, SRC_FEATURED, a->id, heading, name, recommended ? OPENS_TITLE : subscriptions ? OPENS_VIDEO : OPENS_APP);
+        rail_fill(arr, SRC_FEATURED, a->id, heading, name,
+                  web ? OPENS_SITE : recommended ? OPENS_TITLE : subscriptions ? OPENS_VIDEO : OPENS_APP);
         S.rail_trending = trending;
     }
     cJSON_Delete(o);
@@ -547,13 +554,14 @@ void shelf_load(void)
         int order[3] = { S.rail_index, nx, pv }, n = S.offscreen ? 1 : 3;
         RailItem *sel = &S.rail[S.rail_index];
         if (sel->logo_state == 1) net_bump(TAG_RAIL_LOGO, S.rail_index, S.rail_generation); /* asked for as a neighbour */
-        if (sel->bg_state == 1) net_bump(TAG_RAIL_BG, S.rail_index, S.rail_generation);
+        if (sel->bg_state == 1) net_bump(sel->bg_cover ? TAG_RAIL_COVER : TAG_RAIL_BG, S.rail_index, S.rail_generation);
         for (int k = 0; k < n; k++) {
             RailItem *it = &S.rail[order[k]];
             int prio = k ? PRIO_SOON : PRIO_NOW; /* (the selected title's, then its neighbours') */
             if (it->bg[0] && it->bg_state == 0) {
                 it->bg_state = 1;
-                net_get_image(it->bg, TAG_RAIL_BG, order[k], S.rail_generation, 0, W, H, prio);
+                if (it->bg_cover) net_get_image(it->bg, TAG_RAIL_COVER, order[k], S.rail_generation, 0, ICON_FIT, ICON_FIT, prio);
+                else net_get_image(it->bg, TAG_RAIL_BG, order[k], S.rail_generation, 0, W, H, prio);
             }
             if (it->logo[0] && it->logo_state == 0) {
                 it->logo_state = 1;
@@ -564,7 +572,7 @@ void shelf_load(void)
             int near = !S.offscreen && (i == nx || i == pv);
             if (i == S.rail_index || near || i == S.page_rail || i == S.prev_rail || pic_rail(i)) continue;
             RailItem *it = &S.rail[i];
-            if (it->bg_state == 1 && net_drop(TAG_RAIL_BG, i, S.rail_generation)) it->bg_state = 0;
+            if (it->bg_state == 1 && net_drop(it->bg_cover ? TAG_RAIL_COVER : TAG_RAIL_BG, i, S.rail_generation)) it->bg_state = 0;
             if (it->logo_state == 1 && net_drop(TAG_RAIL_LOGO, i, S.rail_generation)) it->logo_state = 0;
             if (it->bg_tex) tex_free(&it->bg_tex), it->bg_state = 0;
             if (it->logo_tex) tex_free(&it->logo_tex), it->logo_state = 0;
@@ -740,7 +748,7 @@ static void draw_rail_content(RailItem *cur, Uint8 alpha, float title, float ske
      * the Apple TV app, so the picture's top stays clear */
     panel(backdrop, DOCK_X, TOP_Y, S.hw + 48, BAR, BAR / 2, 1, 0, alpha / 255.0f);
     draw_text(S.heading_tex, S.hw, S.hh, DOCK_X + 24, TOP_Y + (BAR - S.hh) / 2.0f, alpha);
-    int logo = cur->logo_tex && cur->lw > 0 && cur->lh > 0, n = S.nrail < MAX_DOTS ? S.nrail : MAX_DOTS;
+    int logo = !cur->bg_cover && cur->logo_tex && cur->lw > 0 && cur->lh > 0, n = S.nrail < MAX_DOTS ? S.nrail : MAX_DOTS;
     float k = logo ? fminf(fminf(560.0f / cur->lw, 190.0f / cur->lh), 1.6f) : 0;
     float title_h = logo ? cur->lh * k + 18 : cur->th + 8 + (cur->title2_tex ? cur->t2h - 8 : 0); /* (lines 8 px closer) */
     int enriched = rail_enriched(cur);
@@ -765,7 +773,13 @@ static void draw_rail_content(RailItem *cur, Uint8 alpha, float title, float ske
         y += title_h;
     }
     if (full) y = FEATURED_META_Y;
-    draw_shelf_text(cur->meta_tex, cur->mw, cur->mh, LEFT, y, (Uint8)(SHELF_DETAIL_ALPHA * ta / 255));
+    if (cur->bg_cover && cur->logo_tex) {
+        r_shape(LEFT, y + (cur->mh - 30) / 2.0f, 30, 30, 7, 255, 255, 255, (Uint8)(ta * 0.14f), 0, 1, 1);
+        r_image(cur->logo_tex, LEFT + 3, y + (cur->mh - 24) / 2.0f, 24, 24, 255, 255, 255, ta, 0);
+        draw_shelf_text(cur->meta_tex, cur->mw, cur->mh, LEFT + 40, y, (Uint8)(SHELF_DETAIL_ALPHA * ta / 255));
+    } else {
+        draw_shelf_text(cur->meta_tex, cur->mw, cur->mh, LEFT, y, (Uint8)(SHELF_DETAIL_ALPHA * ta / 255));
+    }
     y += cur->mh + 14;
     if (enriched && !full && S.rail_source == SRC_STREMIO && cur->resume_tex) {
         draw_shelf_text(cur->resume_tex, cur->rw, cur->rh, LEFT, y, (Uint8)(SHELF_DETAIL_ALPHA * ta / 255));

@@ -300,6 +300,7 @@ int main(int argc, char **argv)
     perf_check();
 
     net_prepare(TAG_ICON, prepare_icon); /* icons become tiles on the workers, not between frames */
+    net_prepare(TAG_RAIL_COVER, prepare_icon);
     net_start();
     pointer_home();
     start_idle_wait();
