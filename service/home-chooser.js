@@ -25,11 +25,23 @@ function releaseMajor(text) {
 }
 
 // appsDir: the folder the TV's apps are installed in (Home+'s). releaseFile: /etc/starfish-release.
-// onChange(installed): Home Chooser came or went, and at start when it's there. checkMs: how often it's
-// looked for besides when the folder changes.
-module.exports = function createHomeChooser({ luna, log, appsDir, releaseFile, onChange, checkMs = 60000 }) {
+// choiceFile/initdFile/bootDir: Home Chooser's active state files on disk (absent when reset to Stock).
+// onChange(active): Home Chooser became active or inactive, and at start when it's active. checkMs: how often it's
+// looked for besides when its folders change.
+module.exports = function createHomeChooser({
+  luna, log, appsDir, releaseFile, onChange, checkMs = 60000,
+  choiceFile = process.env.HOMEPLUS_HOMECHOOSER_CHOICE || '/var/lib/webosbrew/homechooser/home',
+  initdFile = process.env.HOMEPLUS_HOMECHOOSER_INITD || '/var/lib/webosbrew/init.d/homechooser',
+  bootDir = process.env.HOMEPLUS_HOMECHOOSER_BOOT || '/var/lib/webosbrew/homechooser/boot'
+}) {
   /* (by a file of its package: an app's folders can outlive it) */
   const installed = () => fs.existsSync(path.join(appsDir, ID, 'appinfo.json'));
+  const choice = () => {
+    try { return fs.readFileSync(choiceFile, 'utf8').trim(); } catch (e) { return ''; }
+  };
+  /* Active only while Home Chooser actually holds a non-stock target or boot hook (switching back to Stock deletes these
+   * while leaving Home Chooser's app package installed). */
+  const active = () => installed() && (!!choice() || fs.existsSync(initdFile) || fs.existsSync(bootDir));
   let major = null; /* (the release doesn't change while the service runs) */
   function release() {
     if (major === null) {
@@ -39,40 +51,58 @@ module.exports = function createHomeChooser({ luna, log, appsDir, releaseFile, o
   }
   // Home Chooser sets the compositor's key filter list on this TV (a release that can't be read counts
   // as one where it does)
-  const ownsKeyFilters = () => installed() && !(release() === 5 || release() >= 10);
+  const ownsKeyFilters = () => active() && !(release() === 5 || release() >= 10);
 
   let was = false, timer = null;
   function check() {
-    const now = installed();
+    const now = active();
     if (now === was) return;
     was = now;
-    log('Home Chooser', now ? 'is installed: it sets what the Home button opens' : 'was removed');
+    log('Home Chooser', now ? 'is installed and active: it sets what the Home button opens' : 'was removed or switched to stock');
     Promise.resolve().then(() => onChange(now)).catch((e) => log('Home Chooser:', e.message));
   }
-  // 0.5 s after the apps' folder changes; then each second while Home Chooser's folder is there without
+  // 0.5 s after the apps' or state folders change; then each second while Home Chooser's folder is there without
   // its appinfo.json (an install that's still unpacking), for up to 30 s
   function soon(tries) {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      syncWatchers();
       check();
       if (!was && tries < 30 && fs.existsSync(path.join(appsDir, ID))) soon(tries + 1);
     }, tries ? 1000 : 500);
     timer.unref();
   }
-  let watcher = null, every = null;
-  function start() {
+  const watchers = new Map();
+  function watchDir(dir) {
+    if (!dir || watchers.has(dir) || !fs.existsSync(dir)) return;
     try {
-      watcher = fs.watch(appsDir, { persistent: false }, () => soon(0)).on('error', () => {});
+      const w = fs.watch(dir, { persistent: false }, () => soon(0)).on('error', () => {
+        try { w.close(); } catch (e) {}
+        watchers.delete(dir);
+      });
+      watchers.set(dir, w);
     } catch (e) { /* no such folder yet: the timer finds it */ }
-    every = setInterval(check, checkMs);
+  }
+  function syncWatchers() {
+    watchDir(appsDir);
+    watchDir(path.dirname(choiceFile));
+    watchDir(path.dirname(path.dirname(choiceFile)));
+    watchDir(path.dirname(initdFile));
+  }
+  let every = null;
+  function start() {
+    syncWatchers();
+    every = setInterval(() => { syncWatchers(); check(); }, checkMs);
     every.unref();
     check();
   }
   // no more looking (tests: before the folder goes. On Windows a watch on a folder that's being deleted
   // can keep its process from ending, persistent or not)
   function stop() {
-    if (watcher) watcher.close();
-    watcher = null;
+    for (const w of watchers.values()) {
+      try { w.close(); } catch (e) {}
+    }
+    watchers.clear();
     clearInterval(every);
     clearTimeout(timer);
   }
@@ -85,7 +115,7 @@ module.exports = function createHomeChooser({ luna, log, appsDir, releaseFile, o
     log('Home Chooser asked to use', appId);
     return true;
   }
-  return { installed, release, ownsKeyFilters, start, stop, request };
+  return { installed, active, choice, release, ownsKeyFilters, start, stop, request };
 };
 module.exports.ID = ID;
 module.exports.releaseMajor = releaseMajor;

@@ -23,13 +23,29 @@ const LG_LIST = [{ file: '/usr/lib/qt5/qml/KeyFilters/inputMethod.js', handler: 
 const CONFIGD = { getConfigs: [[100, { returnValue: true, subscribed: true, configs: { [KEY_FILTERS]: LG_LIST } }]] };
 
 const tempDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `homeplus-${name}-`));
-function install(appsDir) {
+function install(appsDir, choiceFile = path.join(appsDir, '.hc-choice'), choice = 'other.launcher') {
   mkdirs(path.join(appsDir, ID));
   fs.writeFileSync(path.join(appsDir, ID, 'appinfo.json'), JSON.stringify({ id: ID, title: 'Home Chooser' }));
+  if (choiceFile && choice) {
+    mkdirs(path.dirname(choiceFile));
+    fs.writeFileSync(choiceFile, choice);
+  }
 }
-const uninstall = (appsDir) => rmSync(path.join(appsDir, ID), { recursive: true, force: true });
+const uninstall = (appsDir, choiceFile = path.join(appsDir, '.hc-choice')) => {
+  rmSync(path.join(appsDir, ID), { recursive: true, force: true });
+  if (choiceFile) rmSync(choiceFile, { force: true });
+};
 const chooserFor = (appsDir, releaseFile, more = {}) =>
-  createHomeChooser(Object.assign({ luna: async () => ({ returnValue: true }), log: () => {}, appsDir, releaseFile, onChange: () => {} }, more));
+  createHomeChooser(Object.assign({
+    luna: async () => ({ returnValue: true }),
+    log: () => {},
+    appsDir,
+    releaseFile,
+    choiceFile: path.join(appsDir, '.hc-choice'),
+    initdFile: path.join(appsDir, '.hc-initd'),
+    bootDir: path.join(appsDir, '.hc-boot'),
+    onChange: () => {}
+  }, more));
 
 test('home chooser: the release is the major in /etc/starfish-release, as Home Chooser reads it', () => {
   assert.equal(releaseMajor('Rockhopper release 11.2.0-3709 (queue-qilian)'), 11);
@@ -85,8 +101,9 @@ test('home chooser: it\'s told when Home Chooser comes and goes, and at start wh
     await until(() => said.length === 1, 2000, 'told at start');
     uninstall(dir);
     await until(() => said.length === 2, 3000, 'told it went');
-    /* an install that's unpacking: its folder, then its appinfo.json a moment later */
+    /* an install that's unpacking: its folder, then its appinfo.json + choice a moment later */
     fs.mkdirSync(path.join(dir, ID));
+    fs.writeFileSync(path.join(dir, '.hc-choice'), 'other.launcher');
     await sleep(800);
     fs.writeFileSync(path.join(dir, ID, 'appinfo.json'), '{}');
     await until(() => said.length === 3, 4000, 'told it came');
@@ -106,8 +123,9 @@ async function service(name, { chooser = true, release = 'Rockhopper release 9.2
   fs.writeFileSync(path.join(dir, 'apps.txt'), apps);
   if (before) before(dir);
   const appsDir = path.join(dir, 'apps'), hook = path.join(dir, 'lginputhook'), lunaLog = path.join(dir, 'luna.log');
+  const hcChoice = path.join(dir, 'homechooser', 'home'), hcInitd = path.join(dir, 'init.d', 'homechooser'), hcBoot = path.join(dir, 'homechooser', 'boot');
   mkdirs(path.join(appsDir, HP));
-  if (chooser) install(appsDir);
+  if (chooser) install(appsDir, hcChoice, typeof chooser === 'string' ? chooser : 'other.launcher');
   fs.writeFileSync(path.join(dir, 'starfish-release'), release);
   if (binds) {
     fs.mkdirSync(hook);
@@ -119,6 +137,7 @@ async function service(name, { chooser = true, release = 'Rockhopper release 9.2
   }
   const svc = await startService(dir, Object.assign({
     HOMEPLUS_APP_DIR: path.join(appsDir, HP), HOMEPLUS_INITD_DIR: path.join(dir, 'init.d'),
+    HOMEPLUS_HOMECHOOSER_CHOICE: hcChoice, HOMEPLUS_HOMECHOOSER_INITD: hcInitd, HOMEPLUS_HOMECHOOSER_BOOT: hcBoot,
     HOMEPLUS_INPUTHOOK_BINDS: path.join(hook, 'keybinds.json'),
     HOMEPLUS_STARFISH_RELEASE: path.join(dir, 'starfish-release'), HOMEPLUS_HOME_CHOOSER_CHECK_MS: '300',
     HOMEPLUS_RECENTS_FILE: path.join(dir, 'recents.json'),
@@ -188,7 +207,7 @@ test('home chooser: on webOS 6 to 9 Home+\'s key filter leaves Home Chooser\'s l
   const ours = (c) => (c.params.configs[KEY_FILTERS] || []).some((f) => f.handler === 'handleHomePlusKeys');
   try {
     await until(() => t.sets().some(ours), 5000, 'Home+\'s filter in the list');
-    install(t.appsDir);
+    install(t.appsDir, path.join(t.dir, 'homechooser', 'home'));
     await until(() => !ours(last(t.sets())), 5000, 'Home+\'s filter out of the list');
     /* (configd's volatile value cleared: LG's own list again, which Home Chooser's watcher answers with its own) */
     assert.equal(last(t.sets()).params.configs[KEY_FILTERS], null);
@@ -200,7 +219,7 @@ test('home chooser: on webOS 6 to 9 Home+\'s key filter leaves Home Chooser\'s l
     assert.match(r.json.errorText, /LG Input Hook/);
 
     const n = t.sets().length;
-    uninstall(t.appsDir);
+    uninstall(t.appsDir, path.join(t.dir, 'homechooser', 'home'));
     await until(() => t.sets().length > n && ours(last(t.sets())), 5000, 'Home+\'s filter back');
     assert.equal((await t.svc.call('GET', '/api/home')).json.mode, 'watch');
   } finally {
@@ -227,7 +246,7 @@ test('home chooser: Default Home App goes back to LG Home when Home Chooser come
     const on = await t.svc.call('POST', '/api/home', { body: { defaultHome: true } });
     assert.equal(on.status, 200, JSON.stringify(on.json));
     assert.equal(on.json.mode, 'system');
-    install(t.appsDir);
+    install(t.appsDir, path.join(t.dir, 'homechooser', 'home'));
     await until(async () => (await t.svc.call('GET', '/api/home')).json.defaultHomeEnabled === false, 5000, 'Default Home off');
     assert.equal((await t.svc.call('GET', '/api/home')).json.mode, 'chooser');
     assert.equal(last(t.calls().filter((c) => c.uri.endsWith('/setDefaultApp'))).params.appId, 'com.webos.app.home');
@@ -346,5 +365,36 @@ test('home chooser: when Home Chooser is set to Home+ and bootFirst is enabled, 
       await t.stop();
       rmSync(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test('home chooser: installed on disk but switched to stock (no choice file) leaves Home button and bootFirst to Home Max', async () => {
+  const request = path.join(os.tmpdir(), `homeplus-hc-inactive-${process.pid}`);
+  const runtime = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-hc-rt-'));
+  const t = await service('hc-inactive', {
+    chooser: false,
+    config: { homeAsked: true, homeMode: 'redirect', settingsKey: true },
+    subs: Object.assign({}, CONFIGD, { getForegroundAppInfo: [[100, { appId: 'com.webos.app.home' }]] }),
+    env: { HOMEPLUS_RUNTIME_DIR: runtime, HOMEPLUS_PREVIEW_LUNA_METHOD: 'startup', HOMEPLUS_PREVIEW_LUNA_REQUEST: request }
+  });
+  try {
+    install(t.appsDir, null); /* app package exists, NO choice / init.d file */
+    await until(async () => (await t.svc.call('GET', '/api/home')).json.noFlashActive === true, 5000, 'No Flash filter active');
+    assert.equal((await t.svc.call('GET', '/api/home')).json.mode, 'redirect');
+
+    fs.writeFileSync(request, '{}');
+    await until(() => fs.existsSync(request + '.response'), 3000, 'startup to answer');
+    assert.equal(JSON.parse(fs.readFileSync(request + '.response', 'utf8')).launched, true);
+
+    /* Now user selects another launcher in Home Chooser -> yields immediately */
+    const choice = path.join(t.dir, 'homechooser', 'home');
+    mkdirs(path.dirname(choice));
+    fs.writeFileSync(choice, 'other.launcher');
+    await until(async () => (await t.svc.call('GET', '/api/home')).json.mode === 'chooser', 5000, 'Home Chooser activated');
+    assert.equal((await t.svc.call('GET', '/api/home')).json.noFlashActive, false);
+  } finally {
+    await t.stop();
+    rmSync(runtime, { recursive: true, force: true });
+    rmSync(request + '.response', { force: true });
   }
 });

@@ -14,7 +14,7 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const dns = require('dns');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const pkg = require('./package.json');
 const { requestJSON, onThisTV, requestOptions } = require('./net');
 const Service = require('webos-service');
@@ -396,7 +396,7 @@ async function redirectAvailable() {
 // key filter taking the Home key. Not offered while LG Input Hook's Home bind (Home+'s) takes it, nor
 // while Home Chooser sets what Home opens.
 async function noFlashAvailable() {
-  if (homeChooser.installed()) return false;
+  if (homeChooser.active()) return false;
   return ((await redirectAvailable()) || keyFilter.available()) && !hookHome();
 }
 
@@ -463,7 +463,7 @@ function unmountLeftRedirect() {
 // Until the launcher has asked "Use Home+ as your home screen?", the Home button is left alone. While Home
 // Chooser is installed, it's Home Chooser's ('chooser').
 function homeMode(cfg) {
-  if (homeChooser.installed()) return 'chooser';
+  if (homeChooser.active()) return 'chooser';
   if (cfg.homeOverride === false || (!cfg.homeAsked && !cfg.homeMode)) return 'off';
   if (cfg.defaultHomeEnabled) return 'system';
   return cfg.homeMode || 'watch';
@@ -511,13 +511,20 @@ if (isRoot()) bootHistory.start(pkg.version);
 // ---- Home Chooser (service/home-chooser.js), installed beside Home+: what Home+ did to the Home button is
 // undone (its LG Input Hook bind, Default Home App, No Flash, its key filter in Home Chooser's list), and
 // Home+'s own takeovers stop (homeMode 'chooser'). Once it's removed, Home+ does again what it's set to.
+const HOMECHOOSER_CHOICE_FILE = process.env.HOMEPLUS_HOMECHOOSER_CHOICE || '/var/lib/webosbrew/homechooser/home';
+const HOMECHOOSER_INITD_FILE = process.env.HOMEPLUS_HOMECHOOSER_INITD || path.join(INITD_BASE, 'homechooser');
+const HOMECHOOSER_BOOT_DIR = process.env.HOMEPLUS_HOMECHOOSER_BOOT || path.join(path.dirname(HOMECHOOSER_CHOICE_FILE), 'boot');
+
 const homeChooser = require('./home-chooser')({
   luna, log, appsDir: path.dirname(APP_DIR),
   releaseFile: process.env.HOMEPLUS_STARFISH_RELEASE || '/etc/starfish-release', /* tests: elsewhere */
+  choiceFile: HOMECHOOSER_CHOICE_FILE,
+  initdFile: HOMECHOOSER_INITD_FILE,
+  bootDir: HOMECHOOSER_BOOT_DIR,
   checkMs: Number(process.env.HOMEPLUS_HOME_CHOOSER_CHECK_MS) || 60000,
-  onChange: async (installed) => {
+  onChange: async (active) => {
     if (uninstalling) return;
-    if (installed) {
+    if (active) {
       try { dropHomeBind(); } catch (e) { log('Home Chooser: LG Input Hook binds:', e.message); }
       if (readConfig().defaultHomeEnabled) await systemHome.setEnabled(false).catch((e) => log('Home Chooser: default Home:', e.message));
     }
@@ -537,7 +544,6 @@ const systemHome = require('./default-home')({
   resume: applyHomeMode
 });
 setTimeout(() => systemHome.recover().catch((e) => log('default Home recovery:', e.message)), 0);
-const HOMECHOOSER_CHOICE_FILE = process.env.HOMEPLUS_HOMECHOOSER_CHOICE || '/var/lib/webosbrew/homechooser/home';
 let bootWindowUntil = 0;
 
 function readHomeChooserChoice() {
@@ -547,7 +553,7 @@ function readHomeChooserChoice() {
 function canBootFirst(cfg = readConfig()) {
   if (!isRoot() || uninstalling) return false;
   if (cfg.prefs && cfg.prefs.bootFirst === false) return false;
-  if (homeChooser.installed()) return readHomeChooserChoice() === NATIVE_ID;
+  if (homeChooser.active()) return readHomeChooserChoice() === NATIVE_ID;
   return ['watch', 'redirect', 'system'].includes(homeMode(cfg));
 }
 
@@ -598,7 +604,7 @@ async function runBootLaunch() {
 
 register('startup', async (msg) => {
   try {
-    if (homeChooser.installed()) {
+    if (homeChooser.active()) {
       msg.respond(Object.assign({ returnValue: true }, await runBootLaunch()));
     } else {
       const r = await systemHome.startup();
@@ -839,7 +845,7 @@ function upgradeBinds() {
   if (Object.entries(binds).some(([k, b]) => ourBind(b, k))) writeKeyScripts(); /* (an update may change them) */
   /* (not the Home key's while Home Chooser is installed: the button is Home Chooser's, so a bind made there for
    * Home+ isn't made Home+'s, and stays as it was made) */
-  const keys = Object.keys(OLD_BINDS).filter((k) => binds[k] && OLD_BINDS[k](binds[k]) && !(k === HOME_KEY && homeChooser.installed()));
+  const keys = Object.keys(OLD_BINDS).filter((k) => binds[k] && OLD_BINDS[k](binds[k]) && !(k === HOME_KEY && homeChooser.active()));
   if (!keys.length) return;
   for (const k of keys) binds[k] = OUR_BINDS[k];
   writeBinds(binds);
@@ -2387,13 +2393,39 @@ const updates = require('./updates').createUpdates({
 });
 updates.start();
 
+function restartService() {
+  log('service restart requested');
+  const preview = !!(process.env.HOMEPLUS_PREVIEW_LUNA_LOG || process.env.HOMEPLUS_NO_NET);
+  if (!preview && fs.existsSync(LUNA_SEND_BIN)) {
+    try {
+      const svc = pkg.name;
+      const call = `luna-send -n 1 -w 5000 'luna://${svc}/ping' '{}'`;
+      const hasScript = fs.existsSync('/usr/bin/script') || fs.existsSync('/bin/script');
+      const pingCmd = hasScript
+        ? `(script -q -c "${call}" /dev/null 2>/dev/null || ${call} 2>/dev/null) | grep -q '"returnValue":true'`
+        : `${call} 2>/dev/null | grep -q '"returnValue":true'`;
+      const child = spawn('/bin/sh', ['-c', `sleep 1; ${pingCmd} || { sleep 1; ${pingCmd} || true; }`], {
+        detached: true,
+        stdio: 'ignore'
+      });
+      if (child.unref) child.unref();
+    } catch (e) {
+      log('service restart respawn failed:', e.message);
+    }
+  }
+  setTimeout(() => {
+    try { imageServer.close(); } catch (e) {}
+    process.exit(0);
+  }, 200);
+}
+
 const settings = require('./settings')({
   log, readConfig, setPrefs, home: homeState, setHome, apps: apiApps, tvApps: async () => (await apiSystem()).settings,
   accounts: () => ({ stremio: stremioStatus(), trakt: trakt.status(), jellyfin: media.jellyfin.status(), plex: media.plex.status(), emby: media.emby.status(),
     tmdb: tmdb.status(), youtube: youtube.status(), stremioOrigin: stremioOrigin.status() }),
   version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled, isClock24: () => isClock24(),
   syncTime: (force) => timeSync.syncNow(force), control,
-  restartService: () => { log('service restart requested'); setTimeout(() => process.exit(0), 200); }
+  restartService: () => restartService()
 });
 
 async function handleApi(req, res) {
@@ -2548,9 +2580,8 @@ async function handleApi(req, res) {
     if (url.pathname === '/api/sysinfo') return sendJSON(res, 200, await sysinfo.summary());
     if (url.pathname === '/api/sysinfo/clear' && req.method === 'POST') return sendJSON(res, 200, await sysinfo.clearMemory());
     if (url.pathname === '/api/service/restart' && req.method === 'POST') {
-      log('service restart requested');
       sendJSON(res, 200, { returnValue: true });
-      setTimeout(() => process.exit(0), 200);
+      restartService();
       return;
     }
     const code = /^\/api\/about\/qr\/([^/]+)$/.exec(url.pathname);

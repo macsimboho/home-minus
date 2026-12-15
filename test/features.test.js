@@ -223,6 +223,30 @@ test('homesuppress: closes stock Home safely only when all guards hold', async (
   const res = await hs.checkOnce(true);
   assert.equal(res.closed, true);
   assert.deepEqual(killed, [{ pid: 9775, sig: 'SIGTERM' }]);
+
+  // Refuses when Home Chooser home-gate is bind-mounted over stock Home
+  hs = createHomeSuppress(Object.assign({}, baseDeps, { homeGateMounted: () => true }));
+  assert.equal((await hs.checkOnce(true)).reason, 'home-gate-active');
+
+  // Stops killing if sam immediately respawns stock Home repeatedly
+  let pidSeq = 1001;
+  const loopKills = [];
+  hs = createHomeSuppress(Object.assign({}, baseDeps, {
+    luna: async () => ({
+      running: [
+        { id: 'com.github.macsimboho.homemax', processid: '15247' },
+        { id: 'com.webos.app.home', processid: String(pidSeq) }
+      ]
+    }),
+    readCmdline: () => '/usr/bin/com.webos.app.home',
+    killPid: (pid, sig) => loopKills.push({ pid, sig })
+  }));
+  assert.equal((await hs.checkOnce(true)).closed, true);
+  pidSeq = 1002;
+  assert.equal((await hs.checkOnce(true)).closed, true);
+  pidSeq = 1003;
+  assert.equal((await hs.checkOnce(true)).reason, 'sam-relaunching');
+  assert.equal(loopKills.length, 2);
 });
 
 test('sysinfo: reports summary and closes safe background apps via clearMemory', async () => {
