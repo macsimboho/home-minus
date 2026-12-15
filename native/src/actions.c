@@ -496,6 +496,11 @@ void run_action(Action act, int arg, const char *id)
         request_icons();
         toggle_row_set(!S.vivid_covers);
         break;
+    case ACT_YT_HD:
+        S.yt_hd_off = !S.yt_hd_off;
+        net_post("/api/prefs", S.yt_hd_off ? "{\"ytHdThumb\":false}" : "{\"ytHdThumb\":true}", TAG_PREFS);
+        toggle_row_set(!S.yt_hd_off);
+        break;
     case ACT_REDUCE_MOTION:
     case ACT_REDUCE_TRANSPARENCY: {
         int *flag = act == ACT_REDUCE_MOTION ? &S.reduce_motion : &S.reduce_transparency;

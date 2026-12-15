@@ -242,6 +242,8 @@ int handle_result(Result *r)
                 request_icons();
             }
             S.shelf_still = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "shelfTurns"));
+            int was_yt_hd = S.yt_hd_off;
+            S.yt_hd_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "ytHdThumb"));
             const char *details = o ? jstr(o, "topShelfDetails") : "";
             int was_details = S.shelf_details;
             shelf_set_details(!strcmp(details, "off") ? SHELF_DETAILS_OFF :
@@ -254,6 +256,10 @@ int handle_result(Result *r)
                 if (!strcasecmp(tint, TINTS[i].name)) S.icon_tint = i;
             recs_parse(o);
             cJSON_Delete(o);
+            if (was_yt_hd != S.yt_hd_off) {
+                App *yt = app_by_id(YOUTUBE_APP);
+                if (yt) yt->feat_refresh = 1;
+            }
             if ((r->kind == JOB_POST || was_details == SHELF_DETAILS_OFF) && S.shelf_details != SHELF_DETAILS_OFF) {
                 App *a = shelf_app();
                 if (a && !media_source(a)) a->feat_refresh = 1;
@@ -415,6 +421,23 @@ int handle_result(Result *r)
                 it->lh = r->h;
                 it->logo_state = it->logo_tex ? 2 : 3;
             }
+        }
+        break;
+    case TAG_RAIL_CARD:
+        if (r->generation == S.rail_generation && r->index < S.nrail) {
+            RailItem *it = &S.rail[r->index];
+            IconPrep *ip = r->prep;
+            unsigned char *cover = ip && ip->has_cover ? malloc((size_t)COVER_W * COVER_H * 4) : NULL;
+            if (cover) {
+                icon_cover(ip, S.vivid_covers, cover);
+                tex_free(&it->bg_tex);
+                it->bg_tex = r_tex(cover, COVER_W, COVER_H);
+                free(cover);
+            }
+            tex_free(&it->card_tex);
+            it->card_tex = r->rgba ? r_tex(r->rgba, r->w, r->h) : NULL;
+            if (!it->bg_tex && it->card_tex && r->rgba) it->bg_tex = r_tex(r->rgba, r->w, r->h);
+            it->bg_state = (it->card_tex || it->bg_tex) ? 2 : 3;
         }
         break;
     case TAG_RESUME: /* the launch's answer */

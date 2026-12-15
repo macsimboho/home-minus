@@ -2,8 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { URLSearchParams } = require('url');
-const { mockServer, configStore, quiet, until, freshRequire } = require('./helpers');
+const { rmSync } = require('../service/remove');
+const { mockServer, configStore, quiet, until, freshRequire, startService } = require('./helpers');
 
 const APP = 'youtube.leanback.v4';
 const form = (body) => {
@@ -160,4 +165,92 @@ test('youtube tv: built-in TV OAuth signs in without Google Cloud keys and inter
   assert.equal(browseCalls[0].client.clientName, 'TVHTML5');
   assert.equal(browseCalls[0].client.hl, 'uk');
   assert.equal(browseCalls[0].client.gl, 'UA');
+});
+
+test('youtube tv: ytHdThumb upgrades YouTube thumbnails to maxresdefault by default and toggles off via prefs', async (t) => {
+  const origThumb = 'https://i.ytimg.com/vi/fypvid00001/hq720.jpg';
+  const hdThumb = 'https://i.ytimg.com/vi/fypvid00001/maxresdefault.jpg';
+  const key = (u) => '/img/' + crypto.createHash('sha1').update(u).digest('hex').slice(0, 16);
+
+  const srv = await mockServer((req, url, body) => {
+    if (url.pathname === '/tv') {
+      return {
+        body: '<html><script>ytcfg.set({"INNERTUBE_API_KEY":"TV_KEY_123","INNERTUBE_CLIENT_VERSION":"7.20261213.19.00"});</script></html>',
+        type: 'text/html'
+      };
+    }
+    if (url.pathname === '/youtubei/v1/browse') {
+      const j = JSON.parse(body || '{}');
+      if (j.browseId === 'FEwhat_to_watch') {
+        return {
+          json: {
+            contents: {
+              tvBrowseRenderer: {
+                content: {
+                  tvSurfaceContentRenderer: {
+                    content: {
+                      sectionListRenderer: {
+                        contents: [{
+                          shelfRenderer: {
+                            content: {
+                              horizontalListRenderer: {
+                                items: [{
+                                  tileRenderer: {
+                                    onSelectCommand: { watchEndpoint: { videoId: 'fypvid00001' } },
+                                    header: {
+                                      tileHeaderRenderer: {
+                                        thumbnail: { thumbnails: [{ url: origThumb, width: 1280 }] },
+                                        thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: '14:20' }, style: 'DEFAULT' } }]
+                                      }
+                                    },
+                                    metadata: { tileMetadataRenderer: { title: { simpleText: 'FYP HD Test' } } }
+                                  }
+                                }]
+                              }
+                            }
+                          }
+                        }]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        };
+      }
+      return { json: {} };
+    }
+    return null;
+  });
+  t.after(() => srv.close());
+
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-yt-hd-'));
+  fs.mkdirSync(path.join(d, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'apps.txt'), 'youtube.leanback.v4|YouTube');
+  fs.writeFileSync(path.join(d, 'config', 'config.json'), JSON.stringify({
+    youtubeAuthMode: 'tv',
+    youtubeAccess: 'tv-access-1',
+    youtubeRefresh: 'tv-refresh-1',
+    youtubeExpires: Date.now() + 3600 * 1000
+  }));
+
+  const s = await startService(d, {
+    HOMEPLUS_PREVIEW_KEEP_CONFIG: '1',
+    HOMEPLUS_YOUTUBE_TV_OAUTH: `${srv.base}/o/oauth2`,
+    HOMEPLUS_YOUTUBE_TV_URL: `${srv.base}/tv`,
+    HOMEPLUS_YOUTUBE_INNERTUBE: `${srv.base}/youtubei/v1`
+  });
+  try {
+    const on = (await s.call('GET', `/api/featured?app=${APP}`)).json;
+    assert.equal(on.kind, 'fyp');
+    assert.equal(on.items[0].background, key(`${hdThumb}\0${origThumb}`));
+
+    await s.call('POST', '/api/prefs', { body: { ytHdThumb: false } });
+    const off = (await s.call('GET', `/api/featured?app=${APP}`)).json;
+    assert.equal(off.items[0].background, key(origThumb));
+  } finally {
+    await s.stop();
+    rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  }
 });

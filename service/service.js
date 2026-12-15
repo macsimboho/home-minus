@@ -2034,15 +2034,23 @@ async function apiFeatured(id) {
   const hasArt = !!(images[id] && images[id].art && images[id].art.length); /* else: what's trending */
   const prefs = readConfig().prefs || {};
   const detailsEnabled = prefs.topShelfDetails !== 'off';
+  const ytHd = prefs.ytHdThumb !== false;
   const own = !(Array.isArray(prefs.hiddenRecommendations) && prefs.hiddenRecommendations.indexOf(id) >= 0);
   const f = await youtube.featured(id) || (own && await browser.featured(id)) ||
     (own && await recommendations.featured(id, titles[id], detailsEnabled)) ||
     await tmdb.featured(titles[id] ? { id, title: titles[id] } : null, hasArt);
-  return { kind: f.kind, provider: f.provider, items: f.items.map(({ backgroundFallback, ...it }) =>
-    Object.assign(it, {
-      background: it.background && it.background[0] === '/' ? it.background : proxied(it.background, backgroundFallback),
+  return { kind: f.kind, provider: f.provider, items: f.items.map(({ backgroundFallback, ...it }) => {
+    let bg = it.background, fb = backgroundFallback;
+    const ytMatch = id === 'youtube.leanback.v4' && ytHd && typeof it.id === 'string' && /^yt:([\w-]{11})$/.exec(it.id);
+    if (ytMatch && typeof bg === 'string' && bg.startsWith('http') && !bg.includes('/maxresdefault.jpg')) {
+      fb = fb || bg;
+      bg = `https://i.ytimg.com/vi/${ytMatch[1]}/maxresdefault.jpg`;
+    }
+    return Object.assign(it, {
+      background: bg && bg[0] === '/' ? bg : proxied(bg, fb),
       logo: proxied(it.logo)
-    })) };
+    });
+  }) };
 }
 
 // Continue Watching from every connected source: Stremio's library and Trakt's

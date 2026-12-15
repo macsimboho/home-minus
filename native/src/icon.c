@@ -272,3 +272,14 @@ IconPrep *icon_prepare(const unsigned char *px, int w, int h)
     ip->has_cover = cover_base(px, w, h, ip->col, ip->cover);
     return ip;
 }
+
+IconPrep *icon_prepare_cover(const unsigned char *px, int w, int h)
+{
+    size_t cover_bytes = sizeof(float) * COVER_W * COVER_H * 3;
+    IconPrep *ip = calloc(1, sizeof *ip + cover_bytes);
+    if (!ip) return NULL;
+    ip->cover = (float *)(ip + 1);
+    const unsigned char bg[3] = { 16, 18, 22 };
+    ip->has_cover = cover_base(px, w, h, bg, ip->cover);
+    return ip;
+}

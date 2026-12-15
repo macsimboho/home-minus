@@ -52,3 +52,8 @@ void prepare_icon(Result *r)
 {
     r->prep = icon_prepare(r->rgba, r->w, r->h);
 }
+
+void prepare_cover(Result *r)
+{
+    if (r->rgba) r->prep = icon_prepare_cover(r->rgba, r->w, r->h);
+}

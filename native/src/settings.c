@@ -308,6 +308,8 @@ void settings_page(int page, int index)
         row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
             S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 0,
             T("Off: open hint. Compact: genre and rating. Full: synopsis."));
+        toggle_row(T("High-Quality Previews (720p)"), !S.yt_hd_off, ACT_YT_HD, 0,
+            T("Load sharper 720p thumbnails for YouTube when available."));
         toggle_row(T("Calm Colours"), !S.vivid_covers, ACT_CALM, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         if (S.nhidden) {
             snprintf(v, sizeof v, "%d", S.nhidden);

@@ -109,7 +109,7 @@
 #define MAX_LANGUAGES 32
 #define ID_LEN 160
 
-enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, TAG_QR, TAG_ICON, TAG_ART, TAG_RAIL_LOGO, TAG_RAIL_BG, TAG_RAIL_COVER, TAG_FEATURED, TAG_CONTROL, TAG_LAUNCH, TAG_RESUME, TAG_WAKE,
+enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, TAG_QR, TAG_ICON, TAG_ART, TAG_RAIL_LOGO, TAG_RAIL_BG, TAG_RAIL_COVER, TAG_RAIL_CARD, TAG_FEATURED, TAG_CONTROL, TAG_LAUNCH, TAG_RESUME, TAG_WAKE,
        TAG_SYSTEM, TAG_TRAKT_LINK, TAG_TRAKT_STATUS, TAG_RUNNING, TAG_CLOSED, TAG_HOME, TAG_HOME_SET, TAG_KEY_SET,
        TAG_STATUS, TAG_ELEVATE, TAG_RESTART, TAG_UNINSTALL,
        TAG_PREFS, TAG_EVENTS, TAG_DELETED, TAG_KEYS, TAG_KEYS_STATUS, TAG_RECS, TAG_YOUTUBE_LINK, TAG_YOUTUBE_STATUS,
@@ -215,9 +215,9 @@ typedef struct {
     char note[120]; /* what the service says after the rest (a video's length and age: "13 min  ·  3 hours ago") */
     float progress, rating;
     int season, episode, remaining, year;
-    Tex *bg_tex, *logo_tex, *title_tex, *title2_tex, *meta_tex, *resume_tex, *overview_tex[OVERVIEW_LINES]; /* title2: a long one's second line */
+    Tex *bg_tex, *card_tex, *logo_tex, *title_tex, *title2_tex, *meta_tex, *resume_tex, *overview_tex[OVERVIEW_LINES]; /* title2: a long one's second line */
     int texts_made; /* title and detail textures are made (either can be NULL: a name with nothing to draw) */
-    int bg_state, logo_state, bg_cover; /* 0 idle, 1 loading, 2 ready, 3 failed; bg_cover: blur icon into cover */
+    int bg_state, logo_state, bg_cover, bg_card; /* 0 idle, 1 loading, 2 ready, 3 failed; bg_cover: blur icon; bg_card: framed card + blurred bg */
     int tw, th, t2w, t2h, mw, mh, rw, rh, ow[OVERVIEW_LINES], oh[OVERVIEW_LINES], lw, lh;
 } RailItem;
 
@@ -233,7 +233,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_SETUP_RETRY, ACT_HOME_YES, ACT_HOME_NO, ACT_WELCOME_NEXT, ACT_WELCOME_SKIP, ACT_HOME_TOGGLE, ACT_REMOVE_ASK, ACT_REMOVE,
                ACT_ACCESSIBILITY, ACT_REDUCE_MOTION, ACT_REDUCE_TRANSPARENCY, ACT_CC_BLUR_VIDEO,
                ACT_PAGE, ACT_CLOCK, ACT_DIM, ACT_OFF, ACT_ORBIT, ACT_CALM, ACT_HIDDEN, ACT_SETTINGS_KEY, ACT_INPUT_KEY,
-               ACT_ICON_LOOK, ACT_ICON_TINT, ACT_UPDATE_CHECK, ACT_UPDATE_AUTO, ACT_UPDATE_KEEP, ACT_UPDATE_OPEN,
+               ACT_ICON_LOOK, ACT_ICON_TINT, ACT_UPDATE_CHECK, ACT_UPDATE_AUTO, ACT_UPDATE_KEEP, ACT_UPDATE_OPEN, ACT_YT_HD,
                ACT_CC_EDIT, ACT_CC_ADD, ACT_CC_SIZE, ACT_CC_REMOVE, ACT_CC_RESET, ACT_HOME_CHOOSER, ACT_RECS,
                ACT_YOUTUBE_LINK, ACT_YOUTUBE_UNLINK, ACT_SO_PAIR, ACT_SO_DIGIT, ACT_SO_CANCEL, ACT_SO_FORGET,
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
@@ -404,7 +404,7 @@ typedef struct {
     Uint32 want_at;
     Pic pic_under, pic_top;      /* the picture on show, and the next one fading in over it */
     float pic_a;
-    Tex *pic_held[2];
+    Tex *pic_held[2], *card_held[2];
 
     /* App Switcher (Recents, like tvOS): the running apps as big cards over the
      * blurred home screen, most recent first */
@@ -462,6 +462,7 @@ typedef struct {
     int clock24, clock_ready, orbit_off, vivid_covers; /* Settings: 24-hour clock, status/prefs arrived, no pixel shift, covers */
     int shelf_still;                         /* Settings: the Top Shelf doesn't turn pages by itself */
     int shelf_details;                       /* Settings: original hint, metadata, or metadata and synopsis */
+    int yt_hd_off;                           /* Settings: use small YouTube thumbnails instead of 720p */
     int icon_look;                           /* Settings: how app tiles look (LOOK_*) */
     int icon_tint;                           /* ...and the colour Tinted gives them (TINTS) */
     int click_x;                             /* where the pointer last clicked (-1: the keys' OK) */
@@ -666,6 +667,7 @@ typedef struct {
     float *cover;        /* the cover, blurred, before icon_cover shades it: COVER_W x COVER_H x 3 */
 } IconPrep;
 IconPrep *icon_prepare(const unsigned char *px, int w, int h);
+IconPrep *icon_prepare_cover(const unsigned char *px, int w, int h);
 void icon_cover(const IconPrep *ip, int vivid, unsigned char *out);
 void cover_blur(float *f, float *scratch);
 
@@ -673,6 +675,7 @@ void cover_blur(float *f, float *scratch);
 void icon_apply(App *a, const IconPrep *ip);
 void make_logo(App *a, const unsigned char *px, int w, int h);
 void prepare_icon(Result *r);
+void prepare_cover(Result *r);
 
 /* draw.c */
 int app_shown(int i);
@@ -757,7 +760,7 @@ void draw_cc_list(float a, float in);
 void draw_cc_gallery(float a, float in);
 
 /* shelf.c */
-void pic_hold(Pic *p, Tex **tex);
+void pic_hold(Pic *p, Tex **tex, Tex **card);
 int pic_rail(int i);
 void rail_focus(int i);
 App *shelf_app(void);

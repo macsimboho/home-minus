@@ -156,6 +156,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         () => setPrefs({ shelfTurns: p.shelfTurns === false })),
       step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
         (dir) => setPrefs({ topShelfDetails: along(DETAILS.map(([id]) => id), details[0], dir) })),
+      onOff('ytHdThumb', tr('High-Quality Previews (720p)'), p.ytHdThumb !== false,
+        tr('Load sharper 720p thumbnails for YouTube when available.'), 'ytHdThumb'),
       onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours')
     ]);
     if (hidden) rows.push(inHome('hidden', tr('Hidden Apps'), String(hidden), tr('Apps you’ve hidden, to show them again.'), 'general'));

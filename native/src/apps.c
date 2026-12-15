@@ -122,8 +122,8 @@ int parse_apps(const char *json)
     /* the Top Shelf's picture stays until one from the new list covers it */
     for (int l = 0; l < 2; l++) {
         Pic *p = l ? &S.pic_top : &S.pic_under;
-        if (p->kind == PIC_ART) pic_hold(p, &S.apps[p->i].art_tex);
-        else if (p->kind == PIC_GLOW || p->kind == PIC_COVER) pic_hold(p, &S.apps[p->i].cover_tex);
+        if (p->kind == PIC_ART) pic_hold(p, &S.apps[p->i].art_tex, NULL);
+        else if (p->kind == PIC_GLOW || p->kind == PIC_COVER) pic_hold(p, &S.apps[p->i].cover_tex, NULL);
     }
     S.page_app = S.prev_app = -1;
     for (int i = 0; i < S.napps; i++) free_app(&S.apps[i]);

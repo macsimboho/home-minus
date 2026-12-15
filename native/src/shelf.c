@@ -34,20 +34,25 @@ static int pic_eq(Pic a, Pic b) { return a.kind == b.kind && (a.kind == PIC_NONE
 /* a layer lets go of its picture (a held one is freed) */
 static void pic_drop(Pic *p)
 {
-    if (p->kind == PIC_HELD) tex_free(&S.pic_held[p->i]);
+    if (p->kind == PIC_HELD) {
+        tex_free(&S.pic_held[p->i]);
+        tex_free(&S.card_held[p->i]);
+    }
     *p = (Pic){ PIC_NONE, 0 };
 }
 
 /* The owner of layer p's picture is about to free it (*tex): the layer holds it instead,
  * in the slot the other layer isn't using, until something covers it. */
-void pic_hold(Pic *p, Tex **tex)
+void pic_hold(Pic *p, Tex **tex, Tex **card)
 {
     Pic *o = p == &S.pic_top ? &S.pic_under : &S.pic_top;
     int s = o->kind == PIC_HELD && o->i == 0;
     tex_free(&S.pic_held[s]);
+    tex_free(&S.card_held[s]);
     if (tex && *tex) {
         S.pic_held[s] = *tex;
         *tex = NULL;
+        if (card && *card) { S.card_held[s] = *card; *card = NULL; }
         *p = (Pic){ PIC_HELD, s };
     } else {
         *p = (Pic){ PIC_NONE, 0 };
@@ -200,15 +205,17 @@ void rail_clear(void)
 {
     for (int l = 0; l < 2; l++) {
         Pic *p = l ? &S.pic_top : &S.pic_under;
-        if (p->kind == PIC_RAIL) pic_hold(p, p->i < S.nrail ? &S.rail[p->i].bg_tex : NULL);
+        if (p->kind == PIC_RAIL)
+            pic_hold(p, p->i < S.nrail ? &S.rail[p->i].bg_tex : NULL, p->i < S.nrail ? &S.rail[p->i].card_tex : NULL);
     }
     for (int i = 0; i < S.nrail; i++) {
         RailItem *it = &S.rail[i];
-        tex_free(&it->bg_tex); tex_free(&it->logo_tex);
+        tex_free(&it->bg_tex); tex_free(&it->card_tex); tex_free(&it->logo_tex);
         rail_texts_free(it);
     }
     S.nrail = 0;
     net_drop(TAG_RAIL_BG, -1, S.rail_generation);
+    net_drop(TAG_RAIL_CARD, -1, S.rail_generation);
     net_drop(TAG_RAIL_LOGO, -1, S.rail_generation);
     S.rail_generation++; /* pictures on the way are for titles gone */
 }
@@ -246,7 +253,7 @@ enum { OPENS_APP, OPENS_TITLE, OPENS_VIDEO, OPENS_SITE };
 
 /* Puts titles (a JSON array) in the Top Shelf carousel: source src's, and for
  * popular titles app's, under a heading. OK opens the app called opens, or what's on show in it. */
-static void rail_fill(cJSON *arr, int src, const char *app, const char *heading, const char *opens, int what)
+static void rail_fill(cJSON *arr, int src, const char *app, const char *heading, const char *opens, int what, int cards)
 {
     char says[sizeof S.rail_says];
     snprintf(says, sizeof says, "%s\n%s\n%d", heading, opens, what);
@@ -289,6 +296,8 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         for (const unsigned char *p = (const unsigned char *)jstr(v, "overview"); *p; p++) hash = (hash ^ *p) * 16777619u;
         hash = (hash ^ 255u) * 16777619u;
         for (const unsigned char *p = (const unsigned char *)jstr(v, "note"); *p; p++) hash = (hash ^ *p) * 16777619u;
+        hash = (hash ^ 255u) * 16777619u;
+        for (const unsigned char *p = (const unsigned char *)jstr(v, "background"); *p; p++) hash = (hash ^ *p) * 16777619u;
         char part[120];
         snprintf(part, sizeof part, "%s:%.3f:%.1f:%d:%d:%d:%d:%08x,", jstr(v, "id"), jnum(v, "progress"), jnum(v, "rating"),
                  (int)jnum(v, "season"), (int)jnum(v, "episode"), (int)jnum(v, "remainingMin"), (int)jnum(v, "year"), hash);
@@ -307,6 +316,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
     S.nrail = 0;
     net_drop(TAG_RAIL_BG, -1, S.rail_generation); /* pictures not yet on the way are for the old order */
     net_drop(TAG_RAIL_COVER, -1, S.rail_generation);
+    net_drop(TAG_RAIL_CARD, -1, S.rail_generation);
     net_drop(TAG_RAIL_LOGO, -1, S.rail_generation);
     S.rail_generation++; /* and the ones on the way are ignored */
     cJSON_ArrayForEach(v, arr) {
@@ -322,6 +332,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         snprintf(it->bg, sizeof it->bg, "%s", bg[0] ? bg : jstr(v, "thumbnail"));
         snprintf(it->logo, sizeof it->logo, "%s", jstr(v, "logo"));
         it->bg_cover = cJSON_IsTrue(cJSON_GetObjectItem(v, "cover"));
+        it->bg_card = cards && !it->bg_cover;
         it->progress = (float)jnum(v, "progress");
         it->rating = (float)jnum(v, "rating");
         it->season = (int)jnum(v, "season");
@@ -337,8 +348,8 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
             RailItem *o = &old[k];
             if (strcmp(o->id, it->id)) continue;
             moved[k] = i;
-            if (strcmp(o->bg, it->bg) || strcmp(o->logo, it->logo) || o->bg_cover != it->bg_cover) break;
-            if (o->bg_state == 2) it->bg_tex = o->bg_tex, it->bg_state = 2, o->bg_tex = NULL, pic_to[k] = i;
+            if (strcmp(o->bg, it->bg) || strcmp(o->logo, it->logo) || o->bg_cover != it->bg_cover || o->bg_card != it->bg_card) break;
+            if (o->bg_state == 2) it->bg_tex = o->bg_tex, it->card_tex = o->card_tex, it->bg_state = 2, o->bg_tex = o->card_tex = NULL, pic_to[k] = i;
             if (o->logo_state == 2) it->logo_tex = o->logo_tex, it->logo_state = 2, it->lw = o->lw, it->lh = o->lh, o->logo_tex = NULL;
             if (it->progress == o->progress && it->remaining == o->remaining && it->rating == o->rating &&
                 it->season == o->season && it->episode == o->episode &&
@@ -364,13 +375,13 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
         Pic *p = l ? &S.pic_top : &S.pic_under;
         if (p->kind != PIC_RAIL) continue;
         if (p->i < nold && pic_to[p->i] >= 0) p->i = pic_to[p->i];
-        else pic_hold(p, p->i < nold ? &old[p->i].bg_tex : NULL);
+        else pic_hold(p, p->i < nold ? &old[p->i].bg_tex : NULL, p->i < nold ? &old[p->i].card_tex : NULL);
     }
     if (S.page_rail >= 0) S.page_rail = S.page_rail < nold && moved[S.page_rail] >= 0 ? moved[S.page_rail] : -2;
     if (S.prev_rail >= 0) S.prev_rail = S.prev_rail < nold && moved[S.prev_rail] >= 0 ? moved[S.prev_rail] : -2;
     for (int k = 0; k < nold; k++) {
         RailItem *o = &old[k];
-        tex_free(&o->bg_tex); tex_free(&o->logo_tex);
+        tex_free(&o->bg_tex); tex_free(&o->card_tex); tex_free(&o->logo_tex);
         rail_texts_free(o);
     }
     rail_focus(at < S.nrail ? at : S.nrail - 1);
@@ -412,7 +423,7 @@ void parse_continue(const char *json, int src)
                  S.trakt_connected ? " \xC2\xB7 Trakt" : "");
     else
         text_fmt(heading, sizeof heading, "%s \xC2\xB7 %s", T("Continue Watching"), SRC_NAME[src]);
-    rail_fill(cJSON_GetObjectItem(o, "items"), src, "", heading, SRC_NAME[src], OPENS_APP);
+    rail_fill(cJSON_GetObjectItem(o, "items"), src, "", heading, SRC_NAME[src], OPENS_APP, 0);
     cJSON_Delete(o);
 }
 
@@ -440,7 +451,8 @@ void parse_featured(const char *json, App *a)
         else if (web) text_fmt(heading, sizeof heading, T("Recent & Bookmarks"));
         else text_fmt(heading, sizeof heading, T("Popular on %s"), name);
         rail_fill(arr, SRC_FEATURED, a->id, heading, name,
-                  web ? OPENS_SITE : recommended ? OPENS_TITLE : (subscriptions || fyp) ? OPENS_VIDEO : OPENS_APP);
+                  web ? OPENS_SITE : recommended ? OPENS_TITLE : (subscriptions || fyp) ? OPENS_VIDEO : OPENS_APP,
+                  subscriptions || fyp);
         S.rail_trending = trending;
     }
     cJSON_Delete(o);
@@ -556,13 +568,15 @@ void shelf_load(void)
         int order[3] = { S.rail_index, nx, pv }, n = S.offscreen ? 1 : 3;
         RailItem *sel = &S.rail[S.rail_index];
         if (sel->logo_state == 1) net_bump(TAG_RAIL_LOGO, S.rail_index, S.rail_generation); /* asked for as a neighbour */
-        if (sel->bg_state == 1) net_bump(sel->bg_cover ? TAG_RAIL_COVER : TAG_RAIL_BG, S.rail_index, S.rail_generation);
+        if (sel->bg_state == 1)
+            net_bump(sel->bg_cover ? TAG_RAIL_COVER : sel->bg_card ? TAG_RAIL_CARD : TAG_RAIL_BG, S.rail_index, S.rail_generation);
         for (int k = 0; k < n; k++) {
             RailItem *it = &S.rail[order[k]];
             int prio = k ? PRIO_SOON : PRIO_NOW; /* (the selected title's, then its neighbours') */
             if (it->bg[0] && it->bg_state == 0) {
                 it->bg_state = 1;
                 if (it->bg_cover) net_get_image(it->bg, TAG_RAIL_COVER, order[k], S.rail_generation, 0, ICON_FIT, ICON_FIT, prio);
+                else if (it->bg_card) net_get_image(it->bg, TAG_RAIL_CARD, order[k], S.rail_generation, 0, 800, 450, prio);
                 else net_get_image(it->bg, TAG_RAIL_BG, order[k], S.rail_generation, 0, W, H, prio);
             }
             if (it->logo[0] && it->logo_state == 0) {
@@ -574,9 +588,10 @@ void shelf_load(void)
             int near = !S.offscreen && (i == nx || i == pv);
             if (i == S.rail_index || near || i == S.page_rail || i == S.prev_rail || pic_rail(i)) continue;
             RailItem *it = &S.rail[i];
-            if (it->bg_state == 1 && net_drop(it->bg_cover ? TAG_RAIL_COVER : TAG_RAIL_BG, i, S.rail_generation)) it->bg_state = 0;
+            int tag = it->bg_cover ? TAG_RAIL_COVER : it->bg_card ? TAG_RAIL_CARD : TAG_RAIL_BG;
+            if (it->bg_state == 1 && net_drop(tag, i, S.rail_generation)) it->bg_state = 0;
             if (it->logo_state == 1 && net_drop(TAG_RAIL_LOGO, i, S.rail_generation)) it->logo_state = 0;
-            if (it->bg_tex) tex_free(&it->bg_tex), it->bg_state = 0;
+            if (it->bg_tex || it->card_tex) tex_free(&it->bg_tex), tex_free(&it->card_tex), it->bg_state = 0;
             if (it->logo_tex) tex_free(&it->logo_tex), it->logo_state = 0;
             rail_texts_free(it);
             it->texts_made = 0;
@@ -833,6 +848,27 @@ static void draw_rail_content(RailItem *cur, Uint8 alpha, float title, float ske
     }
 }
 
+static const Tex *pic_card_tex(Pic p)
+{
+    if (p.kind == PIC_RAIL && p.i >= 0 && p.i < S.nrail) return S.rail[p.i].card_tex;
+    if (p.kind == PIC_HELD && p.i >= 0 && p.i < 2) return S.card_held[p.i];
+    return NULL;
+}
+
+static void draw_rail_card(const Tex *tex, Uint8 alpha, int backdrop)
+{
+    if (!tex || !alpha || backdrop) return;
+    float leave = fmaxf(0, 1 - 2.5f * S.scrolled);
+    float cc = 1 - smooth01(0, 0.5f, S.cc.t);
+    Uint8 a = (Uint8)(alpha * leave * cc);
+    if (a < 2) return;
+    const float cw = 760, ch = 428, cr = 24;
+    float cx = RIGHT - cw, cy = SAFE_Y + 115;
+    r_shadow(cx, cy, cw, ch, cr, 44, 18, 0.50f * a / 255.0f);
+    r_cover(tex, cx, cy, cw, ch, a, cr);
+    r_shape(cx, cy, cw, ch, cr, 255, 255, 255, (Uint8)(38 * a / 255.0f), 1.5f, 1.0f, 0.35f);
+}
+
 /* Pictures sit at 80% opacity on black. During a crossfade, their combined opacity
  * stays at 80% too, so the old picture disappears without a dark dip or a ghost. */
 void draw_shelf_art(Uint8 alpha, int backdrop)
@@ -858,6 +894,8 @@ void draw_shelf_art(Uint8 alpha, int backdrop)
     draw_scrims(alpha);
     if (t < 1 && S.pic_under.kind == PIC_GLOW) draw_app_bigtile(&S.apps[S.pic_under.i], (Uint8)(alpha * (1 - smooth01(0, 0.5f, t))), backdrop);
     if (S.pic_top.kind == PIC_GLOW) draw_app_bigtile(&S.apps[S.pic_top.i], (Uint8)(alpha * smooth01(0.3f, 1, t)), backdrop);
+    if (t < 1) draw_rail_card(pic_card_tex(S.pic_under), (Uint8)(alpha * (1 - smooth01(0, 0.5f, t))), backdrop);
+    draw_rail_card(pic_card_tex(S.pic_top), (Uint8)(alpha * smooth01(0.3f, 1, t)), backdrop);
 }
 
 /* a page's text: its app's name, or its carousel's title (-2: none) */
