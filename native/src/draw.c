@@ -112,7 +112,7 @@ void panel(int backdrop, float x, float y, float w, float h, float radius, float
 }
 
 /* text is made when first shown: a big title is ~0.4 MB of GPU memory */
-static void ensure_label(App *a)
+void ensure_label(App *a)
 {
     if (a->label) return;
     char name[ID_LEN];
@@ -356,11 +356,70 @@ int app_shown(int i)
     return 0;
 }
 
-static float hold_progress(void)
+float hold_progress(void)
 {
-    if (!S.ok_down || S.ok_long || S.sheet.open || S.recents.open || S.moving || S.zone != ZONE_GRID) return 0;
+    if (!S.ok_down || S.ok_long || S.sheet.open || S.recents.open) return 0;
+    if (S.folder_view.open) {
+        if (S.folder_view.moving || S.folder_view.zone != 0) return 0;
+    } else if (S.moving || S.zone != ZONE_GRID) {
+        return 0;
+    }
     Sint32 held = (Sint32)(SDL_GetTicks() - S.ok_down) - 250;
     return held > 0 ? fminf(held / (float)(LONG_PRESS_MS - 250), 1.0f) : 0;
+}
+
+void draw_app_tile_face(App *a, float x, float y, float w, float h, float rad, float sc, float k, Uint8 alpha, int backdrop, float on_blur)
+{
+    if (k > 0.01f && !backdrop) glass_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
+    if (draw_face(a, x, y, w, h, rad, sc, alpha, k, backdrop, on_blur)) {
+    } else if (a->icon_state == 1) {
+        float bw = w * 0.46f, bh = h * 0.15f;
+        draw_skeleton(x + (w - bw) / 2, y + (h - bh) / 2, bw, bh, bh / 2, alpha / 255.0f);
+    } else {
+        ensure_label(a);
+        if (a->label) {
+            float lk = fminf(1, (w - 32) / a->lw), lw = a->lw * lk, lh = a->lh * lk;
+            r_image(a->label, x + (w - lw) / 2, y + (h - lh) / 2, lw, lh, 255, 255, 255, (Uint8)(230 * alpha / 255), 0);
+        }
+    }
+    if (k > 0.01f && !backdrop && (S.icon_look == LOOK_DEFAULT || S.icon_look == LOOK_DARK))
+        r_sheen(x, y, w, h, rad, S.light_x, S.light_y, k);
+}
+
+void draw_move_badges(float x, float y, float w, float h, int can_l, int can_r, int can_u, int can_d)
+{
+    static Tex *arr[4];
+    static int aw[4], ah[4];
+    if (!arr[0]) {
+        arr[0] = text_render(S.f_bold, 22, "\xE2\x86\x90", 0, &aw[0], &ah[0]);
+        arr[1] = text_render(S.f_bold, 22, "\xE2\x86\x92", 0, &aw[1], &ah[1]);
+        arr[2] = text_render(S.f_bold, 22, "\xE2\x86\x91", 0, &aw[2], &ah[2]);
+        arr[3] = text_render(S.f_bold, 22, "\xE2\x86\x93", 0, &aw[3], &ah[3]);
+    }
+    float pulse = S.reduce_motion ? 1.0f : 0.78f + 0.22f * sinf(SDL_GetTicks() / 160.0f);
+    Uint8 ba = (Uint8)(235 * pulse);
+    float d = 34.0f;
+    int can[4] = { can_l, can_r, can_u, can_d };
+    float px[4] = { x - d * 0.55f, x + w - d * 0.45f, x + (w - d) / 2, x + (w - d) / 2 };
+    float py[4] = { y + (h - d) / 2, y + (h - d) / 2, y - d * 0.55f, y + h - d * 0.45f };
+    for (int s = 0; s < 4; s++) {
+        if (!can[s] || !arr[s]) continue;
+        r_shadow(px[s], py[s], d, d, d / 2, 10, 4, 0.35f * pulse);
+        r_shape(px[s], py[s], d, d, d / 2, 245, 245, 247, ba, 0, 1, 1);
+        r_image(arr[s], px[s] + (d - aw[s]) / 2, py[s] + (d - ah[s]) / 2 - 1, (float)aw[s], (float)ah[s], 28, 28, 30, ba, 0);
+    }
+}
+
+void draw_moving_hint(int backdrop)
+{
+    static Tex *hint;
+    static int hw, hh;
+    static unsigned seen;
+    if (lang_stale(&seen)) tex_free(&hint);
+    if (!hint) hint = text_render(S.f_medium, HINT_PX, T("Arrows move it  \xC2\xB7  OK puts it down"), 1300, &hw, &hh);
+    float pw = hw + 56, px = (W - pw) / 2;
+    panel(backdrop, px, SAFE_Y, pw, BAR, BAR / 2, 1, 0, 1);
+    draw_text(hint, hw, hh, px + 28, SAFE_Y + (BAR - hh) / 2.0f, TEXT_STATIC);
 }
 
 static void draw_tile(int i, int backdrop)
@@ -371,7 +430,7 @@ static void draw_tile(int i, int backdrop)
     float by = GRID_TOP + (i / COLS) * ROW_H + S.scroll;
     if (!tile_on_screen(i)) return;
     int focused = i == S.focus && S.zone == ZONE_GRID;
-    float k = a ? a->s : S.special_s;
+    float k = a ? a->s : fld ? fld->s : S.special_s;
     float sc = 1 + (FOCUS_SCALE - 1) * k;
     int launching = S.launching && i == S.launch_item;
     if (launching) { /* opening: breathes a little below its focus size for 2 s, then holds */
@@ -390,10 +449,7 @@ static void draw_tile(int i, int backdrop)
         x += dx * k;
         y += dy * k;
     }
-    if (k > 0.01f && !backdrop) { /* an app's face covers its tile: opaque, or glass at full strength */
-        if (a) glass_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
-        else r_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
-    }
+    if (k > 0.01f && !backdrop && !a) r_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
     if (!a && !fld) {
         static Tex *ht;
         static int hw, hh;
@@ -404,46 +460,13 @@ static void draw_tile(int i, int backdrop)
         draw_text(ht, hw, hh, x + (w - hw) / 2, y + (h - hh) / 2, 205);
     } else if (fld) {
         folder_draw_tile(i, -(S.items[i] + 2), x, y, w, h, rad, k, backdrop);
-    } else if (draw_face(a, x, y, w, h, rad, sc, 255, k, backdrop, S.scrolled)) { /* opaque, the icon's own colour (or a look's) */
-    } else if (a->icon_state == 1) { /* its icon is on its way: a placeholder */
-        float bw = w * 0.46f, bh = h * 0.15f;
-        draw_skeleton(x + (w - bw) / 2, y + (h - bh) / 2, bw, bh, bh / 2, 1);
-    } else { /* no icon: its name, kept inside the tile */
-        ensure_label(a);
-        if (a->label) {
-            float k = fminf(1, (w - 32) / a->lw), lw = a->lw * k, lh = a->lh * k;
-            r_image(a->label, x + (w - lw) / 2, y + (h - lh) / 2, lw, lh, 255, 255, 255, 230, 0);
-        }
+    } else {
+        draw_app_tile_face(a, x, y, w, h, rad, sc, k, 255, backdrop, S.scrolled);
     }
-    if (a && k > 0.01f && !backdrop && (S.icon_look == LOOK_DEFAULT || S.icon_look == LOOK_DARK))
-        r_sheen(x, y, w, h, rad, S.light_x, S.light_y, k); /* focused, it catches the moving light as glass does */
     if (S.moving && focused) r_shape(x, y, w, h, rad, 255, 255, 255, 220, 2.5f, 1, 1); /* the tile you're moving */
     if (S.moving && focused && !backdrop) { /* directional arrows showing free movement */
-        static Tex *arr[4];
-        static int aw[4], ah[4];
-        if (!arr[0]) {
-            arr[0] = text_render(S.f_bold, 22, "\xE2\x86\x90", 0, &aw[0], &ah[0]);
-            arr[1] = text_render(S.f_bold, 22, "\xE2\x86\x92", 0, &aw[1], &ah[1]);
-            arr[2] = text_render(S.f_bold, 22, "\xE2\x86\x91", 0, &aw[2], &ah[2]);
-            arr[3] = text_render(S.f_bold, 22, "\xE2\x86\x93", 0, &aw[3], &ah[3]);
-        }
-        float pulse = S.reduce_motion ? 1.0f : 0.78f + 0.22f * sinf(SDL_GetTicks() / 160.0f);
-        Uint8 ba = (Uint8)(235 * pulse);
-        float d = 34.0f;
-        int can[4] = {
-            i > 0,
-            i + 1 < S.nitems && S.items[i + 1] >= 0,
-            i >= COLS,
-            i + COLS < S.nitems && S.items[i + COLS] >= 0
-        };
-        float px[4] = { x - d * 0.55f, x + w - d * 0.45f, x + (w - d) / 2, x + (w - d) / 2 };
-        float py[4] = { y + (h - d) / 2, y + (h - d) / 2, y - d * 0.55f, y + h - d * 0.45f };
-        for (int s = 0; s < 4; s++) {
-            if (!can[s] || !arr[s]) continue;
-            r_shadow(px[s], py[s], d, d, d / 2, 10, 4, 0.35f * pulse);
-            r_shape(px[s], py[s], d, d, d / 2, 245, 245, 247, ba, 0, 1, 1);
-            r_image(arr[s], px[s] + (d - aw[s]) / 2, py[s] + (d - ah[s]) / 2 - 1, (float)aw[s], (float)ah[s], 28, 28, 30, ba, 0);
-        }
+        draw_move_badges(x, y, w, h, i > 0, i + 1 < S.nitems && S.items[i + 1] != -1,
+                         i >= COLS, i + COLS < S.nitems && S.items[i + COLS] != -1);
     }
     if (S.zone == ZONE_TOP && i == top_down_tile() && !backdrop) /* where Down from the top bar lands */
         r_shape(x, y, w, h, rad, 255, 255, 255, 128, 2.0f, 1, 1);
@@ -530,16 +553,7 @@ static void draw_scene(int backdrop)
     }
     if (S.focus < S.nitems) draw_tile(S.focus, backdrop);
     if (dimmed && top) draw_clock((Uint8)(255 * (1 - S.scrolled)), backdrop);
-    if (S.moving) { /* how to finish, in a capsule at the top while an app is being moved */
-        static Tex *hint;
-        static int hw, hh;
-        static unsigned seen;
-        if (lang_stale(&seen)) tex_free(&hint);
-        if (!hint) hint = text_render(S.f_medium, HINT_PX, T("Arrows move it  \xC2\xB7  OK puts it down"), 1300, &hw, &hh); /* (a toast's) */
-        float pw = hw + 56, px = (W - pw) / 2;
-        panel(backdrop, px, SAFE_Y, pw, BAR, BAR / 2, 1, 0, 1);
-        draw_text(hint, hw, hh, px + 28, SAFE_Y + (BAR - hh) / 2.0f, TEXT_STATIC);
-    }
+    if (S.moving) draw_moving_hint(backdrop);
 }
 
 /* Text in a room it may not fit, like tvOS's: what doesn't fit fades out at the room's edge,
@@ -590,6 +604,7 @@ static void draw_toast(void)
 static void draw_prompts(void)
 {
     if (S.sheet.open || S.recents.open || S.cc.t > 0.05f || S.saver_a > 0.05f || S.idle_stage >= 2 || S.launching) return;
+    if (S.folder_view.open && S.folder_view.launching) return;
     enum { P_OK, P_OPTS, P_RECENTS, P_DONE, P_MOVE, P_APPS, P_SELECT, P_OPEN_KEY, P_HOLD_KEY,
            P_BACK_ICON, P_DPAD_ICON, P_DOWN_ICON, P_MINI_CLOCK, P_N };
     static Tex *pt[P_N];
@@ -620,7 +635,20 @@ static void draw_prompts(void)
         pw[P_MINI_CLOCK] = ph[P_MINI_CLOCK] = 16;
     }
     int keys[3], labs[3], hold[3] = { 0 }, count = 0;
-    if (S.moving) {
+    if (S.folder_view.open) {
+        if (S.folder_view.moving) {
+            keys[0] = P_DPAD_ICON; labs[0] = P_MOVE;
+            keys[1] = P_OPEN_KEY; labs[1] = P_DONE;
+            count = 2;
+        } else if (S.folder_view.zone == 0 && S.folder_view.fi >= 0 && S.folder_view.fi < S.nfolders && S.folders[S.folder_view.fi].n > 0) {
+            keys[0] = P_HOLD_KEY; labs[0] = P_OPTS; hold[0] = 1;
+            keys[1] = P_OPEN_KEY; labs[1] = P_OK;
+            count = 2;
+        } else {
+            keys[0] = P_OPEN_KEY; labs[0] = P_SELECT;
+            count = 1;
+        }
+    } else if (S.moving) {
         keys[0] = P_DPAD_ICON; labs[0] = P_MOVE;
         keys[1] = P_OPEN_KEY; labs[1] = P_DONE;
         count = 2;
@@ -727,7 +755,7 @@ int render(float dt, const char *shot)
     if (!opaque_saver) {
         draw_backdrop(0);
         perf_probe(PROBE_ART);
-        if (S.sheet.open || S.ghost.on || S.toast_t > 0.01f || S.recents.t > 0.004f || S.cc.t > 0.004f || in < 1) {
+        if (S.sheet.open || S.folder_view.open || S.ghost.on || S.toast_t > 0.01f || S.recents.t > 0.004f || S.cc.t > 0.004f || in < 1) {
             /* overlays refract the whole scene (and it's what comes into focus) */
             draw_backdrop(1);
             perf_probe(PROBE_BACKDROP);
@@ -743,6 +771,7 @@ int render(float dt, const char *shot)
         r_use_backdrop(1);
         draw_switcher();
         draw_control_center();
+        folder_view_draw();
         draw_ghost();
         draw_sheet();
         draw_prompts();

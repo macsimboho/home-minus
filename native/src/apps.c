@@ -39,6 +39,7 @@ void rebuild_items(void)
     for (int i = 0; i < S.napps; i++) if (is_hidden(S.apps[i].id)) any_hidden = 1;
     if (any_hidden) S.items[S.nitems++] = -1;
     if (S.focus >= S.nitems) S.focus = S.nitems > 0 ? S.nitems - 1 : 0;
+    folder_view_clamp();
 }
 
 void save_layout(void)
@@ -360,7 +361,7 @@ void open_hidden_sheet(void)
 void move_item_to(int to)
 {
     int last = S.nitems - 1;
-    if (last >= 0 && S.items[last] < 0) last--; /* never past the Hidden tile */
+    if (last >= 0 && S.items[last] == -1) last--; /* never past the Hidden tile */
     if (to > last) to = last;
     if (to < 0 || to == S.focus) return;
     int v = S.items[S.focus];

@@ -240,7 +240,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_SUPPRESS_HOME,
                ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE, ACT_CC_ORDER, ACT_CC_LAYOUT_SIZE,
                ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT,
-               ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE,
+               ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE, ACT_FOLDER_ADD_APP, ACT_FOLDER_MOVE,
                ACT_TVSTATUS_BT, ACT_TVSTATUS_REFRESH,
                ACT_SEARCH_KB, ACT_SEARCH_QR, ACT_SEARCH_KEY, ACT_SEARCH_BACKSPACE, ACT_SEARCH_CLEAR, ACT_SEARCH_YOUTUBE,
                ACT_WP_MODE, ACT_WP_DIM, ACT_WP_PICK, ACT_WP_SELECT } Action;
@@ -283,6 +283,7 @@ typedef struct {
     int n;
     Tex *label;
     int lw, lh;
+    float s, v;
 } Folder;
 
 typedef struct {
@@ -556,6 +557,16 @@ typedef struct {
     int sheet_big_w, sheet_big_h;
     int hw, hh, sw, sh, sfw, sfh;
     float special_s, special_v; /* focus animation of the "Hidden" tile */
+    struct {
+        int open, fi, zone, focus, moving, scroll_row;
+        float scroll, scroll_v;
+        float t, tv, fx, fy, fw, fh, px, py, pw, ph, pr;
+        float tile_s[32], tile_v[32];
+        int launching, launch_item;
+        Uint32 launch_at;
+        Tex *launch_tex;
+        int launch_w, launch_h;
+    } folder_view;
 } State;
 
 extern State S;
@@ -687,6 +698,11 @@ void glass(const Glass *g);
 void glass_shadow(float x, float y, float w, float h, float radius, float blur, float dy, float alpha);
 void panel(int backdrop, float x, float y, float w, float h, float radius, float legible, float focus, float alpha);
 void ensure_big(App *a);
+void ensure_label(App *a);
+float hold_progress(void);
+void draw_app_tile_face(App *a, float x, float y, float w, float h, float rad, float sc, float k, Uint8 alpha, int backdrop, float on_blur);
+void draw_move_badges(float x, float y, float w, float h, int can_l, int can_r, int can_u, int can_d);
+void draw_moving_hint(int backdrop);
 void draw_skeleton(float x, float y, float w, float h, float radius, float alpha);
 void draw_scrims(Uint8 alpha);
 void draw_big_tile(App *a, float x, float y, float w, float h, float radius, Uint8 alpha, int shadow, int backdrop, float on_blur);
@@ -984,6 +1000,19 @@ void folder_remove_app(int fi, const char *app_id);
 void folder_rename_sheet(int fi);
 void folder_set_name(int fi, const char *name);
 void folder_delete(int fi);
+void folder_view_open(int fi);
+void folder_view_dismiss(void);
+void folder_view_clamp(void);
+void folder_view_update(float dt, int *anim);
+void folder_view_draw(void);
+int folder_view_key(SDL_Keycode k);
+void folder_view_ok(void);
+void folder_view_long_ok(void);
+int folder_view_pointer(int mx, int my, int apply, int *outside);
+void folder_view_wheel(int dir);
+void folder_view_focus_rect(float *x, float *y, float *w, float *h);
+void folder_add_app_sheet(int fi);
+void open_folder_app_sheet(int fi, const char *app_id);
 
 void wp_set_mode(const char *mode);
 void wp_set_dim(int dim);

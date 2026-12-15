@@ -45,6 +45,10 @@ static void toggle_row_set(int on)
 void run_action(Action act, int arg, const char *id)
 {
     App *a = item_app(S.focus);
+    if (S.folder_view.open && S.folder_view.fi >= 0 && S.folder_view.fi < S.nfolders && S.folder_view.zone == 0) {
+        Folder *f = &S.folders[S.folder_view.fi];
+        if (S.folder_view.focus >= 0 && S.folder_view.focus < f->n) a = app_by_id(f->apps[S.folder_view.focus]);
+    }
     App *chosen = act == ACT_DELETE_ASK || act == ACT_DELETE || act == ACT_UNHIDE || act == ACT_RECS ? app_by_id(id) : NULL; /* the button's app, now */
     if (!chosen && (act == ACT_DELETE_ASK || act == ACT_DELETE || act == ACT_UNHIDE)) {
         toast(T("That app is gone"), 3000);
@@ -165,7 +169,11 @@ void run_action(Action act, int arg, const char *id)
     case ACT_RECS: /* the app's own recommendations in its Top Shelf, hidden or back */
         if (chosen) recs_toggle(chosen);
         break;
-    case ACT_MOVE: S.moving = 1; if (S.sheet.open) sheet_dismiss(); break;
+    case ACT_MOVE:
+        if (S.folder_view.open) S.folder_view.moving = 1;
+        else S.moving = 1;
+        if (S.sheet.open) sheet_dismiss();
+        break;
     case ACT_DELETE_ASK: { /* tvOS's question */
         char t[ID_LEN + 32];
         text_fmt(t, sizeof t, T("Delete \xE2\x80\x9C%s\xE2\x80\x9D?"), chosen->title);
@@ -185,6 +193,16 @@ void run_action(Action act, int arg, const char *id)
         free(body);
         cJSON_Delete(o);
         d->deleted = 1; /* its tile goes now; the app list catches up once the TV has deleted it */
+        for (int fi = 0; fi < S.nfolders; fi++) {
+            Folder *f = &S.folders[fi];
+            for (int j = 0; j < f->n; j++) {
+                if (!strcmp(f->apps[j], d->id)) {
+                    memmove(&f->apps[j], &f->apps[j + 1], (size_t)(f->n - j - 1) * ID_LEN);
+                    f->n--;
+                    break;
+                }
+            }
+        }
         rebuild_items();
         char msg[ID_LEN + 32];
         text_fmt(msg, sizeof msg, T("Deleting %s\xE2\x80\xA6"), d->title);
@@ -195,6 +213,17 @@ void run_action(Action act, int arg, const char *id)
         if (a && S.nhidden < MAX_APPS) {
             char msg[200];
             text_fmt(msg, sizeof msg, T("%s is now in Hidden, at the end"), a->title);
+            if (S.folder_view.open && S.folder_view.fi >= 0 && S.folder_view.fi < S.nfolders) {
+                Folder *f = &S.folders[S.folder_view.fi];
+                for (int j = 0; j < f->n; j++) {
+                    if (!strcmp(f->apps[j], a->id)) {
+                        memmove(&f->apps[j], &f->apps[j + 1], (size_t)(f->n - j - 1) * ID_LEN);
+                        f->n--;
+                        break;
+                    }
+                }
+                folder_view_clamp();
+            }
             copy_id(S.hidden[S.nhidden++], a->id);
             save_layout();
             rebuild_items();
@@ -601,7 +630,18 @@ void run_action(Action act, int arg, const char *id)
         if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
         break;
     case ACT_FOLDER_OPEN:
+        if (S.sheet.open) sheet_dismiss();
         folder_open_sheet(arg);
+        break;
+    case ACT_FOLDER_ADD_APP:
+        folder_add_app_sheet(arg);
+        break;
+    case ACT_FOLDER_MOVE:
+        if (S.sheet.open) sheet_dismiss();
+        if (arg >= 0 && arg < S.nfolders) {
+            if (!S.folder_view.open || S.folder_view.fi != arg) folder_view_open(arg);
+            if (S.folders[arg].n > 1) { S.folder_view.zone = 0; S.folder_view.moving = 1; }
+        }
         break;
     case ACT_ADD_TO_FOLDER:
         folder_pick_app(id);

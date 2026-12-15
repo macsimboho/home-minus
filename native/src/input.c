@@ -50,7 +50,9 @@ int top_down_tile(void) { return dock_tile(S.top_col); }
 /* rect of the focused element: where a sheet grows from */
 void focus_rect(float *x, float *y, float *w, float *h)
 {
-    if (S.zone == ZONE_TOP) {
+    if (S.folder_view.open) {
+        folder_view_focus_rect(x, y, w, h);
+    } else if (S.zone == ZONE_TOP) {
         *x = top_btn_x(S.top_index);
         *y = TOP_Y;
         *w = top_btn_w(S.top_index);
@@ -202,7 +204,7 @@ void move_focus(int dx, int dy)
         next = i - COLS;
     }
     if (S.moving) {
-        if (S.items[next] >= 0) move_item_to(next);
+        if (S.items[next] != -1) move_item_to(next);
         return;
     }
     S.focus = next;
@@ -420,6 +422,10 @@ void on_key_down(SDL_KeyboardEvent *e)
         }
         return;
     }
+    if (S.folder_view.open) {
+        folder_view_key(k);
+        return;
+    }
     switch (k) {
     case SDLK_LEFT: move_focus(-1, 0); break;
     case SDLK_RIGHT: move_focus(1, 0); break;
@@ -470,6 +476,8 @@ void ok_release(void)
         else run_action(it.act, it.arg, it.id);
     } else if (S.cc.open) {
         cc_activate();
+    } else if (S.folder_view.open) {
+        folder_view_ok();
     } else {
         activate();
     }
@@ -564,6 +572,10 @@ int pointer_at(int mx, int my, int apply)
             }
         }
         return 0;
+    }
+    if (S.folder_view.open) {
+        int outside = 0;
+        return folder_view_pointer(mx, my, apply, &outside);
     }
     if (S.moving) return 1; /* OK anywhere puts the moved app down */
     if (S.scrolled < 0.5f) { /* the top bar and Continue Watching are only there at the top */

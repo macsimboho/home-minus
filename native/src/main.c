@@ -99,13 +99,17 @@ int update(float dt)
             if (a && a->icon_state == 1) anim = 1;
         }
     /* while OK is down the focused thing sinks a little (1.06), then pops back */
-    int pressed = S.ok_down && !S.ok_long && !S.sheet.open && !S.recents.open;
+    int pressed = S.ok_down && !S.ok_long && !S.sheet.open && !S.recents.open && !S.folder_view.open;
     float on = pressed ? 0.6f : 1.0f, resp = pressed ? 0.12f : 0.35f, damp = pressed ? 1.0f : 0.7f;
     for (int i = 0; i < S.nitems; i++) {
         App *a = item_app(i);
+        Folder *fld = item_folder(i);
         int f = i == S.focus && S.zone == ZONE_GRID;
-        spring(a ? &a->s : &S.special_s, a ? &a->sv : &S.special_v, f ? on : 0.0f, f ? resp : 0.35f, f ? damp : 0.7f, dt, &anim);
+        float *sp = a ? &a->s : fld ? &fld->s : &S.special_s;
+        float *vp = a ? &a->sv : fld ? &fld->v : &S.special_v;
+        spring(sp, vp, f ? on : 0.0f, f ? resp : 0.35f, f ? damp : 0.7f, dt, &anim);
     }
+    folder_view_update(dt, &anim);
     for (int i = 0; i < TOP_COUNT; i++) {
         int f = S.zone == ZONE_TOP && S.top_index == i && !S.cc.open; /* open, focus is in the Control Center */
         spring(&S.top_s[i], &S.top_v[i], f ? on : 0.0f, f ? resp : 0.35f, f ? damp : 0.7f, dt, &anim);
@@ -156,18 +160,19 @@ int update(float dt)
      * a moving light (from the pointer if it moved lately), then it settles. The
      * carousel's titles count as focus only while you step through them: the Top
      * Shelf turning by itself moves nothing */
-    int layer = S.recents.open ? 2 : S.sheet.open ? 1 : 0; /* home, a sheet, the App Switcher */
+    int layer = S.recents.open ? 2 : S.sheet.open ? 1 : S.folder_view.open ? 3 : 0; /* home, a sheet, App Switcher, open folder */
     int key = layer == 2 ? 2000000 + S.recents.index * 2 + S.recents.close_all
             : layer == 1 ? 1000000 + (S.sheet.split && S.sheet.side ? 1000 + S.sheet.cat : S.sheet.index)
+            : layer == 3 ? 3000000 + S.folder_view.zone * 100 + S.folder_view.focus
                          : S.zone * 100000 + S.focus * 1000 + S.top_index * 100 + (S.zone == ZONE_RAIL ? S.rail_index : 0);
     if (key != S.focus_key) {
         /* a tick when a key moved focus: not when a layer opens or closes, nor
          * when the pointer or a reset moves it */
         if (S.tick_armed && layer == S.focus_key / 1000000) snd_play(focus_tick(), focus_x());
         S.focus_key = key;
-        /* only focus landing on the home screen sways it: moving through a sheet or Recents swayed the tile
+        /* only focus landing on the home screen (or folder app tiles) sways it: moving through a sheet or Recents swayed the tile
          * under them, and redrew and blurred the scene behind them for 1.6 s a move */
-        if (!layer) S.sway_t = 0;
+        if (!layer || (layer == 3 && S.folder_view.zone == 0)) S.sway_t = 0;
     }
     S.tick_armed = 0;
     float bx = -0.6f, by = -0.8f;
@@ -384,9 +389,11 @@ int main(int argc, char **argv)
                         break;
                     }
                     S.ptr_press = pointer_at(mx, my, 1);
-                    /* a click beside a sheet closes it, as Back would */
+                    /* a click beside a sheet or open folder closes it, as Back would */
                     S.ptr_dismiss = !S.ptr_press && S.sheet.open && !S.sheet.locked && !S.recents.open &&
                                     (sheet_button_at(mx, my, &outside), outside);
+                    if (!S.ptr_press && !S.sheet.open && S.folder_view.open && !S.folder_view.moving)
+                        folder_view_pointer(mx, my, 0, &S.ptr_dismiss);
                     if (!S.ptr_press && S.cc.open && !S.sheet.open) S.ptr_dismiss = 1; /* and beside the Control Center */
                     if (S.ptr_press) { /* held, it opens options like a held OK */
                         S.ok_down = SDL_GetTicks();
@@ -405,6 +412,7 @@ int main(int argc, char **argv)
                         sheet_dismiss();
                     }
                 }
+                else if (S.ptr_dismiss && S.folder_view.open && !S.sheet.open) folder_view_dismiss();
                 else if (S.ptr_dismiss && S.cc.open) cc_close();
                 S.ptr_press = S.ptr_dismiss = 0;
                 break;
@@ -415,7 +423,8 @@ int main(int argc, char **argv)
                 else if (S.sheet.open) {
                     if (e.wheel.y < 0 && S.sheet.index < S.sheet.n - 1) S.sheet.index++;
                     else if (e.wheel.y > 0 && S.sheet.index > 0) S.sheet.index--;
-                } else move_focus(0, e.wheel.y < 0 ? 1 : -1);
+                } else if (S.folder_view.open) folder_view_wheel(e.wheel.y < 0 ? 1 : -1);
+                else move_focus(0, e.wheel.y < 0 ? 1 : -1);
                 break;
             case SDL_APP_DIDENTERBACKGROUND:
                 perf_window(&e);
@@ -465,7 +474,12 @@ int main(int argc, char **argv)
         hidden_idle(now);
         if (S.ok_down && !S.ok_long && now - S.ok_down >= LONG_PRESS_MS) {
             S.ok_long = 1;
-            if (!S.sheet.open && !S.recents.open && !S.moving && S.zone == 0) {
+            if (!S.sheet.open && !S.recents.open && S.folder_view.open) {
+                if (!S.folder_view.moving && S.folder_view.zone == 0) {
+                    snd_play(SND_SELECT, focus_x());
+                    folder_view_long_ok();
+                }
+            } else if (!S.sheet.open && !S.recents.open && !S.moving && S.zone == 0) {
                 snd_play(SND_SELECT, focus_x());
                 open_app_sheet();
             } else if (S.cc.open && !S.sheet.open) {

@@ -120,24 +120,7 @@ static const char *const FOLDER_PRESETS[] = {
 
 void folder_open_sheet(int fi)
 {
-    if (fi < 0 || fi >= S.nfolders) return;
-    Folder *f = &S.folders[fi];
-    sheet_open(f->name[0] ? f->name : T("Folder"));
-    char body[128];
-    text_fmt(body, sizeof body, T("%d apps in this folder"), f->n);
-    sheet_body(body);
-    S.sheet.page = PAGE_FOLDER;
-    S.sheet.wide = 0;
-    for (int j = 0; j < f->n && S.sheet.n < MAX_SHEET - 5; j++) {
-        App *a = app_by_id(f->apps[j]);
-        if (!a || a->deleted) continue;
-        sheet_add_app(a->title, ACT_LAUNCH_ID, a->id, 0);
-    }
-    sheet_add(T("Move"), ACT_MOVE, 0, 0);
-    if (f->n > 0) sheet_add(T("Remove App"), ACT_FOLDER_REMOVE_APP, fi, 0);
-    sheet_add(T("Rename Folder"), ACT_FOLDER_RENAME, fi, 0);
-    sheet_add(T("Delete Folder"), ACT_FOLDER_DELETE, fi, 1);
-    sheet_add(T("Done"), ACT_CANCEL, 0, 0);
+    folder_view_open(fi);
 }
 
 void folder_sheet_opts(int fi)
@@ -192,6 +175,11 @@ void folder_put(int fi, const char *app_id)
     if (f->n < 32) copy_id(f->apps[f->n++], app_id);
     rebuild_items();
     save_layout();
+    if (S.folder_view.open && S.folder_view.fi == fi && f->n > 0) {
+        S.folder_view.zone = 0;
+        S.folder_view.focus = f->n - 1;
+    }
+    folder_view_clamp();
     char msg[128];
     text_fmt(msg, sizeof msg, T("Added to %s"), f->name);
     toast(msg, 2500);
@@ -236,7 +224,9 @@ void folder_remove_app(int fi, const char *app_id)
     }
     rebuild_items();
     save_layout();
-    folder_open_sheet(fi);
+    folder_view_clamp();
+    if (S.sheet.open) sheet_dismiss();
+    if (!S.folder_view.open) folder_view_open(fi);
 }
 
 void folder_rename_sheet(int fi)
@@ -250,7 +240,7 @@ void folder_rename_sheet(int fi)
         sheet_add(T(FOLDER_PRESETS[i]), ACT_FOLDER_SET_NAME, fi, 0);
         if (S.sheet.n > n) snprintf(S.sheet.it[n].id, sizeof S.sheet.it[n].id, "%s", FOLDER_PRESETS[i]);
     }
-    sheet_add(T("Cancel"), ACT_FOLDER_OPEN, fi, 0);
+    sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
 }
 
 void folder_set_name(int fi, const char *name)
@@ -259,7 +249,8 @@ void folder_set_name(int fi, const char *name)
     snprintf(S.folders[fi].name, sizeof S.folders[fi].name, "%s", T(name));
     folder_rebuild_label(&S.folders[fi]);
     save_layout();
-    folder_open_sheet(fi);
+    if (S.sheet.open) sheet_dismiss();
+    if (!S.folder_view.open) folder_view_open(fi);
 }
 
 void folder_delete(int fi)
@@ -269,10 +260,612 @@ void folder_delete(int fi)
     if (fi + 1 < S.nfolders)
         memmove(&S.folders[fi], &S.folders[fi + 1], (size_t)(S.nfolders - fi - 1) * sizeof(Folder));
     S.nfolders--;
+    if (S.folder_view.open && S.folder_view.fi == fi) folder_view_dismiss();
+    else if (S.folder_view.open && S.folder_view.fi > fi) S.folder_view.fi--;
     rebuild_items();
     save_layout();
-    sheet_dismiss();
+    if (S.sheet.open) sheet_dismiss();
     toast(T("Folder removed"), 2500);
+}
+
+/* ---- Wide Folder Popup View (consistent with Home Grid) ---- */
+
+#define FO_COLS 5
+#define FO_PAD_X 56
+#define FO_PAD_Y 36
+#define FO_HDR_H 46
+#define FO_GRID_GAP 26
+#define FO_ROW_H (TILE_H + 64)
+#define FO_VIS_ROWS 2
+#define FO_EMPTY_H 116
+#define FO_BAR_GAP 44
+#define FO_BTN_H 60
+#define FO_BTN_GAP 16
+#define FO_PW (FO_COLS * TILE_W + (FO_COLS - 1) * GAP_X + 2 * FO_PAD_X)
+
+typedef struct {
+    Action act;
+    int arg;
+    int destructive;
+    const char *label_key;
+    float bw;
+} FolderBtn;
+
+static int folder_view_btns(const Folder *f, FolderBtn out[5])
+{
+    int n = 0;
+    out[n++] = (FolderBtn){ ACT_FOLDER_RENAME, S.folder_view.fi, 0, TN("Rename Folder"), 0 };
+    out[n++] = (FolderBtn){ ACT_FOLDER_ADD_APP, S.folder_view.fi, 0, TN("Add App"), 0 };
+    if (f && f->n > 0)
+        out[n++] = (FolderBtn){ ACT_FOLDER_REMOVE_APP, S.folder_view.fi, 0, TN("Remove App"), 0 };
+    out[n++] = (FolderBtn){ ACT_FOLDER_DELETE, S.folder_view.fi, 1, TN("Delete Folder"), 0 };
+    out[n++] = (FolderBtn){ ACT_CANCEL, 0, 0, TN("Done"), 0 };
+    return n;
+}
+
+static float folder_btn_measure(FolderBtn *btns, int nb, float avail_w, Tex *bt[5], int btw[5], int bth[5])
+{
+    static Tex *cache[5];
+    static int cw[5], ch[5];
+    static unsigned seen;
+    if (lang_stale(&seen)) {
+        for (int i = 0; i < 5; i++) tex_free(&cache[i]);
+    }
+    float total_w = 0;
+    for (int i = 0; i < nb; i++) {
+        int slot = btns[i].act == ACT_FOLDER_RENAME ? 0 : btns[i].act == ACT_FOLDER_ADD_APP ? 1 :
+                   btns[i].act == ACT_FOLDER_REMOVE_APP ? 2 : btns[i].act == ACT_FOLDER_DELETE ? 3 : 4;
+        if (!cache[slot]) cache[slot] = text_render(S.f_medium, 25, T(btns[i].label_key), 340, &cw[slot], &ch[slot]);
+        if (bt) { bt[i] = cache[slot]; btw[i] = cw[slot]; bth[i] = ch[slot]; }
+        btns[i].bw = fmaxf(170.0f, cw[slot] + 54.0f);
+        total_w += btns[i].bw + (i ? FO_BTN_GAP : 0);
+    }
+    if (total_w > avail_w && total_w > 1.0f) {
+        float s = (avail_w - (nb - 1) * FO_BTN_GAP) / (total_w - (nb - 1) * FO_BTN_GAP);
+        total_w = avail_w;
+        for (int i = 0; i < nb; i++) btns[i].bw *= s;
+    }
+    return total_w;
+}
+
+static void folder_view_layout(const Folder *f, float *px, float *py, float *pw, float *ph, float *pr,
+                               float *gx, float *gy, float *gh, int *total_rows, int *vis_rows, float *btn_y)
+{
+    int n = f ? f->n : 0;
+    int rows = n > 0 ? (n + FO_COLS - 1) / FO_COLS : 0;
+    int vis = rows > FO_VIS_ROWS ? FO_VIS_ROWS : rows;
+    float grid_h = n > 0 ? vis * FO_ROW_H : FO_EMPTY_H;
+    float w = FO_PW;
+    float h = FO_PAD_Y + FO_HDR_H + FO_GRID_GAP + grid_h + FO_BAR_GAP + FO_BTN_H + FO_PAD_Y;
+    float x = (W - w) / 2.0f;
+    float y = (H - h) / 2.0f;
+    if (px) *px = x;
+    if (py) *py = y;
+    if (pw) *pw = w;
+    if (ph) *ph = h;
+    if (pr) *pr = TILE_R + 40.0f;
+    if (gx) *gx = x + FO_PAD_X;
+    if (gy) *gy = y + FO_PAD_Y + FO_HDR_H + FO_GRID_GAP;
+    if (gh) *gh = grid_h;
+    if (total_rows) *total_rows = rows;
+    if (vis_rows) *vis_rows = vis;
+    if (btn_y) *btn_y = y + FO_PAD_Y + FO_HDR_H + FO_GRID_GAP + grid_h + FO_BAR_GAP;
+}
+
+void folder_view_clamp(void)
+{
+    if (!S.folder_view.open) return;
+    if (S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) {
+        S.folder_view.open = 0;
+        S.folder_view.moving = 0;
+        return;
+    }
+    Folder *f = &S.folders[S.folder_view.fi];
+    FolderBtn btns[5];
+    int nb = folder_view_btns(f, btns);
+    if (S.folder_view.zone == 0) {
+        if (f->n <= 0) {
+            S.folder_view.zone = 1;
+            S.folder_view.focus = 0;
+            S.folder_view.moving = 0;
+        } else if (S.folder_view.focus >= f->n) {
+            S.folder_view.focus = f->n - 1;
+        } else if (S.folder_view.focus < 0) {
+            S.folder_view.focus = 0;
+        }
+    } else {
+        if (S.folder_view.focus >= nb) S.folder_view.focus = nb - 1;
+        if (S.folder_view.focus < 0) S.folder_view.focus = 0;
+    }
+    int total_rows = f->n > 0 ? (f->n + FO_COLS - 1) / FO_COLS : 0;
+    int max_scroll = total_rows > FO_VIS_ROWS ? total_rows - FO_VIS_ROWS : 0;
+    if (S.folder_view.scroll_row > max_scroll) S.folder_view.scroll_row = max_scroll;
+    if (S.folder_view.scroll_row < 0) S.folder_view.scroll_row = 0;
+}
+
+void folder_view_open(int fi)
+{
+    if (fi < 0 || fi >= S.nfolders) return;
+    int was_open = S.folder_view.open && S.folder_view.fi == fi;
+    S.folder_view.open = 1;
+    S.folder_view.fi = fi;
+    S.folder_view.moving = 0;
+    S.folder_view.launching = 0;
+    if (!was_open) {
+        int item_idx = -1;
+        for (int i = 0; i < S.nitems; i++)
+            if (S.items[i] == -2 - fi) { item_idx = i; break; }
+        if (item_idx >= 0) {
+            S.folder_view.fx = LEFT + (item_idx % COLS) * (TILE_W + GAP_X);
+            S.folder_view.fy = GRID_TOP + (item_idx / COLS) * ROW_H + S.scroll;
+            S.folder_view.fw = TILE_W;
+            S.folder_view.fh = TILE_H;
+        } else {
+            S.folder_view.fx = (W - TILE_W) / 2.0f;
+            S.folder_view.fy = (H - TILE_H) / 2.0f;
+            S.folder_view.fw = TILE_W;
+            S.folder_view.fh = TILE_H;
+        }
+        S.folder_view.t = S.reduce_motion ? 1.0f : 0.0f;
+        S.folder_view.tv = 0;
+        S.folder_view.scroll_row = 0;
+        S.folder_view.scroll = S.folder_view.scroll_v = 0;
+        memset(S.folder_view.tile_s, 0, sizeof S.folder_view.tile_s);
+        memset(S.folder_view.tile_v, 0, sizeof S.folder_view.tile_v);
+        S.folder_view.zone = S.folders[fi].n > 0 ? 0 : 1;
+        S.folder_view.focus = 0;
+    }
+    folder_view_clamp();
+}
+
+void folder_view_dismiss(void)
+{
+    if (!S.folder_view.open) return;
+    if (S.folder_view.pw > 0 && !S.reduce_motion) {
+        S.ghost.on = 1;
+        S.ghost.t = S.folder_view.t > 1 ? 1 : S.folder_view.t;
+        S.ghost.tv = 0;
+        S.ghost.fx = S.folder_view.fx; S.ghost.fy = S.folder_view.fy;
+        S.ghost.fw = S.folder_view.fw; S.ghost.fh = S.folder_view.fh;
+        S.ghost.px = S.folder_view.px; S.ghost.py = S.folder_view.py;
+        S.ghost.pw = S.folder_view.pw; S.ghost.ph = S.folder_view.ph;
+        S.ghost.pr = S.folder_view.pr;
+    }
+    S.folder_view.open = 0;
+    S.folder_view.moving = 0;
+    S.folder_view.launching = 0;
+    tex_free(&S.folder_view.launch_tex);
+}
+
+void folder_view_update(float dt, int *anim)
+{
+    if (!S.folder_view.open) return;
+    folder_view_clamp();
+    if (!S.folder_view.open) return;
+    Folder *f = &S.folders[S.folder_view.fi];
+    spring(&S.folder_view.t, &S.folder_view.tv, 1.0f, 0.42f, 0.82f, dt, anim);
+    int total_rows = f->n > 0 ? (f->n + FO_COLS - 1) / FO_COLS : 0;
+    int target_row = S.folder_view.zone == 0 ? S.folder_view.focus / FO_COLS : (total_rows > 0 ? total_rows - 1 : 0);
+    if (total_rows > FO_VIS_ROWS)
+        S.folder_view.scroll_row = keep_in_view(S.folder_view.scroll_row, target_row, FO_VIS_ROWS, total_rows, 0);
+    else
+        S.folder_view.scroll_row = 0;
+    if (S.folder_view.t < 0.05f) S.folder_view.scroll = (float)S.folder_view.scroll_row;
+    spring(&S.folder_view.scroll, &S.folder_view.scroll_v, (float)S.folder_view.scroll_row, 0.5f, 1.0f, dt, anim);
+
+    int active = !S.sheet.open && !S.recents.open;
+    int pressed = active && S.ok_down && !S.ok_long && !S.folder_view.moving && S.folder_view.zone == 0;
+    float on = pressed ? 0.6f : 1.0f, resp = pressed ? 0.12f : 0.35f, damp = pressed ? 1.0f : 0.7f;
+    for (int j = 0; j < f->n && j < 32; j++) {
+        int focused = active && S.folder_view.zone == 0 && j == S.folder_view.focus;
+        spring(&S.folder_view.tile_s[j], &S.folder_view.tile_v[j], focused ? on : 0.0f,
+               focused ? resp : 0.35f, focused ? damp : 0.7f, dt, anim);
+    }
+    if (S.folder_view.moving && !S.reduce_motion) *anim = 1;
+    if (pressed) *anim = 1;
+    if (!S.reduce_motion && !S.offscreen) {
+        for (int j = 0; j < f->n; j++) {
+            App *a = app_by_id(f->apps[j]);
+            if (a && a->icon_state == 1) { *anim = 1; break; }
+        }
+    }
+    if (S.folder_view.launching) {
+        Uint32 held = SDL_GetTicks() - S.folder_view.launch_at;
+        if (held < 2500) *anim = 1;
+        if (held > 10000) {
+            toast(T("The app is taking a while to open"), 3500);
+            S.folder_view.launching = 0;
+        }
+    }
+}
+
+void folder_view_focus_rect(float *x, float *y, float *w, float *h)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) {
+        *w = TILE_W; *h = TILE_H; *x = (W - *w) / 2.0f; *y = (H - *h) / 2.0f;
+        return;
+    }
+    Folder *f = &S.folders[S.folder_view.fi];
+    float px, py, pw, ph, pr, gx, gy, gh, btn_y;
+    int total_rows, vis_rows;
+    folder_view_layout(f, &px, &py, &pw, &ph, &pr, &gx, &gy, &gh, &total_rows, &vis_rows, &btn_y);
+    if (S.folder_view.zone == 0 && S.folder_view.focus >= 0 && S.folder_view.focus < f->n) {
+        int j = S.folder_view.focus;
+        *x = gx + (j % FO_COLS) * (TILE_W + GAP_X);
+        *y = gy + (j / FO_COLS - S.folder_view.scroll) * FO_ROW_H;
+        *w = TILE_W;
+        *h = TILE_H;
+        return;
+    }
+    *w = 240; *h = FO_BTN_H; *x = px + (pw - *w) / 2.0f; *y = btn_y;
+}
+
+static void draw_folder_view_tile(const Folder *f, int j, float gx, float gy, float gh, Uint8 ca)
+{
+    App *a = app_by_id(f->apps[j]);
+    if (!a || a->deleted) return;
+    int row = j / FO_COLS, col = j % FO_COLS;
+    float bx = gx + col * (TILE_W + GAP_X);
+    float by = gy + (row - S.folder_view.scroll) * FO_ROW_H;
+    int focused = !S.sheet.open && S.folder_view.zone == 0 && j == S.folder_view.focus;
+    float out = fmaxf(gy - by, by + TILE_H - (gy + gh));
+    float vis_k = 1.0f - fmaxf(out, 0.0f) / (TILE_H * 0.5f);
+    if (vis_k <= 0.01f) return;
+    if (vis_k > 1.0f) vis_k = 1.0f;
+    Uint8 ta = (Uint8)(ca * vis_k);
+
+    float k = j < 32 ? S.folder_view.tile_s[j] : 0.0f;
+    float sc = 1 + (FOCUS_SCALE - 1) * k;
+    int launching = S.folder_view.launching && j == S.folder_view.launch_item;
+    if (launching) {
+        float lt = (SDL_GetTicks() - S.folder_view.launch_at) / 1000.0f;
+        k = 1;
+        sc = lt < 2 ? FOCUS_SCALE - 0.015f + 0.015f * cosf(lt * 2 * (float)M_PI * 1.25f) : FOCUS_SCALE;
+    }
+    float w = TILE_W * sc, h = TILE_H * sc, rad = TILE_R * sc;
+    float x = bx - (w - TILE_W) / 2.0f, y = by - (h - TILE_H) / 2.0f - 4.0f * k;
+    if (S.folder_view.moving && focused && !S.reduce_motion) x += sinf(SDL_GetTicks() / 40.0f) * 2.0f;
+    if (k > 0.01f) {
+        float dx, dy;
+        sway(&dx, &dy);
+        x += dx * k;
+        y += dy * k;
+    }
+    draw_app_tile_face(a, x, y, w, h, rad, sc, k, ta, 0, 1.0f);
+    if (S.folder_view.moving && focused) r_shape(x, y, w, h, rad, 255, 255, 255, (Uint8)(220 * ta / 255), 2.5f, 1, 1);
+    if (S.folder_view.moving && focused) {
+        draw_move_badges(x, y, w, h, j > 0, j + 1 < f->n, j >= FO_COLS, j + FO_COLS < f->n);
+    }
+    if (focused) {
+        float p = hold_progress();
+        if (p > 0) {
+            float hw = w * 0.5f, hx = x + (w - hw) / 2.0f, hy = y + h + 8.0f;
+            r_shape(hx, hy, hw, 4, 2, 255, 255, 255, (Uint8)(60 * ta / 255), 0, 1, 1);
+            r_shape(hx, hy, hw * p, 4, 2, 255, 255, 255, (Uint8)(230 * ta / 255), 0, 1, 1);
+        }
+    }
+    if (k > 0.01f) {
+        ensure_label(a);
+        Tex *lt = launching && S.folder_view.launch_tex ? S.folder_view.launch_tex : a->label;
+        int lw = lt == a->label ? a->lw : S.folder_view.launch_w;
+        int lh = lt == a->label ? a->lh : S.folder_view.launch_h;
+        if (lt) draw_text(lt, lw, lh, bx + (TILE_W - lw) / 2.0f, by + TILE_H + 22.0f, (Uint8)(TEXT_STATIC * fminf(k, 1.0f) * ta / 255));
+    }
+}
+
+void folder_view_draw(void)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) return;
+    Folder *f = &S.folders[S.folder_view.fi];
+    float t = S.folder_view.t, tc = t < 0 ? 0 : t > 1 ? 1 : t;
+    if (!S.sheet.open) r_fill(0, 0, 0, (Uint8)(80 * tc));
+    float px, py, pw, ph, pr, gx, gy, gh, btn_y;
+    int total_rows, vis_rows;
+    folder_view_layout(f, &px, &py, &pw, &ph, &pr, &gx, &gy, &gh, &total_rows, &vis_rows, &btn_y);
+    S.folder_view.px = px; S.folder_view.py = py; S.folder_view.pw = pw; S.folder_view.ph = ph; S.folder_view.pr = pr;
+
+    float mx = S.folder_view.fx + (px - S.folder_view.fx) * t;
+    float my = S.folder_view.fy + (py - S.folder_view.fy) * t;
+    float mw = S.folder_view.fw + (pw - S.folder_view.fw) * t;
+    float mh = S.folder_view.fh + (ph - S.folder_view.fh) * t;
+    float r0 = fminf(S.folder_view.fw, S.folder_view.fh) / 2.0f;
+    float mr = r0 + (pr - r0) * t;
+    if (mw < 1 || mh < 1) return;
+    glass_shadow(mx, my, mw, mh, mr, 60, 24, 0.45f * tc);
+    Glass gl = { mx, my, mw, mh, mr, 1, tc, -0.6f, -0.8f, 0, 1, SHEET_TINT };
+    glass(&gl);
+
+    float c = (t - 0.55f) / 0.45f;
+    Uint8 ca = (Uint8)(255 * (c < 0 ? 0 : c > 1 ? 1 : c));
+    if (!ca) return;
+
+    /* Header: Folder name + app count */
+    static Tex *hdr_t, *cnt_t, *empty_t;
+    static int hdr_w, hdr_h, cnt_w, cnt_h, emp_w, emp_h, last_fi = -1, last_n = -1;
+    static char last_name[64];
+    static unsigned seen;
+    const char *fname = f->name[0] ? f->name : T("Folder");
+    if (lang_stale(&seen) || last_fi != S.folder_view.fi || last_n != f->n || strcmp(last_name, fname)) {
+        last_fi = S.folder_view.fi;
+        last_n = f->n;
+        snprintf(last_name, sizeof last_name, "%s", fname);
+        tex_free(&hdr_t); tex_free(&cnt_t); tex_free(&empty_t);
+        hdr_t = text_render(S.f_semi, 36, fname, (int)(pw - 2 * FO_PAD_X - 320), &hdr_w, &hdr_h);
+        char cbuf[128];
+        text_fmt(cbuf, sizeof cbuf, T("%d apps in this folder"), f->n);
+        cnt_t = text_render(S.f_medium, 22, cbuf, 340, &cnt_w, &cnt_h);
+        empty_t = text_render(S.f_medium, 24, T("Folder is empty"), 600, &emp_w, &emp_h);
+    }
+    draw_text(hdr_t, hdr_w, hdr_h, px + FO_PAD_X, py + FO_PAD_Y + (FO_HDR_H - hdr_h) / 2.0f, (Uint8)(TEXT_STATIC * ca / 255));
+    draw_text(cnt_t, cnt_w, cnt_h, px + pw - FO_PAD_X - cnt_w, py + FO_PAD_Y + (FO_HDR_H - cnt_h) / 2.0f, (Uint8)(TEXT_SECONDARY * ca / 255));
+
+    /* App tiles grid (unfocused first, focused on top) */
+    if (f->n == 0) {
+        if (empty_t) draw_text(empty_t, emp_w, emp_h, px + (pw - emp_w) / 2.0f, gy + (gh - emp_h) / 2.0f, (Uint8)(TEXT_SECONDARY * ca / 255));
+    } else {
+        for (int j = 0; j < f->n; j++) {
+            if (S.folder_view.zone == 0 && j == S.folder_view.focus) continue;
+            draw_folder_view_tile(f, j, gx, gy, gh, ca);
+        }
+        if (S.folder_view.zone == 0 && S.folder_view.focus >= 0 && S.folder_view.focus < f->n)
+            draw_folder_view_tile(f, S.folder_view.focus, gx, gy, gh, ca);
+    }
+
+    /* Hairline separator + bottom option buttons */
+    float div_y = btn_y - FO_BAR_GAP / 2.0f - 1.0f;
+    r_shape(px + FO_PAD_X, div_y, pw - 2 * FO_PAD_X, 2, 1, 255, 255, 255, (Uint8)(26 * ca / 255), 0, 1, 1);
+
+    FolderBtn btns[5];
+    int nb = folder_view_btns(f, btns);
+    Tex *bt[5];
+    int btw[5], bth[5];
+    float total_w = folder_btn_measure(btns, nb, pw - 2 * FO_PAD_X, bt, btw, bth);
+    float bx = px + (pw - total_w) / 2.0f;
+    for (int i = 0; i < nb; i++) {
+        int focused = !S.sheet.open && S.folder_view.zone == 1 && i == S.folder_view.focus;
+        float bw = btns[i].bw, rad = FO_BTN_H / 2.0f;
+        Uint8 lr, lg, lb, la;
+        if (focused) {
+            r_shadow(bx, btn_y, bw, FO_BTN_H, rad, 18, 8, 0.4f * ca / 255.0f);
+            r_shape(bx, btn_y, bw, FO_BTN_H, rad, 245, 245, 247, ca, 0, 1, 1);
+            lr = 28; lg = 28; lb = 30; la = ca;
+        } else {
+            r_shape(bx, btn_y, bw, FO_BTN_H, rad, 12, 12, 16, (Uint8)(95 * ca / 255), 0, 1, 1);
+            r_shape(bx, btn_y, bw, FO_BTN_H, rad, 255, 255, 255, (Uint8)(22 * ca / 255), 1.0f, 1, 1);
+            lr = lg = lb = 255; la = (Uint8)(TEXT_STATIC * ca / 255);
+        }
+        if (btns[i].destructive) {
+            static const Uint8 RED[2][3] = { { RED_ON_GLASS }, { RED_ON_WHITE } };
+            lr = RED[!!focused][0]; lg = RED[!!focused][1]; lb = RED[!!focused][2];
+        }
+        if (bt[i]) r_image(bt[i], bx + (bw - btw[i]) / 2.0f, btn_y + (FO_BTN_H - bth[i]) / 2.0f,
+                           (float)btw[i], (float)bth[i], lr, lg, lb, la, 0);
+        bx += bw + FO_BTN_GAP;
+    }
+    if (S.folder_view.moving && !S.sheet.open) draw_moving_hint(0);
+}
+
+static void folder_view_move_tile(int dx, int dy)
+{
+    Folder *f = &S.folders[S.folder_view.fi];
+    int n = f->n, i = S.folder_view.focus, next = i;
+    if (dx) {
+        next = i + dx;
+        if (next < 0 || next >= n) return;
+    }
+    if (dy > 0) {
+        next = i + FO_COLS;
+        if (next >= n) {
+            if ((n - 1) / FO_COLS > i / FO_COLS) next = n - 1;
+            else return;
+        }
+    } else if (dy < 0) {
+        next = i - FO_COLS;
+        if (next < 0) return;
+    }
+    if (next == i) return;
+    char moved[ID_LEN];
+    copy_id(moved, f->apps[i]);
+    if (next < i) memmove(&f->apps[next + 1], &f->apps[next], (size_t)(i - next) * ID_LEN);
+    else memmove(&f->apps[i], &f->apps[i + 1], (size_t)(next - i) * ID_LEN);
+    copy_id(f->apps[next], moved);
+    S.folder_view.focus = next;
+}
+
+int folder_view_key(SDL_Keycode k)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) return 0;
+    Folder *f = &S.folders[S.folder_view.fi];
+    FolderBtn btns[5];
+    int nb = folder_view_btns(f, btns);
+
+    if (k == WEBOS_KEY_BLUE) {
+        if (S.folder_view.moving) { S.folder_view.moving = 0; save_layout(); }
+        else if (S.folder_view.zone == 0 && f->n > 1) S.folder_view.moving = 1;
+        return 1;
+    }
+    if (k == WEBOS_KEY_YELLOW) {
+        if (!S.folder_view.moving && S.folder_view.zone == 0 && S.folder_view.focus < f->n)
+            open_folder_app_sheet(S.folder_view.fi, f->apps[S.folder_view.focus]);
+        return 1;
+    }
+    if (is_back(k)) {
+        if (S.folder_view.moving) { S.folder_view.moving = 0; save_layout(); }
+        else folder_view_dismiss();
+        return 1;
+    }
+    if (S.folder_view.moving) {
+        if (k == SDLK_LEFT) folder_view_move_tile(-1, 0);
+        else if (k == SDLK_RIGHT) folder_view_move_tile(1, 0);
+        else if (k == SDLK_UP) folder_view_move_tile(0, -1);
+        else if (k == SDLK_DOWN) folder_view_move_tile(0, 1);
+        return 1;
+    }
+    if (S.folder_view.zone == 0) {
+        int i = S.folder_view.focus, n = f->n;
+        if (k == SDLK_LEFT && i > 0 && (i - 1) / FO_COLS == i / FO_COLS) S.folder_view.focus = i - 1;
+        else if (k == SDLK_RIGHT && i + 1 < n && (i + 1) / FO_COLS == i / FO_COLS) S.folder_view.focus = i + 1;
+        else if (k == SDLK_UP && i >= FO_COLS) S.folder_view.focus = i - FO_COLS;
+        else if (k == SDLK_DOWN) {
+            if (i + FO_COLS < n) S.folder_view.focus = i + FO_COLS;
+            else if (n > 0 && (n - 1) / FO_COLS > i / FO_COLS) S.folder_view.focus = n - 1;
+            else {
+                int col = i % FO_COLS;
+                S.folder_view.zone = 1;
+                S.folder_view.focus = (col * nb) / FO_COLS;
+                if (S.folder_view.focus >= nb) S.folder_view.focus = nb - 1;
+            }
+        }
+        return 1;
+    }
+    if (k == SDLK_LEFT && S.folder_view.focus > 0) S.folder_view.focus--;
+    else if (k == SDLK_RIGHT && S.folder_view.focus + 1 < nb) S.folder_view.focus++;
+    else if (k == SDLK_UP && f->n > 0) {
+        int row_start = ((f->n - 1) / FO_COLS) * FO_COLS;
+        int col = (S.folder_view.focus * FO_COLS) / nb;
+        int target = row_start + col;
+        if (target >= f->n) target = f->n - 1;
+        S.folder_view.zone = 0;
+        S.folder_view.focus = target;
+    }
+    return 1;
+}
+
+void folder_view_ok(void)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) return;
+    Folder *f = &S.folders[S.folder_view.fi];
+    if (S.folder_view.moving) {
+        S.folder_view.moving = 0;
+        save_layout();
+        return;
+    }
+    if (S.folder_view.zone == 0) {
+        if (S.folder_view.focus < 0 || S.folder_view.focus >= f->n) return;
+        App *a = app_by_id(f->apps[S.folder_view.focus]);
+        if (!a || (S.folder_view.launching && SDL_GetTicks() - S.folder_view.launch_at < 3000)) return;
+        launch(a->id, NULL);
+        char msg[200];
+        text_fmt(msg, sizeof msg, T("Opening %s\xE2\x80\xA6"), a->title);
+        tex_free(&S.folder_view.launch_tex);
+        S.folder_view.launch_tex = text_render(S.f_medium, 26, msg, TILE_W + 60, &S.folder_view.launch_w, &S.folder_view.launch_h);
+        S.folder_view.launching = 1;
+        S.folder_view.launch_item = S.folder_view.focus;
+        S.folder_view.launch_at = SDL_GetTicks();
+        return;
+    }
+    FolderBtn btns[5];
+    int nb = folder_view_btns(f, btns);
+    if (S.folder_view.focus < 0 || S.folder_view.focus >= nb) return;
+    FolderBtn b = btns[S.folder_view.focus];
+    if (b.act == ACT_CANCEL) folder_view_dismiss();
+    else run_action(b.act, b.arg, NULL);
+}
+
+void folder_view_long_ok(void)
+{
+    if (!S.folder_view.open || S.folder_view.moving || S.folder_view.zone != 0) return;
+    Folder *f = &S.folders[S.folder_view.fi];
+    if (S.folder_view.focus < 0 || S.folder_view.focus >= f->n) return;
+    open_folder_app_sheet(S.folder_view.fi, f->apps[S.folder_view.focus]);
+}
+
+int folder_view_pointer(int mx, int my, int apply, int *outside)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) {
+        if (outside) *outside = 1;
+        return 0;
+    }
+    Folder *f = &S.folders[S.folder_view.fi];
+    float px, py, pw, ph, pr, gx, gy, gh, btn_y;
+    int total_rows, vis_rows;
+    folder_view_layout(f, &px, &py, &pw, &ph, &pr, &gx, &gy, &gh, &total_rows, &vis_rows, &btn_y);
+    int out = mx < px || mx > px + pw || my < py || my > py + ph;
+    if (outside) *outside = out;
+    if (out) return 0;
+    if (S.folder_view.moving) return 1;
+
+    if (f->n > 0 && my >= gy && my < gy + gh) {
+        for (int j = 0; j < f->n; j++) {
+            float bx = gx + (j % FO_COLS) * (TILE_W + GAP_X);
+            float by = gy + (j / FO_COLS - S.folder_view.scroll) * FO_ROW_H;
+            if (by + TILE_H < gy || by > gy + gh) continue;
+            if (mx >= bx && mx < bx + TILE_W && my >= by && my < by + TILE_H) {
+                if (apply) {
+                    S.folder_view.zone = 0;
+                    S.folder_view.focus = j;
+                    float dx = mx - (bx + TILE_W / 2.0f), dy = my - (by + TILE_H / 2.0f);
+                    float l = sqrtf(dx * dx + dy * dy);
+                    if (l > 8) { S.ptr_x = dx / l; S.ptr_y = dy / l; S.ptr_at = SDL_GetTicks(); }
+                }
+                return 1;
+            }
+        }
+    }
+
+    FolderBtn btns[5];
+    int nb = folder_view_btns(f, btns);
+    if (my >= btn_y && my < btn_y + FO_BTN_H) {
+        float total_w = folder_btn_measure(btns, nb, pw - 2 * FO_PAD_X, NULL, NULL, NULL);
+        float bx = px + (pw - total_w) / 2.0f;
+        for (int i = 0; i < nb; i++) {
+            if (mx >= bx && mx < bx + btns[i].bw) {
+                if (apply) { S.folder_view.zone = 1; S.folder_view.focus = i; }
+                return 1;
+            }
+            bx += btns[i].bw + FO_BTN_GAP;
+        }
+    }
+    return 0;
+}
+
+void folder_view_wheel(int dir)
+{
+    if (!S.folder_view.open || S.folder_view.fi < 0 || S.folder_view.fi >= S.nfolders) return;
+    Folder *f = &S.folders[S.folder_view.fi];
+    int total_rows = f->n > 0 ? (f->n + FO_COLS - 1) / FO_COLS : 0;
+    if (S.folder_view.zone == 0 && f->n > 0) {
+        int next = S.folder_view.focus + (dir > 0 ? FO_COLS : -FO_COLS);
+        if (next >= 0 && next < f->n) S.folder_view.focus = next;
+        else if (total_rows > FO_VIS_ROWS) {
+            int ns = S.folder_view.scroll_row + (dir > 0 ? 1 : -1);
+            if (ns >= 0 && ns <= total_rows - FO_VIS_ROWS) S.folder_view.scroll_row = ns;
+        }
+    }
+}
+
+void folder_add_app_sheet(int fi)
+{
+    if (fi < 0 || fi >= S.nfolders) return;
+    Folder *f = &S.folders[fi];
+    sheet_open(T("Add App"));
+    int added = 0;
+    for (int i = 0; i < S.nitems && S.sheet.n < MAX_SHEET - 1; i++) {
+        App *a = item_app(i);
+        if (!a || a->deleted) continue;
+        int n = S.sheet.n;
+        sheet_add(a->title, ACT_FOLDER_PUT, fi, 0);
+        if (S.sheet.n > n) copy_id(S.sheet.it[n].id, a->id);
+        added++;
+    }
+    if (!added) sheet_body(T("No apps to add"));
+    sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
+    (void)f;
+}
+
+void open_folder_app_sheet(int fi, const char *app_id)
+{
+    App *a = app_by_id(app_id);
+    if (!a || fi < 0 || fi >= S.nfolders) return;
+    sheet_open(a->title);
+    sheet_add_app(T("Open"), ACT_LAUNCH_ID, a->id, 0);
+    sheet_add(T("Move"), ACT_FOLDER_MOVE, fi, 0);
+    int n = S.sheet.n;
+    sheet_add(T("Remove from Folder"), ACT_FOLDER_REMOVE_APP, fi, 0);
+    if (S.sheet.n > n) copy_id(S.sheet.it[n].id, a->id);
+    sheet_add(T("Hide App"), ACT_HIDE, 0, 0);
+    if (a->removable) sheet_add_app(T("Delete App"), ACT_DELETE_ASK, a->id, 1);
+    sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
 }
 
 /* ------------------------------------------------------------------ 2. Home Wallpaper */

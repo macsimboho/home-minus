@@ -162,6 +162,7 @@ void go_offscreen(void)
     S.keys_until = 0;
     sw_reset(); /* an app opened from it is in front now */
     S.launching = 0;
+    S.folder_view.launching = 0;
     snd_suspend();
     if (S.away) {
         ready_home();
