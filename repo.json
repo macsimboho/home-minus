@@ -1,38 +1,38 @@
-﻿{
-    "packages":  [
-                     {
-                         "id":  "com.github.pbalazaar.homeplus",
-                         "description":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
-                         "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/icon.png",
-                         "shortDescription":  "\u003cp\u003eA tvOS-style home screen for rooted LG TVs, in a Liquid Glass look\u003c/p\u003e\u003cp\u003eCustom fork (home-minus): Energy Saving Off-Auto-Max, Aspect Ratio switcher, LG Quick Settings tile, Eye Comfort fix, webOS 6 root luna-send fallback, Ukrainian locale.\u003c/p\u003e",
-                         "title":  "Home+ (home-minus)",
-                         "manifest":  {
-                                          "id":  "com.github.pbalazaar.homeplus",
-                                          "version":  "0.37.0",
-                                          "type":  "native",
-                                          "title":  "Home+",
-                                          "appDescription":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
-                                          "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
-                                          "sourceUrl":  "https://github.com/macsimboho/home-minus",
-                                          "rootRequired":  true,
-                                          "ipkUrl":  "com.github.pbalazaar.homeplus_0.37.0_all.ipk",
-                                          "ipkSize":  1354372,
-                                          "ipkHash":  {
-                                                          "sha256":  "6f7ba88230766677dc0c962a932e98d3f9c469e79ca706e95e04a6fe233bcb8a"
-                                                      }
-                                      },
-                         "version":  "0.37.0",
-                         "manifestUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus.manifest.json",
-                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.pbalazaar.homeplus_0.37.0_all.ipk",
-                         "ipkHash":  {
-                                         "sha256":  "6f7ba88230766677dc0c962a932e98d3f9c469e79ca706e95e04a6fe233bcb8a"
-                                     }
-                     }
-                 ],
-    "paging":  {
-                   "maxPage":  1,
-                   "itemsTotal":  1,
-                   "page":  1,
-                   "count":  1
-               }
+{
+  "packages": [
+    {
+      "id": "com.github.macsimboho.homemax",
+      "description": "Home Max: a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look",
+      "iconUri": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/icon.png",
+      "shortDescription": "<p>Home Max — a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look.</p><p>Personalized YouTube (TV OAuth FYP &amp; Subscriptions), Browser/Chromium bookmarks, Folders, Search, Weather, custom wallpapers/screensavers, Energy Saving &amp; Aspect Ratio quick toggles, Boot-First &amp; RAM trim, Ukrainian locale.</p>",
+      "title": "Home Max",
+      "manifest": {
+        "id": "com.github.macsimboho.homemax",
+        "version": "0.38.0",
+        "type": "native",
+        "title": "Home Max",
+        "appDescription": "Home Max: a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look",
+        "iconUri": "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
+        "sourceUrl": "https://github.com/macsimboho/home-minus",
+        "rootRequired": true,
+        "ipkUrl": "com.github.macsimboho.homemax_0.38.0_all.ipk",
+        "ipkSize": 1355398,
+        "ipkHash": {
+          "sha256": "05180c348b0573aecd8c654fb1a5586b2cb3a01f647e39025975d330c63b7d7f"
+        }
+      },
+      "version": "0.38.0",
+      "manifestUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax.manifest.json",
+      "ipkUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax_0.38.0_all.ipk",
+      "ipkHash": {
+        "sha256": "05180c348b0573aecd8c654fb1a5586b2cb3a01f647e39025975d330c63b7d7f"
+      }
+    }
+  ],
+  "paging": {
+    "maxPage": 1,
+    "itemsTotal": 1,
+    "page": 1,
+    "count": 1
+  }
 }
