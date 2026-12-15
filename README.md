@@ -2,15 +2,47 @@
   <img src="docs/banner.jpg" alt="Home+ on an LG TV: what's popular on Prime Video with Full Top Shelf Details over the dock's apps as clear glass tiles" width="100%">
 </p>
 
-# Home+
+# Home+ (`home-minus` fork)
 
-[![Latest release](https://img.shields.io/github/v/release/pbalazaar/home-plus)](https://github.com/pbalazaar/home-plus/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/pbalazaar/home-plus/ci.yml?branch=main&label=CI)](https://github.com/pbalazaar/home-plus/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/pbalazaar/home-plus)](LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/pbalazaar/home-plus/total)](https://github.com/pbalazaar/home-plus/releases)
+[![Latest release](https://img.shields.io/github/v/release/macsimboho/home-minus)](https://github.com/macsimboho/home-minus/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/macsimboho/home-minus/ci.yml?branch=main&label=CI)](https://github.com/macsimboho/home-minus/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/macsimboho/home-minus)](LICENSE)
 [![Platform: rooted LG webOS TVs](https://img.shields.io/badge/platform-rooted%20LG%20webOS%20TVs-blue)](#requirements)
 
-**A home screen replacement for rooted LG webOS TVs.** Set as your home screen, it's there after the TV starts, the Home button goes to it, and closing an app comes back to it. Its Control Center handles the settings you change every day, and it shows no ads. tvOS-style, in a Liquid Glass look, with Continue Watching from Plex, Jellyfin, Emby and Stremio. Free and open source.
+**An enhanced personal fork of [Home+](https://github.com/pbalazaar/home-plus) for rooted LG webOS TVs.** Set as your home screen, it's there after the TV starts, the Home button goes to it, and closing an app comes back to it. Its Control Center handles the settings you change every day, and it shows no ads. tvOS-style, in a Liquid Glass look, with Continue Watching (Plex, Jellyfin, Emby, Stremio), personalized YouTube (FYP & Subscriptions), Browser/Chromium bookmarks, Folders, Search, Weather, and system/RAM tuning tools. Free and open source.
+
+> **Homebrew Channel repo URL for this fork:** `https://macsimboho.github.io/home-minus/repo.json`
+
+## What’s New in `home-minus`
+
+Compared to upstream Home+, this fork adds and refines:
+
+- **Personalized YouTube Top Shelf (No Cloud Keys Needed):**
+  - Built-in **YouTube TV OAuth Device Flow** (`TVHTML5`) + InnerTube **For You (FYP) & Subscriptions** feed interleaved in YouTube’s Top Shelf (plus custom Google Cloud Data API v3 fallback).
+  - Works with both standard YouTube and **YouTube AdFree** (`youtube.leanback.v4`, launching videos directly via `v=$CONTENTID`).
+  - **Framed 16:9 Preview Card + Ambient Backdrop:** renders crisp `760×428` rounded preview cards on the right over a soft blurred ambient backdrop generated from the same thumbnail (zero extra downloads).
+  - **720p Previews Toggle:** upgrades YouTube thumbnails to `maxresdefault.jpg` with automatic fallback (`Settings → General → High-Quality Previews (720p)`, ON by default).
+- **Web Browser & Chromium Integration:**
+  - Top Shelf **Recent & Bookmarks** carousel reading bookmarks and recent history from LG Web Browser and `io.github.sarahahzub.chromium`, with blurred favicon ambient covers and site badges.
+- **Control Center Enhancements & webOS 6 Fixes:**
+  - Added **Energy Saving** (`Off` / `Auto` / `Max` cycle), **Aspect Ratio** switcher (`Original / 16:9 / 4:3 / Just Scan`), and **LG Quick Settings** tile.
+  - Fixed **Eye Comfort** toggle state and application on non-OLED LCD TVs, plus root `/usr/bin/luna-send` fallback when LS2 returns `Access denied`.
+  - Customizable Control Center layout (**order, size, visibility** toggles in Settings), frosted slate glass for legibility over bright video, **All Settings** tile, larger **Inputs** list (with Live TV placed after HDMI inputs), and cleaner Sleep Timer steps.
+- **Home Screen Folders, Search, Reordering & Wallpapers:**
+  - **App Folders:** create, rename, and organize apps into custom folders directly on the home screen.
+  - **Unified Search:** one-step on-screen keyboard and phone QR search across apps/content, plus direct **Search in YouTube** (`SearchContent`).
+  - **Flexible Grid & Navigation:** move app tiles freely left/right across the grid, smooth unified dock expansion animation, and clean cursor landing onto narrower bottom rows.
+  - **Custom Wallpapers & Screensavers:** built-in presets (`Aurora`, `Midnight`, `Sunset`, `Mystify`, `Geometry`) + local Wi-Fi QR upload server from your phone with adjustable background dimming.
+- **Top Bar Widgets & Visual Polish:**
+  - **Clickable Weather Widget** in the top bar with multi-day forecast sheet, vector weather icons, and phone QR city search.
+  - **TV Status & Devices** panel (USB storage, Bluetooth device connect/disconnect, and notifications).
+  - **Bottom-right Remote Prompts** with authentic LG button icons and synced arc-progress indicator for Hold-OK actions.
+  - Reorganized **Two-Pane Settings** with pill switches (instant OK toggle, Left arrow steps back to categories).
+- **System, Memory, Time Sync & Non-OLED Care:**
+  - **Non-OLED Auto-Gating:** automatically detects LCD/non-OLED TVs and disables/hides OLED-only settings (Pixel Shift, OLED Brightness).
+  - **Safe Root Memory & Service Trim (`Settings → System & Memory`):** **System Status** & **1-click RAM cleaner**, **Free Stock Home RAM** (suppresses background LG Home while Home+ is active), **System Trim** (stops preloader/telemetry and tunes `dm_eswap`/zram), and toggles for **Background AirPlay**, **Live TV Guide (EPG)**, **ThinQ IoT Client**, and **Restart Service**.
+  - **Automatic Network Time Sync:** periodically verifies and syncs system clock from the network on startup and on demand, plus locale-aware 12/24-hour clock default during initial setup.
+- **Ukrainian (`uk`) Localization:** complete, natural Ukrainian translation across launcher, Settings, Control Center, Top Shelf, and weather/system screens.
 
 > **Can I use it?**
 > - Your LG TV is **rooted** and has the [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel). Most current LG firmware can't be rooted; the Homebrew Channel's page explains how to check yours.
