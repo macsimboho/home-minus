@@ -424,10 +424,11 @@ void parse_featured(const char *json, App *a)
     int n = cJSON_GetArraySize(arr), trending = o && !strcmp(jstr(o, "kind"), "trending");
     int recommended = o && !strcmp(jstr(o, "kind"), "recommendations");
     int subscriptions = o && !strcmp(jstr(o, "kind"), "subscriptions");
+    int fyp = o && !strcmp(jstr(o, "kind"), "fyp");
     int web = o && !strcmp(jstr(o, "kind"), "web");
     a->feat = n > 0 ? 2 : 3;
     a->feat_recs = (recommended || web) && n > 0;
-    a->feat_subs = subscriptions && n > 0;
+    a->feat_subs = (subscriptions || fyp) && n > 0;
     if (n == 0 && rail_for(a)) S.rail_source = SRC_NONE, rail_clear(); /* (asked again, and none now: its own page) */
     if (n > 0 && a == shelf_app()) {
         char heading[ID_LEN + 96], name[ID_LEN];
@@ -435,10 +436,11 @@ void parse_featured(const char *json, App *a)
         if (trending) text_fmt(heading, sizeof heading, T("Trending Now"));
         else if (recommended) text_fmt(heading, sizeof heading, T("Recommended on %s"), name);
         else if (subscriptions) text_fmt(heading, sizeof heading, T("From Your Subscriptions"));
+        else if (fyp) text_fmt(heading, sizeof heading, T("For You on %s"), name);
         else if (web) text_fmt(heading, sizeof heading, T("Recent & Bookmarks"));
         else text_fmt(heading, sizeof heading, T("Popular on %s"), name);
         rail_fill(arr, SRC_FEATURED, a->id, heading, name,
-                  web ? OPENS_SITE : recommended ? OPENS_TITLE : subscriptions ? OPENS_VIDEO : OPENS_APP);
+                  web ? OPENS_SITE : recommended ? OPENS_TITLE : (subscriptions || fyp) ? OPENS_VIDEO : OPENS_APP);
         S.rail_trending = trending;
     }
     cJSON_Delete(o);

@@ -1949,8 +1949,8 @@ async function apiApps() {
 }
 
 const trakt = require('./trakt')({ readConfig, writeConfig, log });
-// New videos from the owner's YouTube subscriptions, for YouTube's Top Shelf (their own Google client)
-const youtube = require('./youtube')({ readConfig, writeConfig, log, emit });
+// Personalized YouTube (FYP + Subscriptions via TV OAuth, or Data API v3 with owner's Google client)
+const youtube = require('./youtube')({ readConfig, writeConfig, log, emit, builtInTv: true, locale: () => lang.tag(), region: () => tvRegion() });
 youtube.start();
 
 // The TV's store country (LG's, which matches the apps it offers): TMDB's region.

@@ -17,18 +17,29 @@
  */
 'use strict';
 
-const { URLSearchParams } = require('url');
+const http = require('http');
+const https = require('https');
+const { URL, URLSearchParams } = require('url');
 const { tr, tn } = require('./lang');
-const { requestJSON } = require('./net');
+const { requestJSON, requestOptions } = require('./net');
 
 const APP = 'youtube.leanback.v4';
 const OAUTH = process.env.HOMEPLUS_GOOGLE_OAUTH || 'https://oauth2.googleapis.com';
 const API = process.env.HOMEPLUS_YOUTUBE_API || 'https://www.googleapis.com/youtube/v3';
 const SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+const TV_OAUTH = process.env.HOMEPLUS_YOUTUBE_TV_OAUTH || 'https://www.youtube.com/o/oauth2';
+const TV_URL = process.env.HOMEPLUS_YOUTUBE_TV_URL || 'https://www.youtube.com/tv';
+const INNERTUBE = process.env.HOMEPLUS_YOUTUBE_INNERTUBE || 'https://www.youtube.com/youtubei/v1';
+const TV_CLIENT_ID = '861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com';
+const TV_CLIENT_SECRET = 'SboVhoG9s0rNafixCSGGKXAT';
+const TV_SCOPE = 'http://gdata.youtube.com https://www.googleapis.com/auth/youtube';
+const TV_UA = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/94.0.4606.128 Safari/537.36 WebAppManager';
+const TV_FALLBACK_VER = '7.20261213.19.00';
 const CLIENT_ID = /^[\w.-]+\.apps\.googleusercontent\.com$/;
 const CHANNEL = /^UC[\w-]{22}$/, VIDEO = /^[\w-]{11}$/;
 const MAX_CHANNELS = 200, PER_CHANNEL = 3, MAX_ITEMS = 15, PARALLEL = 6;
 const DAY_MS = 24 * 3600 * 1000, SUBS_MS = 6 * 3600 * 1000, FEED_MIN_MS = 30 * 60 * 1000, RETRY_MS = 10 * 60 * 1000;
+const TV_CFG_MS = 6 * 3600 * 1000;
 const DAILY_UNITS = 7000; /* of the project's 10,000 */
 const SHORT_S = 60, MAYBE_SHORT_S = 180; /* a Short is up to 3 minutes */
 const UNREADABLE = ['playlistItemsNotAccessible', 'playlistOperationUnsupported']; /* a list's own refusals */
@@ -37,9 +48,142 @@ const FIRST_WAIT_MS = 5000, WARM_MS = 30 * 1000;
 const form = (fields) => new URLSearchParams(fields).toString();
 
 // Google's OAuth endpoints take a form and answer JSON
-function oauth(path, fields) {
-  return requestJSON('POST', OAUTH + path, { body: form(fields), timeout: 15000,
+function oauth(path, fields, base = OAUTH) {
+  return requestJSON('POST', base + path, { body: form(fields), timeout: 15000,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+}
+
+function fetchText(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    let u;
+    try { u = new URL(url); } catch (e) { reject(e); return; }
+    const mod = u.protocol === 'https:' ? https : u.protocol === 'http:' ? http : null;
+    if (!mod) { reject(new Error(`unsupported URL: ${url}`)); return; }
+    const req = mod.request(requestOptions(u, { method: 'GET', headers, timeout: 10000 }), (res) => {
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { if (buf.length < 1024 * 1024) buf += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text: buf }));
+    });
+    req.on('timeout', () => req.destroy(new Error(`timed out: ${u.host}`)));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function parseClockDuration(text) {
+  const parts = String(text || '').trim().split(':').map(Number);
+  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  return parts.reduce((acc, n) => acc * 60 + n, 0);
+}
+
+function runsText(v) {
+  if (!v) return '';
+  if (typeof v.simpleText === 'string') return v.simpleText.trim();
+  if (typeof v.content === 'string') return v.content.trim();
+  if (Array.isArray(v.runs)) return v.runs.map((r) => (r && r.text) || '').join('').trim();
+  return '';
+}
+
+function bestThumb(thumbs, videoId) {
+  const list = Array.isArray(thumbs) ? thumbs.filter((t) => t && typeof t.url === 'string') : [];
+  let url = '';
+  let bestW = -1;
+  for (const t of list) {
+    let u = t.url.startsWith('//') ? `https:${t.url}` : t.url;
+    if (!/^https:\/\//.test(u)) continue;
+    const w = Number(t.width) || 0;
+    if (w >= bestW) { bestW = w; url = u; }
+  }
+  return url || (VIDEO.test(videoId) ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '');
+}
+
+function extractInnerTubeVideos(root, sourceLabel) {
+  const out = [];
+  const seen = new Set();
+  function pushVideo(v) {
+    if (!v || !VIDEO.test(v.id || '') || seen.has(v.id) || v.isShort) return;
+    if (v.seconds > 0 && v.seconds <= SHORT_S) return;
+    seen.add(v.id);
+    out.push(v);
+  }
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+
+    if (node.tileRenderer && typeof node.tileRenderer === 'object') {
+      const t = node.tileRenderer;
+      const we = t.onSelectCommand && t.onSelectCommand.watchEndpoint;
+      const re = t.onSelectCommand && t.onSelectCommand.reelWatchEndpoint;
+      const id = (we && we.videoId) || '';
+      const header = t.header && t.header.tileHeaderRenderer;
+      const meta = t.metadata && t.metadata.tileMetadataRenderer;
+      const overlays = (header && header.thumbnailOverlays) || [];
+      let sec = 0, isLive = false, isShort = !!re || t.style === 'TILE_STYLE_YPC_SHORTS';
+      for (const ov of overlays) {
+        const ts = ov && ov.thumbnailOverlayTimeStatusRenderer;
+        if (!ts) continue;
+        if (ts.style === 'SHORTS') isShort = true;
+        if (ts.style === 'LIVE') isLive = true;
+        const txt = runsText(ts.text);
+        if (/shorts/i.test(txt)) isShort = true;
+        else if (!sec) sec = parseClockDuration(txt);
+      }
+      const lines = Array.isArray(meta && meta.lines) ? meta.lines.map((l) => {
+        const items = l && l.lineRenderer && Array.isArray(l.lineRenderer.items) ? l.lineRenderer.items : [];
+        return items.map((i) => runsText(i && i.lineItemRenderer && i.lineItemRenderer.text)).filter(Boolean).join(' · ');
+      }).filter(Boolean) : [];
+      const title = runsText(meta && meta.title);
+      if (id && title && !isLive) {
+        pushVideo({
+          id,
+          title,
+          channel: lines[0] || '',
+          published: lines[1] || '',
+          seconds: sec,
+          isShort,
+          sourceLabel,
+          picture: bestThumb(header && header.thumbnail && header.thumbnail.thumbnails, id)
+        });
+      }
+      return;
+    }
+
+    const gr = node.gridVideoRenderer || node.videoRenderer || node.compactVideoRenderer;
+    if (gr && typeof gr === 'object') {
+      const id = gr.videoId || '';
+      const title = runsText(gr.title);
+      const ov = Array.isArray(gr.thumbnailOverlays) ? gr.thumbnailOverlays : [];
+      let sec = parseClockDuration(runsText(gr.lengthText)), isShort = !!(gr.navigationEndpoint && gr.navigationEndpoint.reelWatchEndpoint);
+      let isLive = false;
+      for (const o of ov) {
+        const ts = o && o.thumbnailOverlayTimeStatusRenderer;
+        if (!ts) continue;
+        if (ts.style === 'SHORTS') isShort = true;
+        if (ts.style === 'LIVE') isLive = true;
+        if (!sec) sec = parseClockDuration(runsText(ts.text));
+      }
+      const channel = runsText(gr.ownerText || gr.shortBylineText || gr.longBylineText);
+      const published = runsText(gr.publishedTimeText) || runsText(gr.shortViewCountText);
+      if (id && title && !isLive) {
+        pushVideo({
+          id,
+          title,
+          channel,
+          published,
+          seconds: sec,
+          isShort,
+          sourceLabel,
+          picture: bestThumb(gr.thumbnail && gr.thumbnail.thumbnails, id)
+        });
+      }
+      return;
+    }
+
+    for (const k of Object.keys(node)) walk(node[k]);
+  }
+  walk(root);
+  return out;
 }
 
 // resolves with what the promise gives, or with nothing once ms go by (the promise carries on)
@@ -124,18 +268,25 @@ async function each(list, fn) {
   return out;
 }
 
-module.exports = function createYouTube({ readConfig, writeConfig, log, emit = () => {} }) {
-  let pending = null; /* { code, url, device, expiresAt, interval }: a code on show */
+module.exports = function createYouTube({ readConfig, writeConfig, log, emit = () => {}, builtInTv = false, locale = () => 'en', region = async () => 'US' }) {
+  let pending = null; /* { code, url, device, expiresAt, interval, mode, clientId, secret, oauthBase }: a code on show */
   let pollTimer = null, error = '';
   let renewing = null; /* a new access token on its way */
   let signIn = 0; /* which sign-in it is: what comes after it's forgotten (a renewal, a list) isn't kept */
   let subs = { at: 0, ids: [] };
-  let feed = { at: 0, videos: null, cost: 0 }; /* videos: [{ id, title, channel, description, seconds, at, picture }] */
+  let feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions' }; /* videos: [{ id, title, channel, description, seconds, at, note, picture }] */
+  let tvCfg = { at: 0, apiKey: '', clientVersion: TV_FALLBACK_VER };
   let fetching = null, failedAt = 0;
 
   const creds = () => {
     const cfg = readConfig();
-    return { cfg, clientId: cfg.youtubeClientId || '', secret: cfg.youtubeClientSecret || '' };
+    if (cfg.youtubeClientId && cfg.youtubeClientSecret) {
+      return { cfg, mode: 'custom', clientId: cfg.youtubeClientId, secret: cfg.youtubeClientSecret, oauthBase: OAUTH, scope: SCOPE };
+    }
+    if (builtInTv) {
+      return { cfg, mode: 'tv', clientId: TV_CLIENT_ID, secret: TV_CLIENT_SECRET, oauthBase: TV_OAUTH, scope: TV_SCOPE };
+    }
+    return { cfg, mode: 'none', clientId: '', secret: '', oauthBase: OAUTH, scope: SCOPE };
   };
 
   function status() {
@@ -151,8 +302,9 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     delete cfg.youtubeAccess;
     delete cfg.youtubeRefresh;
     delete cfg.youtubeExpires;
+    delete cfg.youtubeAuthMode;
     subs = { at: 0, ids: [] };
-    feed = { at: 0, videos: null, cost: 0 };
+    feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions' };
   }
 
   function setup(clientId, secret) {
@@ -160,7 +312,7 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     if (!CLIENT_ID.test(id)) throw new Error(tn('That isn’t a Google OAuth Client ID: one ends in .apps.googleusercontent.com'));
     if (!s) throw new Error(tn('YouTube needs the client’s secret too'));
     const cfg = readConfig(), was = !!cfg.youtubeAccess;
-    if (cfg.youtubeClientId !== id) forget(cfg); /* another client's sign-in is no good with this one */
+    if (cfg.youtubeClientId !== id || cfg.youtubeAuthMode === 'tv') forget(cfg); /* another client's sign-in is no good with this one */
     cfg.youtubeClientId = id;
     cfg.youtubeClientSecret = s;
     writeConfig(cfg);
@@ -169,11 +321,12 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     return status();
   }
 
-  function saveTokens(t) {
+  function saveTokens(t, mode) {
     const cfg = readConfig();
     cfg.youtubeAccess = t.access_token;
     if (t.refresh_token) cfg.youtubeRefresh = t.refresh_token;
     cfg.youtubeExpires = Date.now() + (Number(t.expires_in) || 3600) * 1000;
+    if (mode) cfg.youtubeAuthMode = mode;
     writeConfig(cfg);
   }
 
@@ -187,7 +340,7 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
   }
 
   async function startDevice() {
-    const { clientId, secret } = creds();
+    const { mode, clientId, secret, oauthBase, scope } = creds();
     clearTimeout(pollTimer);
     pending = null;
     error = '';
@@ -197,7 +350,7 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     }
     let r;
     try {
-      r = await oauth('/device/code', { client_id: clientId, scope: SCOPE });
+      r = await oauth('/device/code', { client_id: clientId, scope }, oauthBase);
     } catch (e) {
       error = tr('Couldn’t reach Google: %s', e.message);
       log('youtube: Couldn’t reach Google:', e.message);
@@ -211,30 +364,30 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     }
     pending = { code: String(d.user_code), url: String(d.verification_url || 'https://www.google.com/device').replace(/^https?:\/\/(www\.)?/, ''),
       device: d.device_code, expiresAt: Date.now() + (Number(d.expires_in) || 1800) * 1000,
-      interval: Number(d.interval) > 0 ? Number(d.interval) : 5 };
+      interval: Number(d.interval) > 0 ? Number(d.interval) : 5, mode, clientId, secret, oauthBase };
     log('youtube: sign-in code issued');
-    poll(pending, clientId, secret);
+    poll(pending);
     return status();
   }
 
   // asks Google whether the code was entered, every interval, until it was, or was turned down, or expired
-  function poll(p, clientId, secret) {
+  function poll(p) {
     pollTimer = setTimeout(async () => {
       if (pending !== p) return; /* (another sign-in since) */
       if (Date.now() > p.expiresAt) { pending = null; return; }
       let r = null;
       try {
-        r = await oauth('/token', { client_id: clientId, client_secret: secret, device_code: p.device,
-          grant_type: 'urn:ietf:params:oauth:grant-type:device_code' });
+        r = await oauth('/token', { client_id: p.clientId, client_secret: p.secret, device_code: p.device,
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }, p.oauthBase);
       } catch (e) {
         log('youtube: poll error', e.message);
       }
       if (pending !== p) return;
       const j = (r && r.json) || {};
       if (r && r.status === 200 && j.access_token) {
-        saveTokens(j);
+        saveTokens(j, p.mode);
         pending = null;
-        log('youtube: connected');
+        log('youtube: connected (' + p.mode + ')');
         refresh().catch(() => {}); /* its Top Shelf, now */
         return;
       }
@@ -247,7 +400,7 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
         log('youtube: sign-in ended:', r.status, j.error || '');
         return;
       }
-      poll(p, clientId, secret);
+      poll(p);
     }, p.interval * 1000);
   }
 
@@ -267,17 +420,24 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     return e;
   }
 
+  function authFor(cfg) {
+    if (cfg.youtubeAuthMode === 'tv' || (builtInTv && !cfg.youtubeClientId)) {
+      return { mode: 'tv', clientId: TV_CLIENT_ID, secret: TV_CLIENT_SECRET, oauthBase: TV_OAUTH };
+    }
+    return { mode: 'custom', clientId: cfg.youtubeClientId || '', secret: cfg.youtubeClientSecret || '', oauthBase: OAUTH };
+  }
+
   async function renew() {
-    const { cfg, clientId, secret } = creds(), was = signIn;
-    if (!cfg.youtubeRefresh) {
+    const cfg = readConfig(), was = signIn, auth = authFor(cfg);
+    if (!cfg.youtubeRefresh || !auth.clientId || !auth.secret) {
       endedByGoogle('no refresh token');
       throw notSignedIn();
     }
-    const r = await oauth('/token', { client_id: clientId, client_secret: secret, refresh_token: cfg.youtubeRefresh, grant_type: 'refresh_token' });
+    const r = await oauth('/token', { client_id: auth.clientId, client_secret: auth.secret, refresh_token: cfg.youtubeRefresh, grant_type: 'refresh_token' }, auth.oauthBase);
     if (signIn !== was) throw notSignedIn(); /* signed out, or another client set, while Google answered: not kept */
     const j = r.json || {};
     if (r.status === 200 && j.access_token) {
-      saveTokens(j);
+      saveTokens(j, auth.mode);
       return j.access_token;
     }
     if (j.error === 'invalid_grant' || j.error === 'invalid_client' || j.error === 'unauthorized_client') {
@@ -377,7 +537,72 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
         if (videos.length >= MAX_ITEMS) break;
       }
     }
-    return { videos, channels: s.ids.length, cost };
+    return { videos, channels: s.ids.length, cost, kind: 'subscriptions' };
+  }
+
+  async function tvContext() {
+    if (tvCfg.apiKey && Date.now() - tvCfg.at < TV_CFG_MS) return tvCfg;
+    try {
+      const r = await fetchText(TV_URL, { 'User-Agent': TV_UA });
+      const key = (r.text.match(/"INNERTUBE_API_KEY":"([^"]+)"/) || [])[1] || tvCfg.apiKey;
+      const ver = (r.text.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1] || TV_FALLBACK_VER;
+      if (key) tvCfg = { at: Date.now(), apiKey: key, clientVersion: ver };
+    } catch (e) {
+      log('youtube tv cfg:', e.message);
+    }
+    if (!tvCfg.apiKey) throw new Error('YouTube TV configuration unavailable');
+    return tvCfg;
+  }
+
+  async function innerBrowse(browseId, ctx, hl, gl, again) {
+    const used = await token();
+    const r = await requestJSON('POST', `${INNERTUBE}/browse?key=${encodeURIComponent(ctx.apiKey)}`, {
+      timeout: 15000,
+      headers: {
+        Authorization: `Bearer ${used}`,
+        'User-Agent': TV_UA,
+        'X-YouTube-Client-Name': '85',
+        'X-YouTube-Client-Version': ctx.clientVersion
+      },
+      body: {
+        context: { client: { clientName: 'TVHTML5', clientVersion: ctx.clientVersion, hl, gl } },
+        browseId
+      }
+    });
+    if (r.status === 200 && r.json) return r.json;
+    if (r.status === 401 && !again) {
+      const cfg = readConfig();
+      if (cfg.youtubeAccess === used) { cfg.youtubeExpires = 0; writeConfig(cfg); }
+      return innerBrowse(browseId, ctx, hl, gl, true);
+    }
+    const err = new Error(`YouTube browse ${browseId}: ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
+
+  async function fetchInnerTubeFeed() {
+    const was = signIn;
+    const ctx = await tvContext();
+    const gl = String((await region().catch(() => 'US')) || 'US').toUpperCase();
+    const hl = String(locale() || 'en').split('-')[0] || 'en';
+    const [fypJson, subJson] = await Promise.all([
+      innerBrowse('FEwhat_to_watch', ctx, hl, gl),
+      innerBrowse('FEsubscriptions', ctx, hl, gl).catch(() => null)
+    ]);
+    if (signIn !== was) throw notSignedIn();
+    const fyp = extractInnerTubeVideos(fypJson, tn('For You'));
+    const subsList = subJson ? extractInnerTubeVideos(subJson, tn('Subscriptions')) : [];
+    const videos = [];
+    const seen = new Set();
+    let fi = 0, si = 0;
+    while (videos.length < MAX_ITEMS && (fi < fyp.length || si < subsList.length)) {
+      const pick = (si < subsList.length && (videos.length % 2 === 1 || fi >= fyp.length))
+        ? subsList[si++] : fyp[fi++];
+      if (!pick || seen.has(pick.id)) continue;
+      seen.add(pick.id);
+      videos.push(pick);
+    }
+    return { videos, channels: 0, cost: 2, kind: 'fyp' };
   }
 
   // how long a list is good for: no more than DAILY_UNITS a day, at what the last one cost
@@ -389,12 +614,15 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
       const was = signIn;
       fetching = (async () => {
         try {
-          const f = await fetchFeed();
+          const auth = authFor(readConfig());
+          const f = auth.mode === 'tv' ? await fetchInnerTubeFeed() : await fetchFeed();
           if (signIn !== was) throw notSignedIn(); /* (as for its subscriptions) */
           const before = (feed.videos || []).map((v) => v.id).join();
-          feed = { at: Date.now(), videos: f.videos, cost: f.cost };
+          feed = { at: Date.now(), videos: f.videos, cost: f.cost, kind: f.kind || 'subscriptions' };
           failedAt = 0;
-          log(`youtube: ${f.videos.length} videos from ${f.channels} channels (${f.cost} units)`);
+          log(auth.mode === 'tv'
+            ? `youtube (tv): ${f.videos.length} videos (${f.cost} units)`
+            : `youtube: ${f.videos.length} videos from ${f.channels} channels (${f.cost} units)`);
           if (f.videos.map((v) => v.id).join() !== before) emit('featured');
           return feed.videos;
         } catch (e) {
@@ -409,7 +637,7 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     return fetching;
   }
 
-  // YouTube's Top Shelf: the newest videos from the owner's subscriptions, or null (not signed in, or none yet)
+  // YouTube's Top Shelf: personalized FYP + Subscriptions (TV OAuth) or Data API Subscriptions, else null
   async function featured(appId) {
     if (appId !== APP || !readConfig().youtubeAccess) return null;
     const resting = failedAt && Date.now() - failedAt < RETRY_MS;
@@ -417,10 +645,18 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     if (!resting && !feed.videos) await within(refresh().catch(() => null), FIRST_WAIT_MS);
     if (!feed.videos || !feed.videos.length || !readConfig().youtubeAccess) return null;
     const now = Date.now();
-    return { kind: 'subscriptions', provider: '', items: feed.videos.map((v) => ({
-      id: `yt:${v.id}`, name: fit(v.title, 190), type: '', genre: fit(v.channel, 60), year: 0, rating: 0,
-      overview: blurb(v.description), note: `${playTime(v.seconds)}  ·  ${age(now - v.at)}`, background: v.picture, logo: ''
-    })) };
+    return { kind: feed.kind || 'subscriptions', provider: '', items: feed.videos.map((v) => {
+      const parts = [];
+      if (v.seconds > 0) parts.push(playTime(v.seconds));
+      if (v.at) parts.push(age(now - v.at));
+      else if (v.published) parts.push(v.published);
+      else if (v.sourceLabel) parts.push(tr(v.sourceLabel));
+      return {
+        id: `yt:${v.id}`, name: fit(v.title, 190), type: '', genre: fit(v.channel, 60), year: 0, rating: 0,
+        overview: v.description ? blurb(v.description) : (v.sourceLabel ? tr(v.sourceLabel) : ''),
+        note: parts.join('  ·  '), background: v.picture, logo: ''
+      };
+    }) };
   }
 
   // the content ID that opens a video of the list in YouTube (as LG's home opens one), for its Top Shelf's id
