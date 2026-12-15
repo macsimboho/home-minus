@@ -8,24 +8,24 @@
                          "title":  "Home Max",
                          "manifest":  {
                                           "id":  "com.github.macsimboho.homemax",
-                                          "version":  "0.38.1",
+                                          "version":  "0.38.2",
                                           "type":  "native",
                                           "title":  "Home Max",
                                           "appDescription":  "Home Max: a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look",
                                           "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
                                           "sourceUrl":  "https://github.com/macsimboho/home-minus",
                                           "rootRequired":  true,
-                                          "ipkUrl":  "com.github.macsimboho.homemax_0.38.1_all.ipk",
-                                          "ipkSize":  1356610,
+                                          "ipkUrl":  "com.github.macsimboho.homemax_0.38.2_all.ipk",
+                                          "ipkSize":  1367932,
                                           "ipkHash":  {
-                                                          "sha256":  "d096bc917a646b4ca8b9a32d324e0b22683c206bb803afcb4177b22a05189e14"
+                                                          "sha256":  "26db3459fbbb73d5da3a1cd8d181d5f770d4dc21a509edf6f04cad7b1ff05d10"
                                                       }
                                       },
-                         "version":  "0.38.1",
+                         "version":  "0.38.2",
                          "manifestUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax.manifest.json",
-                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax_0.38.1_all.ipk",
+                         "ipkUrl":  "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax_0.38.2_all.ipk",
                          "ipkHash":  {
-                                         "sha256":  "d096bc917a646b4ca8b9a32d324e0b22683c206bb803afcb4177b22a05189e14"
+                                         "sha256":  "26db3459fbbb73d5da3a1cd8d181d5f770d4dc21a509edf6f04cad7b1ff05d10"
                                      }
                      }
                  ],
