@@ -1844,7 +1844,7 @@ function languageState() {
   const choice = list.some((l) => l.tag === picked) ? picked : 'auto';
   const offered = lang.offer(choice, tvLanguage, list, !!cfg.languageOffered);
   const state = {
-    language: lang.tag(), choice, tv: tvLanguage, clock24: isClock24(cfg.prefs),
+    language: lang.tag(), choice, tv: tvLanguage,
     languages: list.map((l) => ({ tag: l.tag, name: l.name, status: l.status }))
   };
   if (offered) state.offer = { tag: offered.tag, name: offered.name };
