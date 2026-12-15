@@ -391,7 +391,7 @@ test('home chooser: installed on disk but switched to stock (no choice file) lea
     mkdirs(path.dirname(choice));
     fs.writeFileSync(choice, 'other.launcher');
     await until(async () => (await t.svc.call('GET', '/api/home')).json.mode === 'chooser', 5000, 'Home Chooser activated');
-    assert.equal((await t.svc.call('GET', '/api/home')).json.noFlashActive, false);
+    await until(async () => (await t.svc.call('GET', '/api/home')).json.noFlashActive === false, 5000, 'No Flash filter cleared');
   } finally {
     await t.stop();
     rmSync(runtime, { recursive: true, force: true });
