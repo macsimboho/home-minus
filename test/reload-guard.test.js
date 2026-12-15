@@ -106,6 +106,48 @@ test('reload guard: a TV that can\'t say what\'s on screen says so once', async 
   assert.equal(g.logged.length, 1);
 });
 
+test('reload guard: active suppression closes unasked LG Quick Settings and Input Picker whenever enabled, unless explicitly asked', async () => {
+  const sysui = stubSysui(), clock = { t: 1000 };
+  const supState = { settings: true, input: false }, redirected = [];
+  const g = createReloadGuard({
+    luna: sysui.luna,
+    subscribe: sysui.subscribe,
+    log: () => {},
+    now: () => clock.t,
+    suppress: () => supState,
+    onSuppressed: (id) => redirected.push(id)
+  });
+  g.start();
+  sysui.show([]);
+  clock.t = 2000;
+  sysui.show([QUICK_SETTINGS]);
+  await tick();
+  assert.deepEqual(sysui.closed, [QUICK_SETTINGS]);
+  assert.deepEqual(redirected, [QUICK_SETTINGS]);
+
+  sysui.show([]);
+  clock.t = 3000;
+  g.asked(QUICK_SETTINGS); /* e.g. user clicked LG Quick Settings tile */
+  sysui.show([QUICK_SETTINGS]);
+  await tick();
+  assert.deepEqual(sysui.closed, [QUICK_SETTINGS], 'explicit ask is allowed to stay open');
+  assert.deepEqual(redirected, [QUICK_SETTINGS]);
+
+  sysui.show([]);
+  clock.t = 7000;
+  sysui.show([INPUT_PICKER]);
+  await tick();
+  assert.deepEqual(sysui.closed, [QUICK_SETTINGS], 'Input Picker not suppressed while input button is LG');
+
+  supState.input = true;
+  sysui.show([]);
+  clock.t = 8000;
+  sysui.show([INPUT_PICKER]);
+  await tick();
+  assert.deepEqual(sysui.closed, [QUICK_SETTINGS, INPUT_PICKER]);
+  assert.deepEqual(redirected, [QUICK_SETTINGS, INPUT_PICKER]);
+});
+
 /* the C3's list (webOS 23, configd's base layer), as getConfigs gave it on 2026-10-29 (keyfilter.test.js's) */
 const KF = '/usr/lib/qt5/qml/KeyFilters/';
 const LG_LIST = [

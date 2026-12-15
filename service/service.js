@@ -575,7 +575,21 @@ const KEY_PREFS = { [SETTINGS_KEY]: 'settingsKey', [INPUT_KEY]: 'inputKey' };
 const FILTER_KEYS = { [SETTINGS_KEY]: 'settings', [INPUT_KEY]: 'input' }; /* (the key filter's names for them) */
 // LG's Quick Settings or Input picker coming up by themselves as the compositor rebuilds its key filters,
 // after a change to their list: closed again (service/reload-guard.js)
-const reloadGuard = require('./reload-guard')({ luna, subscribe: (uri, params) => service.subscribe(uri, params), log });
+const serviceStartedAt = Date.now();
+let lastSuppressedAt = 0;
+const reloadGuard = require('./reload-guard')({
+  luna,
+  subscribe: (uri, params) => service.subscribe(uri, params),
+  log,
+  suppress: () => ({ settings: settingsKeyState().on, input: keyState(INPUT_KEY).on }),
+  onSuppressed: (id) => {
+    const now = Date.now();
+    if (now - serviceStartedAt < 10000 || now - lastSuppressedAt < 1500) return;
+    if (overlayOpen || overlayBusy) return;
+    lastSuppressedAt = now;
+    remoteKey(id === INPUT_PICKER ? 'input' : 'settings').catch((e) => log('suppressed redirect:', e.message));
+  }
+});
 const keyFilter = require('./keyfilter')({
   luna,
   subscribe: (uri, params) => service.subscribe(uri, params),
@@ -772,7 +786,6 @@ function setKeyBind(key, on, cfg = readConfig()) {
 // inputs, or closes it if they're on show; it's asked of the open panel, which keeps its frames.
 async function remoteKey(key) {
   if (key !== 'settings' && key !== 'input') throw new Error(`not a key Home+ handles: ${key}`);
-  reloadGuard.asked(key === 'input' ? INPUT_PICKER : QUICK_SETTINGS); /* (LG's, if it ends there, is the owner's) */
   if (lastForeground === NATIVE_ID) {
     emit(key === 'input' ? 'inputs' : 'controlCenter');
     return { opened: 'controlCenter' };
@@ -2318,7 +2331,16 @@ async function handleApi(req, res) {
       return sendJSON(res, 200, Object.assign(await settings.state(), { frame: overlayOpen ? frameFile(overlayFrames) : '' }));
     }
     if (url.pathname === '/api/events') return listen(req, res);
-    if (url.pathname === '/api/key' && req.method === 'POST') return sendJSON(res, 200, await remoteKey(String((await readBody(req)).key || '')));
+    if (url.pathname === '/api/key' && req.method === 'POST') {
+      const b = await readBody(req);
+      const key = String(b.key || '');
+      if (b.async) {
+        if (key !== 'settings' && key !== 'input') throw new Error(`not a key Home+ handles: ${key}`);
+        remoteKey(key).catch((e) => log('remote key:', e.message));
+        return sendJSON(res, 200, { accepted: true });
+      }
+      return sendJSON(res, 200, await remoteKey(key));
+    }
     if (url.pathname === '/api/keys') return sendJSON(res, 200, keysPage.status());
     if (url.pathname === '/api/keys/open' && req.method === 'POST') {
       const wanted = (await readBody(req)).for; /* "emby": its sign-in, not the keys */

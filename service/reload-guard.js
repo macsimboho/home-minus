@@ -20,7 +20,7 @@ const WATCH_MS = 8000; /* after a rebuild (the view loads ~0.3 s after the prelo
 const ASKED_MS = 3000; /* a key Home+ heard, or its own launch, this recently: the owner's */
 
 // luna(uri, params): a call's answer. subscribe(uri, params): webos-service's subscription.
-module.exports = function createReloadGuard({ luna, subscribe, log, now = Date.now }) {
+module.exports = function createReloadGuard({ luna, subscribe, log, now = Date.now, suppress = () => ({}), onSuppressed = () => {} }) {
   const armed = {}; /* panel: until when one coming on screen is closed */
   const asked = {}; /* panel: when it was last asked for */
   let since = 0, why = ''; /* the last rebuild, and what it was */
@@ -32,14 +32,26 @@ module.exports = function createReloadGuard({ luna, subscribe, log, now = Date.n
     const before = shown;
     shown = ids;
     if (!before) return; /* (what's there as Home+ starts watching was there before) */
+    const sup = suppress() || {};
     for (const id of ids) {
-      if (before.indexOf(id) >= 0 || !PANELS[id] || !(now() < (armed[id] || 0))) continue;
+      if (before.indexOf(id) >= 0 || !PANELS[id]) continue;
       if (now() - (asked[id] || -Infinity) < ASKED_MS) continue;
-      armed[id] = 0; /* (once a rebuild: one more is the owner's) */
-      log(`key filters rebuilt: ${PANELS[id]} came on screen by itself ${now() - since} ms after ${why}; closing it`);
+      const wasArmed = now() < (armed[id] || 0);
+      const active = (id === QUICK_SETTINGS && sup.settings) || (id === INPUT_PICKER && sup.input);
+      if (!wasArmed && !active) continue;
+      if (wasArmed) {
+        armed[id] = 0; /* (once a rebuild: one more is the owner's) */
+        log(`key filters rebuilt: ${PANELS[id]} came on screen by itself ${now() - since} ms after ${why}; closing it`);
+      } else {
+        log(`${PANELS[id]} opened while Home+ handles it; closing it`);
+      }
       luna(SYSUI + '/closeByAppId', { appId: id }).then((r) => {
-        if (!r || r.returnValue === false) log(`key filters rebuilt: ${PANELS[id]} didn't close:`, (r && r.errorText) || 'no answer');
+        if (!r || r.returnValue === false) {
+          log(wasArmed ? `key filters rebuilt: ${PANELS[id]} didn't close:` : `${PANELS[id]} didn't close:`,
+            (r && r.errorText) || 'no answer');
+        }
       });
+      if (!wasArmed && active) onSuppressed(id);
     }
   }
 

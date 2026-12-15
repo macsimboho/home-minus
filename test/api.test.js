@@ -271,6 +271,12 @@ test('api: the Settings key, with Home+ in front, reaches the launcher as an eve
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.deepEqual((await call('POST', '/api/key', { body: { key: 'settings' } })).json, { opened: 'controlCenter' });
   assert.deepEqual((await waiting).json, { events: ['controlCenter'] });
+
+  const waitingAsync = call('GET', '/api/events');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual((await call('POST', '/api/key', { body: { key: 'settings', async: true } })).json, { accepted: true });
+  assert.deepEqual((await waitingAsync).json, { events: ['controlCenter'] });
+
   assert.ok((await call('POST', '/api/key', { body: { key: 'volumeUp' } })).status >= 400, 'only keys Home+ handles');
 });
 
