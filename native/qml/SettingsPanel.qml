@@ -46,7 +46,7 @@ Item {
     readonly property var row: rows[index] || ({})
     readonly property string hint: side ? view.tr("OK or → opens  ·  Back closes Settings")
         : row.kind === "step" ? view.tr("← → change  ·  Back returns to the list")
-        : row.kind === "home" ? view.tr("OK opens Home+  ·  Back returns to the list") : view.tr("OK selects  ·  Back returns to the list")
+        : row.kind === "home" ? view.tr("OK opens Home Max  ·  Back returns to the list") : view.tr("OK selects  ·  Back returns to the list")
 
     // as many rows as fit above the hint (sheet.c: split_rows)
     readonly property real listTop: pageAbout.y + pageAbout.height + 28 + (body.visible ? body.height + 6 + 18 : 0)

@@ -18,7 +18,7 @@ StarfishSystemUIWindow {
     // Home+'s service, over its local API (POST /api/<what>, with its token): the compositor may only
     // call LG's services over luna, not ours. `control` runs a control and answers with the new state;
     // `overlay` does what this can't (open an app, say that it closed or failed).
-    property int port: 47823
+    property int port: 47824
     property string token: ""
     function call(what, body, done) {
         var x = new XMLHttpRequest();
@@ -26,7 +26,7 @@ StarfishSystemUIWindow {
             if (x.readyState !== XMLHttpRequest.DONE || !done) return;
             var r = null;
             try { r = JSON.parse(x.responseText); } catch (e) { r = null; }
-            if (x.status !== 200 || !r) r = { returnValue: false, errorText: (r && r.errorText) || "Home+ didn't answer" };
+            if (x.status !== 200 || !r) r = { returnValue: false, errorText: (r && r.errorText) || "Home Max didn't answer" };
             done(r);
         };
         x.open("POST", "http://127.0.0.1:" + port + "/api/" + what);
@@ -40,7 +40,7 @@ StarfishSystemUIWindow {
             if (view) return; // (it's open: leave it be)
             ["ControlCenterView.qml", "SettingsPanel.qml", "RecentsStrip.qml"].forEach(function (file) {
                 var p = Qt.createComponent(file);
-                if (p.status !== Component.Ready) console.warn("[Home+] Control Center: " + p.errorString());
+                if (p.status !== Component.Ready) console.warn("[Home Max] Control Center: " + p.errorString());
             });
             root.exit();
             return;

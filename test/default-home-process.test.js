@@ -7,7 +7,7 @@ const { spawn, execFile } = require('child_process');
 const { until, sleep, guardShellFixture } = require('./helpers');
 const recovery = require('../service/default-home-guard');
 const createHome = require('../service/default-home');
-const APP = 'com.github.pbalazaar.homeplus', LG = 'com.webos.app.home';
+const APP = 'com.github.macsimboho.homemax', LG = 'com.webos.app.home';
 function fixture(deadline, quoted) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), quoted ? "homeplus guard's " : 'homeplus-independent-')), app = path.join(dir, 'app');
   fs.mkdirSync(app);

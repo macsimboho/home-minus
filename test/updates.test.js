@@ -5,7 +5,7 @@ const { createUpdates } = require('../service/updates');
 const { configStore, until } = require('./helpers');
 
 // a release as the Homebrew Channel's list gives it (update-release.js)
-const listed = version => ({ id: 'com.github.pbalazaar.homeplus', version });
+const listed = version => ({ id: 'com.github.macsimboho.homemax', version });
 function fixture(extra) {
   const store = configStore();
   let requests = 0, value = listed('0.27.0');
@@ -101,8 +101,8 @@ test('a newer release says where it is installed, and carries no release notes',
   const f = fixture(), controller = createUpdates(f.options);
   try {
     const state = await check(controller);
-    assert.strictEqual(state.summary, 'Home+ 0.27.0 is in the Homebrew Channel.');
-    assert.strictEqual(state.message, 'To update, choose Home+ there and press Update.');
+    assert.strictEqual(state.summary, 'Home Max 0.27.0 is in the Homebrew Channel.');
+    assert.strictEqual(state.message, 'To update, choose Home Max there and press Update.');
     assert.strictEqual('notes' in state, false);
     assert.deepStrictEqual(f.store.readConfig().updates.cached, listed('0.27.0'));
   } finally { controller.close(); }

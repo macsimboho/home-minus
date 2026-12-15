@@ -7,17 +7,16 @@ const { URL } = require('url');
 const release = require('../service/update-release');
 const { mockServer } = require('./helpers');
 
-const APP = 'com.github.pbalazaar.homeplus';
-const LATEST = '/api/apps/' + APP + '/releases/latest.json';
-// An app's entry in the Homebrew Channel's list, as repo.webosbrew.org serves it: the version the check reads,
-// and the package it never asks for
+const APP = 'com.github.macsimboho.homemax';
+const LATEST = '/macsimboho/home-minus/gh-pages/' + APP + '.manifest.json';
+// Direct manifest served from our repo's gh-pages (tools/build.mjs), and HBC listing format
 const entry = (id, version) => ({
-  id, title: 'Home+', pool: 'main', category: 'launcher',
-  manifest: { id, version, type: 'native', ipkUrl: 'https://github.com/pbalazaar/home-plus/releases/download/v' + version + '/' + id + '_' + version + '_all.ipk',
-    ipkHash: { sha256: 'b137d20dd542ca9f8694483fb12c7ca9dda84d2afa71009cf2b92234135667bf' } }
+  id, title: 'Home Max', type: 'native', version,
+  ipkUrl: 'https://github.com/macsimboho/home-minus/releases/download/v' + version + '/' + id + '_' + version + '_all.ipk',
+  ipkHash: { sha256: 'b137d20dd542ca9f8694483fb12c7ca9dda84d2afa71009cf2b92234135667bf' }
 });
 
-test('release check asks the Homebrew Channel\'s list once and never requests a package or GitHub', async () => {
+test('release check asks the Home Max repo manifest once and never requests repo.webosbrew.org', async () => {
   let mode = 'ready';
   const server = await mockServer((req, url) => {
     if (mode === 'http') return { status: 403, json: {} };
@@ -32,14 +31,14 @@ test('release check asks the Homebrew Channel\'s list once and never requests a 
   };
   try {
     assert.deepStrictEqual(await release.fetchRelease(), { id: APP, version: '1.2.3' });
-    assert.deepStrictEqual(hosts, ['repo.webosbrew.org']);
+    assert.deepStrictEqual(hosts, ['raw.githubusercontent.com']);
     assert.strictEqual(server.hits.length, 1);
     assert.strictEqual(server.hits[0].path, LATEST);
     mode = 'invalid'; await assert.rejects(release.fetchRelease(), /version/);
-    mode = 'other'; await assert.rejects(release.fetchRelease(), /No Home\+ release/);
+    mode = 'other'; await assert.rejects(release.fetchRelease(), /No Home Max release/);
     mode = 'http'; await assert.rejects(release.fetchRelease(), /HTTP 403/);
     assert(!server.hits.some(hit => hit.path !== LATEST));
-    assert(!hosts.some(host => host !== 'repo.webosbrew.org'));
+    assert(!hosts.some(host => host !== 'raw.githubusercontent.com'));
   } finally { https.request = original; await server.close(); }
 });
 

@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const { startService, sleep, until } = require('./helpers');
 
-const HP = 'com.github.pbalazaar.homeplus';
+const HP = 'com.github.macsimboho.homemax';
 /* Netflix in front, then no app, as on the C3 when an app quits: SAM says it closed, then that nothing's in front */
 const IN_FRONT = [[1500, { appId: 'netflix' }], [2000, { appId: '' }]];
 const CLOSED = [[1930, { event: 'close', appId: 'netflix' }], [1940, { event: 'stop', appId: 'netflix' }]];
@@ -71,7 +71,7 @@ describe('getting back to Home+', { concurrency: true }, () => {
       assert.ok(ms >= 45 && ms < 300, `launched ${ms} ms after the app quit (50 ms for another app to say it's coming)`);
       /* (the service logs the takeover once SAM has answered, a moment after the launch) */
       await until(() => /home takeover \(netflix quit\) ->/.test(t.log()), 2000, 'the takeover in the service log');
-      assert.match(t.log(), /home takeover \(netflix quit\) -> com\.github\.pbalazaar\.homeplus ok/);
+      assert.match(t.log(), /home takeover \(netflix quit\) -> com\.github\.macsimboho\.homemax ok/);
     } finally {
       await t.stop();
     }

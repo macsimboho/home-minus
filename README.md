@@ -2,20 +2,21 @@
   <img src="docs/banner.jpg" alt="Home+ on an LG TV: what's popular on Prime Video with Full Top Shelf Details over the dock's apps as clear glass tiles" width="100%">
 </p>
 
-# Home+ (`home-minus` fork)
+# Home Max
 
 [![Latest release](https://img.shields.io/github/v/release/macsimboho/home-minus)](https://github.com/macsimboho/home-minus/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/macsimboho/home-minus/ci.yml?branch=main&label=CI)](https://github.com/macsimboho/home-minus/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/macsimboho/home-minus)](LICENSE)
 [![Platform: rooted LG webOS TVs](https://img.shields.io/badge/platform-rooted%20LG%20webOS%20TVs-blue)](#requirements)
 
-**An enhanced personal fork of [Home+](https://github.com/pbalazaar/home-plus) for rooted LG webOS TVs.** Set as your home screen, it's there after the TV starts, the Home button goes to it, and closing an app comes back to it. Its Control Center handles the settings you change every day, and it shows no ads. tvOS-style, in a Liquid Glass look, with Continue Watching (Plex, Jellyfin, Emby, Stremio), personalized YouTube (FYP & Subscriptions), Browser/Chromium bookmarks, Folders, Search, Weather, and system/RAM tuning tools. Free and open source.
+**Home Max (`com.github.macsimboho.homemax`) — an independent derivative home screen for rooted LG webOS TVs, based on [Home+](https://github.com/pbalazaar/home-plus) by Paolo Miraka (MIT License).** Set as your home screen, it launches first at boot, opens from the Home button, and returns immediately when an app closes. Its Control Center handles daily TV settings over any app, with no ads. tvOS-style Liquid Glass UI with Continue Watching (Plex, Jellyfin, Emby, Stremio), personalized YouTube (FYP & Subscriptions), Browser/Chromium bookmarks, Folders, Search, Weather, custom wallpapers/screensavers, and safe root system/RAM tuning tools.
 
-> **Homebrew Channel repo URL for this fork:** `https://macsimboho.github.io/home-minus/repo.json`
+> **Homebrew Channel repo URL for Home Max:** `https://macsimboho.github.io/home-minus/repo.json`  
+> Installing Home Max automatically migrates your existing `/var/lib/homeplus` config, logins, layouts, and custom wallpapers/screensavers to `/var/lib/homemax`.
 
-## What’s New in `home-minus`
+## What’s New in Home Max
 
-Compared to upstream Home+, this fork adds and refines:
+Built on Home+, Home Max adds its own package identity (`com.github.macsimboho.homemax`), dedicated release update checks (`macsimboho/home-minus`), and the following features & fixes:
 
 - **Personalized YouTube Top Shelf (No Cloud Keys Needed):**
   - Built-in **YouTube TV OAuth Device Flow** (`TVHTML5`) + InnerTube **For You (FYP) & Subscriptions** feed interleaved in YouTube’s Top Shelf (plus custom Google Cloud Data API v3 fallback).
@@ -423,7 +424,7 @@ If the TV ever has trouble booting, the Homebrew Channel's failsafe skips boot s
 The launcher is built with the webOS TV toolchain ([openlgtv/buildroot-nc4](https://github.com/openlgtv/buildroot-nc4)), which runs on Linux. The easiest route is Docker, which works on Linux and macOS, Intel or Apple Silicon. On Windows, use WSL 2 ([how](CONTRIBUTING.md#building)).
 
 ```sh
-tools/docker-build.sh                  # -> dist/com.github.pbalazaar.homeplus_<version>_all.ipk
+tools/docker-build.sh                  # -> dist/com.github.macsimboho.homemax_<version>_all.ipk
 tools/install.sh <tv-ip>               # copy it to the TV over SSH, install, set up root, open it
 tools/test.sh                          # run the tests (tools/test.sh all: every check CI runs)
 ```
@@ -448,7 +449,7 @@ One package holds three things: the launcher (C, SDL2 and OpenGL ES 2), a Node.j
 
 ## License
 
-Home+ is released under the [MIT License](LICENSE). The third-party code it includes keeps its own licence; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md):
+Home Max is an independent derivative based on [Home+](https://github.com/pbalazaar/home-plus) (Copyright (c) 2026 Paolo Miraka), both released under the [MIT License](LICENSE). The third-party code it includes keeps its own licence; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md):
 - the SDL 2.0.14 and Khronos/SGI/Mesa OpenGL headers;
 - cJSON;
 - stb;

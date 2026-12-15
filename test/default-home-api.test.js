@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { startService, sleep, until } = require('./helpers');
-const APP = 'com.github.pbalazaar.homeplus';
+const APP = 'com.github.macsimboho.homemax';
 async function fixture(mode) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-home-api-'));
   fs.writeFileSync(path.join(dir, 'apps.txt'), 'netflix|Netflix');
@@ -44,7 +44,7 @@ test('actual Home API confirms both settings and keeps explicit LG Home usable',
     assert.equal(t.calls().filter((c) => c.t >= at && c.uri.endsWith('/launch') && c.params.id === APP).length, 0);
     const settings = await t.svc.call('POST', '/api/settings', { body: {} });
     const rows = settings.json.pages.find((x) => x.id === 'remote').rows;
-    assert.deepEqual(rows.slice(0, 3).map((x) => x.label), ['Home Button', 'Default Home App', 'Open Home+ at Startup']);
+    assert.deepEqual(rows.slice(0, 3).map((x) => x.label), ['Home Button', 'Default Home App', 'Open Home Max at Startup']);
     assert.equal(rows.some((x) => x.id === 'noFlash'), false);
     r = await t.svc.call('POST', '/api/home', { body: { defaultHome: false } });
     assert.equal(r.json.mode, 'off'); assert.equal(r.json.defaultHomeEnabled, false); assert.equal(r.json.startupEnabled, true);

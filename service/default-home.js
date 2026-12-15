@@ -6,7 +6,7 @@ const { tr, tn } = require('./lang');
 const crypto = require('crypto');
 const recovery = require('./default-home-guard');
 const { mkdirSync } = require('./mkdir');
-const APP = 'com.github.pbalazaar.homeplus';
+const APP = 'com.github.macsimboho.homemax';
 const MANAGER = 'luna://com.webos.applicationManager/';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const quote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
@@ -14,7 +14,7 @@ const quote = (s) => "'" + s.replace(/'/g, "'\\''") + "'";
 module.exports = function defaultHome(options) {
   const { luna, readConfig, writeConfig, configPath, appDir, initDir, stateDir, isRoot, suspend, resume, log } = options;
   const file = path.join(stateDir, 'state.json'), helper = path.join(stateDir, 'guard.js');
-  const hook = path.join(initDir, '00-homeplus-default-home'), boot = path.join(stateDir, 'boot.sh');
+  const hook = path.join(initDir, '00-homemax-default-home'), boot = path.join(stateDir, 'boot.sh');
   const timeout = options.timeout || 4000;
   let busy = false, capability = null, checkedAt = 0, recoveryRun = null;
   async function call(uri, params) { return recovery.accepted(luna, uri, params); }
@@ -36,11 +36,11 @@ module.exports = function defaultHome(options) {
     if (typeof stockHome !== 'string' || !/^[a-zA-Z0-9._-]+$/.exec(stockHome) || stockHome === APP) throw new Error(tn('The TV did not report a recoverable LG Home app'));
     const own = await recovery.accepted(inspect, MANAGER + 'getAppInfo', { id: APP });
     if (!own.appInfo || !Array.isArray(own.appInfo.appCategory) || own.appInfo.appCategory.indexOf('home') === -1)
-      throw new Error(tn('Home+ is not registered as a Home app'));
+      throw new Error(tn('Home Max is not registered as a Home app'));
     const stock = await recovery.accepted(inspect, MANAGER + 'getAppInfo', { id: stockHome });
     if (!stock.appInfo || stock.appInfo.id !== stockHome) throw new Error(tn('LG Home is not available for recovery'));
     const before = await recovery.readDefaults(inspect);
-    if (before.home === APP && !readConfig().defaultHomeEnabled) throw new Error(tn('Home+ is already default without a recovery snapshot'));
+    if (before.home === APP && !readConfig().defaultHomeEnabled) throw new Error(tn('Home Max is already default without a recovery snapshot'));
     return { before, stockHome };
   }
   async function status() {
@@ -133,7 +133,7 @@ module.exports = function defaultHome(options) {
       if (readConfig().defaultHomeEnabled) {
         const current = await recovery.readDefaults(luna);
         if (current.home === APP) return;
-        throw new Error(tn('The default Home app changed outside Home+'));
+        throw new Error(tn('The default Home app changed outside Home Max'));
       }
       const probe = await preflight(), cfg = readConfig(), previous = {};
       for (const key of ['homeMode', 'homeOverride', 'defaultHomeEnabled']) if (Object.prototype.hasOwnProperty.call(cfg, key)) previous[key] = cfg[key];

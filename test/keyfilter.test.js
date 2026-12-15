@@ -29,8 +29,8 @@ const LG_LIST = [
   ['appLaunch', 'handleTvhotkeyAppLaunch'], ['appLaunch', 'handleLocalKeys'], ['systemUi', 'handleMagicNumber']
 ].map(([file, handler]) => ({ handler, file: `${KF}${file}.js` }));
 const handlers = (list) => list.map((f) => f.handler);
-const ID = 'com.github.pbalazaar.homeplus';
-const API = 'http://127.0.0.1:47823/api/key';
+const ID = 'com.github.macsimboho.homemax';
+const API = 'http://127.0.0.1:47824/api/key';
 const KEY = { home: 0x01000053, settings: 0x0200001b, input: 0x0200002f, up: 0x01000013 }; /* (any distinct numbers do) */
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 

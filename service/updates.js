@@ -14,7 +14,7 @@ function createUpdates(options) {
   let failed = null; /* why the last check failed, while that's what the notice says */
   // its title, summary and message are kept in English, and said in the language in use when they're asked for
   let view = { returnValue: true, currentVersion: options.version, upstreamVersion: '', phase: 'idle',
-    automatic: false, prompt: false, ignoredVersion: '', title: tn('Home+ Updates'), summary: '', message: '' };
+    automatic: false, prompt: false, ignoredVersion: '', title: tn('Home Max Updates'), summary: '', message: '' };
 
   function prefs() { return options.readConfig().updates || {}; }
   function save(values) {
@@ -43,9 +43,9 @@ function createUpdates(options) {
   // The launcher shows these two lines over its Open Homebrew Channel button: "there" is the app it opens
   function show(value) {
     candidate = value;
-    view = Object.assign({}, view, { upstreamVersion: value.version, phase: 'ready', title: tn('Home+ Update Available'),
-      summary: tn('Home+ %s is in the Homebrew Channel.'), /* (the version above) */
-      message: tn('To update, choose Home+ there and press Update.') });
+    view = Object.assign({}, view, { upstreamVersion: value.version, phase: 'ready', title: tn('Home Max Update Available'),
+      summary: tn('Home Max %s is in the Homebrew Channel.'), /* (the version above) */
+      message: tn('To update, choose Home Max there and press Update.') });
   }
   async function check() {
     if (checking) return;
@@ -57,15 +57,15 @@ function createUpdates(options) {
       const value = normalise(await fetchRelease());
       if (compareVersions(value.version, options.version) <= 0) {
         candidate = null;
-        view = Object.assign({}, view, { upstreamVersion: value.version, phase: 'idle', title: tn('Home+ Updates'),
-          summary: '', message: tn('Home+ is up to date') });
+        view = Object.assign({}, view, { upstreamVersion: value.version, phase: 'idle', title: tn('Home Max Updates'),
+          summary: '', message: tn('Home Max is up to date') });
       } else show(value);
       const at = now(); // read once: two readings can be a millisecond apart
       save({ lastCheck: at, nextCheck: at + DAY, cached: value });
     } catch (e) {
       candidate = null;
       failed = e;
-      view = Object.assign({}, view, { phase: 'error', title: tn('Home+ Update Status'), summary: '', message: plain(e.message) });
+      view = Object.assign({}, view, { phase: 'error', title: tn('Home Max Update Status'), summary: '', message: plain(e.message) });
       save({ nextCheck: now() + RETRY });
     }
     checking = false;

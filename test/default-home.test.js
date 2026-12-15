@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const createHome = require('../service/default-home');
 const guard = require('../service/default-home-guard');
-const APP = 'com.github.pbalazaar.homeplus', LG = 'com.webos.app.home';
+const APP = 'com.github.macsimboho.homemax', LG = 'com.webos.app.home';
 
 function fixture(flags = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-system-home-'));

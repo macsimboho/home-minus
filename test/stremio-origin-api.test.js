@@ -15,7 +15,7 @@ const standIn = require('../tools/native-preview/stremio-origin');
 
 const ORIGIN = 'tv.stremioorigin.app';
 const TOKEN = 'e'.repeat(32);
-const HINT = 'Note the code at the top of the screen, then press Home and type it in Home+';
+const HINT = 'Note the code at the top of the screen, then press Home and type it in Home Max';
 
 /* the service, with Stremio Origin installed and its receiver up (rx: the receiver's options; paired: Home+ has a
  * token, the receiver's unless rx says otherwise) */
@@ -26,7 +26,7 @@ async function start({ rx = { tokens: [TOKEN] }, paired = true, env = {} } = {})
   const luna = path.join(dir, 'luna.log');
   const svc = await startService(dir, Object.assign({
     HOMEPLUS_PREVIEW_LUNA_LOG: luna,
-    HOMEPLUS_PREVIEW_FOREGROUND: 'com.github.pbalazaar.homeplus', /* Home+ is in front */
+    HOMEPLUS_PREVIEW_FOREGROUND: 'com.github.macsimboho.homemax', /* Home Max is in front */
     HOMEPLUS_STREMIO_ORIGIN: `127.0.0.1:${receiver.port}`
   }, env));
   const file = path.join(dir, 'config', 'config.json');
@@ -187,7 +187,7 @@ describe('OK on a Stremio card, with Stremio Origin', { concurrency: true }, () 
   test('from its start, with a token it no longer knows: forgotten, and the toast says to pair them again', () => withService({ rx: { tokens: [] } }, async (t) => {
     assert.equal((await t.resume({ id: 'tt0000000', fromStart: true })).status, 200);
     await until(() => t.toasts().length, 5000, 'the toast');
-    assert.deepEqual(t.toasts(), ['Stremio Origin no longer knows Home+. Pair them again in Home+’s Settings → Accounts.']);
+    assert.deepEqual(t.toasts(), ['Stremio Origin no longer knows Home Max. Pair them again in Home Max’s Settings → Accounts.']);
     assert.equal(t.config().stremioOriginToken, undefined);
     assert.equal(t.played().length, 0);
   }));
@@ -246,7 +246,7 @@ describe('Pairing with Stremio Origin', { concurrency: true }, () => {
     assert.equal((await t.post('/api/stremio-origin/pair')).status, 200);
     await until(() => t.toasts().length, 5000, 'the toast');
     await sleep(300);
-    assert.deepEqual(t.toasts(), ['Stremio Origin didn’t answer Home+. Open it once, then try again.']);
+    assert.deepEqual(t.toasts(), ['Stremio Origin didn’t answer Home Max. Open it once, then try again.']);
   }));
 
   test('only POST pairs, and only its five paths', () => withService({ paired: false }, async (t) => {

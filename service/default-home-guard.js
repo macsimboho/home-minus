@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const APP = 'com.github.pbalazaar.homeplus';
+const APP = 'com.github.macsimboho.homemax';
 const MANAGER = 'luna://com.webos.applicationManager/';
 const SETTINGS = 'luna://com.webos.settingsservice/';
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);

@@ -29,18 +29,18 @@ const others = (b) => ({ 1: b[1], 2: b[2], 500: b[500] });
 test.before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-setup-'));
   fs.writeFileSync(path.join(dir, 'apps.txt'), 'netflix|Netflix');
-  app = path.join(dir, 'applications', 'com.github.pbalazaar.homeplus'); /* Home+, installed */
+  app = path.join(dir, 'applications', 'com.github.macsimboho.homemax'); /* Home Max, installed */
   fs.mkdirSync(path.join(app, 'init.d'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'native', 'appinfo.json'), path.join(app, 'appinfo.json'));
-  fs.copyFileSync(path.join(ROOT, 'init.d', '50-homeplus'), path.join(app, 'init.d', '50-homeplus'));
+  fs.copyFileSync(path.join(ROOT, 'init.d', '50-homemax'), path.join(app, 'init.d', '50-homemax'));
   initd = path.join(dir, 'webosbrew', 'init.d'); /* with the copy of the boot script 0.11 made, and its log */
   fs.mkdirSync(initd, { recursive: true });
   fs.writeFileSync(path.join(initd, '50-homeplus'), '#!/bin/sh\n# Home+ 0.11\n', { mode: 0o755 });
   fs.writeFileSync(path.join(initd, '90-someone-else'), '#!/bin/sh\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(dir, 'webosbrew', 'homeplus-boot.log'), 'homeplus boot\n');
-  fs.writeFileSync(path.join(dir, 'webosbrew', 'homeplus-boot.log.1'), 'homeplus boot (the one before)\n');
+  fs.writeFileSync(path.join(dir, 'webosbrew', 'homemax-boot.log'), 'homemax boot\n');
+  fs.writeFileSync(path.join(dir, 'webosbrew', 'homemax-boot.log.1'), 'homemax boot (the one before)\n');
   /* the start-ups' history (service/boot-history.js), with this start-up's boot script in it, and the TV's /proc */
-  fs.writeFileSync(path.join(dir, 'webosbrew', 'homeplus-boots.log'), '2026-11-28T14:04:30Z boot 3f2a9c1e up 51s: boot script started\n');
+  fs.writeFileSync(path.join(dir, 'webosbrew', 'homemax-boots.log'), '2026-11-28T14:04:30Z boot 3f2a9c1e up 51s: boot script started\n');
   fs.writeFileSync(path.join(dir, 'boot_id'), '3f2a9c1e-77d0-4c1b-9a51-0d6c2b8e4f10\n');
   fs.writeFileSync(path.join(dir, 'uptime'), '54.12 100.00\n');
   bindsFile = path.join(dir, 'lginputhook', 'keybinds.json');
@@ -61,10 +61,10 @@ test.after(async () => {
 });
 
 test('setup: the boot script is a link to the one in the package, in place of the old copy', { skip: windows }, async () => {
-  const link = path.join(initd, '01-homeplus'), legacy = path.join(initd, '50-homeplus'), script = path.join(app, 'init.d', '50-homeplus');
+  const link = path.join(initd, '01-homemax'), legacy = path.join(initd, '50-homeplus'), script = path.join(app, 'init.d', '50-homemax');
   const linked = () => { try { return fs.readlinkSync(link) === script; } catch (e) { return false; } };
   await until(linked, 8000, 'the boot script to be linked');
-  assert.throws(() => fs.lstatSync(legacy), /ENOENT/, 'legacy 50-homeplus link migrated to 01-homeplus');
+  assert.throws(() => fs.lstatSync(legacy), /ENOENT/, 'legacy 50-homeplus link migrated to 01-homemax');
   assert.ok(fs.statSync(link).mode & 0o100, 'run-parts runs only what it can execute');
   assert.equal((await svc.call('GET', '/api/status', { auth: false })).json.bootScript, true);
   assert.equal(fs.readFileSync(path.join(initd, '90-someone-else'), 'utf8'), '#!/bin/sh\n', 'other boot scripts stay');
@@ -73,10 +73,10 @@ test('setup: the boot script is a link to the one in the package, in place of th
 test('setup: Home+\'s binds from before turn into ones that check for Home+, and everyone else\'s stay', async () => {
   const b = binds(), dirOf = path.dirname(bindsFile);
   /* plain commands (LG Input Hook runs a bind without a shell), each a script beside the binds */
-  assert.deepEqual(b[773], { action: 'exec', command: `sh ${path.join(dirOf, 'homeplus-home.sh')}` });
-  assert.deepEqual(b[139], { action: 'exec', command: `sh ${path.join(dirOf, 'homeplus-settings.sh')}` });
-  assert.match(fs.readFileSync(path.join(dirOf, 'homeplus-home.sh'), 'utf8'), /com\.github\.pbalazaar\.homeplus.+\n.*com\.webos\.app\.home"/s);
-  assert.match(fs.readFileSync(path.join(dirOf, 'homeplus-settings.sh'), 'utf8'), /settings-key\.sh.+\n.*com\.webos\.app\.quicksettings"/s);
+  assert.deepEqual(b[773], { action: 'exec', command: `sh ${path.join(dirOf, 'homemax-home.sh')}` });
+  assert.deepEqual(b[139], { action: 'exec', command: `sh ${path.join(dirOf, 'homemax-settings.sh')}` });
+  assert.match(fs.readFileSync(path.join(dirOf, 'homemax-home.sh'), 'utf8'), /com\.github\.macsimboho\.homemax.+\n.*com\.webos\.app\.home"/s);
+  assert.match(fs.readFileSync(path.join(dirOf, 'homemax-settings.sh'), 'utf8'), /settings-key\.sh.+\n.*com\.webos\.app\.quicksettings"/s);
   assert.deepEqual(others(b), theirs);
   assert.deepEqual((await svc.call('GET', '/api/home')).json.settingsKey, { available: true, on: true });
 });
@@ -96,7 +96,7 @@ test('setup: the keys do what they do without Home+ once it\'s gone', { skip: wi
   const { 773: home, 139: settings } = binds();
   const appinfo = path.join(app, 'appinfo.json'), away = path.join(dir, 'appinfo.away');
 
-  assert.equal(press(home.command), 'luna-send -n 1 luna://com.webos.applicationManager/launch {"id":"com.github.pbalazaar.homeplus"}');
+  assert.equal(press(home.command), 'luna-send -n 1 luna://com.webos.applicationManager/launch {"id":"com.github.macsimboho.homemax"}');
   fs.renameSync(appinfo, away); /* Home+, removed */
   try {
     assert.equal(press(home.command), 'luna-send -n 1 luna://com.webos.applicationManager/launch {"id":"com.webos.app.home"}', 'LG\'s home screen');
@@ -105,7 +105,7 @@ test('setup: the keys do what they do without Home+ once it\'s gone', { skip: wi
   }
 
   /* the Settings script, pointing at a stand-in for settings-key.sh that notes it ran, then at one that's gone */
-  const script = path.join(path.dirname(bindsFile), 'homeplus-settings.sh'), text = fs.readFileSync(script, 'utf8');
+  const script = path.join(path.dirname(bindsFile), 'homemax-settings.sh'), text = fs.readFileSync(script, 'utf8');
   const stand = path.join(dir, 'settings-key.sh');
   fs.writeFileSync(stand, 'echo "settings-key.sh ran" >>"$CALLS"\n');
   try {
@@ -119,7 +119,7 @@ test('setup: the keys do what they do without Home+ once it\'s gone', { skip: wi
   }
 
   /* the Input script (written with the others; its bind is made in Settings), the same way */
-  const input = path.join(path.dirname(bindsFile), 'homeplus-input.sh'), itext = fs.readFileSync(input, 'utf8');
+  const input = path.join(path.dirname(bindsFile), 'homemax-input.sh'), itext = fs.readFileSync(input, 'utf8');
   const istand = path.join(dir, 'input-key.sh');
   fs.writeFileSync(istand, 'echo "input-key.sh ran" >>"$CALLS"\n');
   try {
@@ -135,7 +135,7 @@ test('setup: the keys do what they do without Home+ once it\'s gone', { skip: wi
 
 test('setup: a Home bind made later in LG Input Hook\'s app gets the same check at once', async () => {
   const upgraded = binds()[773];
-  fs.writeFileSync(bindsFile, JSON.stringify(Object.assign(binds(), { 773: { action: 'launch', id: 'com.github.pbalazaar.homeplus' } }), null, 2));
+  fs.writeFileSync(bindsFile, JSON.stringify(Object.assign(binds(), { 773: { action: 'launch', id: 'com.github.macsimboho.homemax' } }), null, 2));
   await until(() => homeAction() === 'exec', 8000, 'the Home bind to be upgraded');
   assert.deepEqual(binds()[773], upgraded);
   assert.deepEqual(others(binds()), theirs);
@@ -145,7 +145,7 @@ test('setup: a bind of yours on the Settings key that only mentions Home+ stays 
   const before = binds();
   const yours = { action: 'exec', command: 'sh /home/root/com.github.pbalazaar.homeplus-notes.sh' };
   try { /* with the Home bind from LG Input Hook's app again: once it's upgraded, the service has looked at the file */
-    fs.writeFileSync(bindsFile, JSON.stringify(Object.assign(binds(), { 139: yours, 773: { action: 'launch', id: 'com.github.pbalazaar.homeplus' } }), null, 2));
+    fs.writeFileSync(bindsFile, JSON.stringify(Object.assign(binds(), { 139: yours, 773: { action: 'launch', id: 'com.github.macsimboho.homemax' } }), null, 2));
     await until(() => homeAction() === 'exec', 8000, 'the Home bind to be upgraded');
     assert.deepEqual(binds()[139], yours, 'not turned into Home+\'s');
     assert.equal((await svc.call('GET', '/api/home')).json.settingsKey.on, false, 'not Home+\'s');
@@ -242,7 +242,7 @@ test('setup: FIFOs put at those names don\'t hold the service\'s start up', { sk
 });
 
 test('setup: the service adds its start to the start-ups\' history, beside the boot script\'s log', async () => {
-  const history = path.join(dir, 'webosbrew', 'homeplus-boots.log');
+  const history = path.join(dir, 'webosbrew', 'homemax-boots.log');
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'service', 'package.json'), 'utf8')).version;
   const said = fs.readFileSync(history, 'utf8'); /* (another test's service, on the same init.d, adds its start too) */
   assert.match(said, /^2026-11-28T14:04:30Z boot 3f2a9c1e up 51s: boot script started\n/, 'added to');
@@ -276,28 +276,28 @@ test('setup: Remove Home+ takes away its boot script and log, its binds and its 
   assert.equal(r.status, 200);
   assert.equal(r.json.bootScript, true);
   assert.equal(r.json.inputhookBinds, 2);
-  assert.throws(() => fs.lstatSync(path.join(initd, '01-homeplus')), /ENOENT/, 'the boot script');
+  assert.throws(() => fs.lstatSync(path.join(initd, '01-homemax')), /ENOENT/, 'the boot script');
   assert.throws(() => fs.lstatSync(path.join(initd, '50-homeplus')), /ENOENT/, 'the legacy boot script');
-  for (const f of ['homeplus-boot.log', 'homeplus-boot.log.1', 'homeplus-boots.log'])
+  for (const f of ['homemax-boot.log', 'homemax-boot.log.1', 'homemax-boots.log'])
     assert.equal(fs.existsSync(path.join(dir, 'webosbrew', f)), false, `its log: ${f}`);
   assert.ok(fs.existsSync(path.join(initd, '90-someone-else')), 'other boot scripts stay');
   assert.deepEqual(binds(), theirs);
-  for (const f of ['homeplus-home.sh', 'homeplus-settings.sh', 'homeplus-input.sh'])
+  for (const f of ['homemax-home.sh', 'homemax-settings.sh', 'homemax-input.sh'])
     assert.equal(fs.existsSync(path.join(path.dirname(bindsFile), f)), false, `the binds' ${f}`);
   assert.equal(fs.existsSync(path.join(dir, 'config')), false, 'settings, sign-ins and pictures');
 });
 
-test('setup: Remove Home+ keeps its own elevation files until dev/remove runs, then cleans leftovers', async () => {
+test('setup: Remove Home Max keeps its own elevation files until dev/remove runs, then cleans leftovers', async () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'homeplus-uninstall-'));
   fs.writeFileSync(path.join(d, 'apps.txt'), 'netflix|Netflix');
-  const appDir = path.join(d, 'applications', 'com.github.pbalazaar.homeplus');
+  const appDir = path.join(d, 'applications', 'com.github.macsimboho.homemax');
   fs.mkdirSync(appDir, { recursive: true });
   const manifest = path.join(appDir, 'appinfo.json');
   fs.copyFileSync(path.join(ROOT, 'native', 'appinfo.json'), manifest);
   const elev = path.join(d, 'luna-service2-dev');
   const roles = path.join(elev, 'roles.d');
   fs.mkdirSync(roles, { recursive: true });
-  const ownRole = path.join(roles, 'com.github.pbalazaar.homeplus.service.json');
+  const ownRole = path.join(roles, 'com.github.macsimboho.homemax.service.json');
   const oldRole = path.join(roles, 'com.github.pmiraka.homeplus.service.json');
   const otherRole = path.join(roles, 'org.webosbrew.hbchannel.service.json');
   for (const f of [ownRole, oldRole, otherRole]) fs.writeFileSync(f, '{}');
@@ -319,7 +319,7 @@ test('setup: Remove Home+ keeps its own elevation files until dev/remove runs, t
     assert.equal(fs.existsSync(oldRole), false, 'old package elevation files go immediately');
     assert.equal(fs.existsSync(ownRole), true, 'current elevation files stay until dev/remove runs');
     assert.equal(fs.existsSync(otherRole), true, 'other services stay untouched');
-    await until(() => lines().some((l) => l.uri === 'luna://com.webos.appInstallService/dev/remove' && l.params && l.params.id === 'com.github.pbalazaar.homeplus'), 4000, 'dev/remove called');
+    await until(() => lines().some((l) => l.uri === 'luna://com.webos.appInstallService/dev/remove' && l.params && l.params.id === 'com.github.macsimboho.homemax'), 4000, 'dev/remove called');
     assert.equal(fs.existsSync(ownRole), true, 'elevation files still present while package is removing');
     fs.unlinkSync(manifest); /* simulate appInstallService removing the package */
     await until(() => !fs.existsSync(ownRole), 4000, 'leftover elevation files cleaned once package is gone');

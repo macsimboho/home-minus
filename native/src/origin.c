@@ -62,7 +62,7 @@ void origin_offer(const char *id)
             break;
         }
     sheet_open(name);
-    sheet_body(T("Home+ can play it in Stremio Origin from the beginning,\n"
+    sheet_body(T("Home Max can play it in Stremio Origin from the beginning,\n"
                  "once they\xE2\x80\x99re paired: Stremio Origin shows a code to type here."));
     sheet_add_app(T("Pair With Stremio Origin"), ACT_SO_PAIR, id, 0);
     sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);

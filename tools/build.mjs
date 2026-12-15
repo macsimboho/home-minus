@@ -1,7 +1,7 @@
 // Builds the .ipk packages into dist/ without ares-cli or a system tar, so macOS and Linux
 // produce the same packages.
 // An .ipk is an `ar` archive of: debian-binary, control.tar.gz, data.tar.gz.
-//   node tools/build.mjs   -> dist/com.github.pbalazaar.homeplus_<version>_all.ipk: the native
+//   node tools/build.mjs   -> dist/com.github.macsimboho.homemax_<version>_all.ipk: the native
 //                             launcher with its service and boot script (one package, as the
 //                             Homebrew Channel lists one). Run `make -C native webos` first.
 import crypto from 'node:crypto';
@@ -156,11 +156,11 @@ const ipk = buildPackage({
 // The Homebrew Channel's manifest for the package: webosbrew's apps-repo lists Home+ from the latest
 // release's copy, and its hash and size describe this very .ipk, so every release carries a fresh one.
 // GITHUB_REPOSITORY (set in CI) keeps its links right if the repository moves.
-const repo = process.env.GITHUB_REPOSITORY || 'pbalazaar/home-plus';
+const repo = process.env.GITHUB_REPOSITORY || 'macsimboho/home-minus';
 const manifest = path.join(dist, `${appinfo.id}.manifest.json`);
 fs.writeFileSync(manifest, JSON.stringify({
   id: appinfo.id, version: appinfo.version, type: appinfo.type, title: appinfo.title,
-  appDescription: 'A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look',
+  appDescription: 'Home Max: a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look',
   iconUri: `https://raw.githubusercontent.com/${repo}/main/docs/icon.png`,
   sourceUrl: `https://github.com/${repo}`,
   rootRequired: true,

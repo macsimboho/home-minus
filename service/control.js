@@ -248,9 +248,9 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     Object.assign({ id: 'toneMapping', title: tn('Dynamic Tone Mapping'), short: tn('Tone Map'), icon: 'hdr', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
       setting('picture', 'hdrDynamicToneMapping', { names: { on: tn('On'), off: tn('Off'), HGIG: 'HGIG' }, off: 'off' })),
     ...extra,
-    { id: 'recents', title: tn('Recents'), kind: 'opens', icon: 'recents', group: 'Home+', sizes: ['small'], available: always },
-    { id: 'accessibility', title: tn('Accessibility'), kind: 'opens', icon: 'access', group: 'Home+', sizes: ['small'], available: always },
-    { id: 'settings', title: tn('Settings'), kind: 'opens', icon: 'settings', group: 'Home+', sizes: ['small'], available: always, pinned: true }
+    { id: 'recents', title: tn('Recents'), kind: 'opens', icon: 'recents', group: 'Home Max', sizes: ['small'], available: always },
+    { id: 'accessibility', title: tn('Accessibility'), kind: 'opens', icon: 'access', group: 'Home Max', sizes: ['small'], available: always },
+    { id: 'settings', title: tn('Settings'), kind: 'opens', icon: 'settings', group: 'Home Max', sizes: ['small'], available: always, pinned: true }
   ];
   const byId = new Map(CATALOG.map((e) => [e.id, e]));
 

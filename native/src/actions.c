@@ -232,7 +232,7 @@ void run_action(Action act, int arg, const char *id)
         break;
     case ACT_DEFAULT_HOME:
         if (!S.default_home_enabled && !S.default_home_available) {
-            toast(S.default_home_reason[0] ? S.default_home_reason : T("Default Home+ isn\xE2\x80\x99t available on this TV"), 6000);
+            toast(S.default_home_reason[0] ? S.default_home_reason : T("Default Home Max isn\xE2\x80\x99t available on this TV"), 6000);
             break;
         }
         home_post(S.default_home_enabled ? "{\"defaultHome\":false}" : "{\"defaultHome\":true}");
@@ -274,24 +274,24 @@ void run_action(Action act, int arg, const char *id)
         break;
     }
     case ACT_REMOVE_ASK:
-        sheet_open(T("Remove Home+?"));
-        sheet_body(T("This deletes Home+\xE2\x80\x99s boot script, settings and sign-ins,\nturns off the Home button takeover and uninstalls Home+."));
-        sheet_add(T("Remove Home+"), ACT_REMOVE, 0, 1);
+        sheet_open(T("Remove Home Max?"));
+        sheet_body(T("This deletes Home Max\xE2\x80\x99s boot script, settings and sign-ins,\nturns off the Home button takeover and uninstalls Home Max."));
+        sheet_add(T("Remove Home Max"), ACT_REMOVE, 0, 1);
         sheet_add(T("Cancel"), ACT_UP, 0, 0);
-        S.sheet.index = 1; /* Cancel first, so a stray OK keeps Home+ */
+        S.sheet.index = 1; /* Cancel first, so a stray OK keeps Home Max */
         if (S.at_page) S.sheet.page = PAGE_CONFIRM, S.sheet.parent = S.at_page, S.sheet.parent_index = S.at_index;
         break;
     case ACT_REMOVE:
         setup_set(SETUP_REMOVING);
         net_post("/api/uninstall", "{}", TAG_UNINSTALL);
         break;
-    case ACT_ABOUT_CODE: /* About, for a phone: a QR code for Home+'s page on GitHub (0) or the form for a compatibility report
+    case ACT_ABOUT_CODE: /* About, for a phone: a QR code for Home Max's page on GitHub (0) or the form for a compatibility report
                           * (1). The service draws those two and no other (service/about.js). Done and Back go back to the row */
-        sheet_open(arg ? T("Compatibility Report") : T("Home+ on GitHub"));
-        sheet_body(arg ? T("Scan this with your phone to say how Home+ runs on this TV.\n"
-                           "The form is on GitHub, with your Home+ version filled in.\n"
+        sheet_open(arg ? T("Compatibility Report") : T("Home Max on GitHub"));
+        sheet_body(arg ? T("Scan this with your phone to say how Home Max runs on this TV.\n"
+                           "The form is on GitHub, with your Home Max version filled in.\n"
                            "It needs a GitHub account.")
-                       : T("Scan this with your phone, or go to\ngithub.com/pbalazaar/home-plus"));
+                       : T("Scan this with your phone, or go to\ngithub.com/macsimboho/home-minus"));
         S.qr_gen++;
         S.sheet_qr_s = arg ? 420 : 360; /* the form's address is the longer one: more modules, as big on a bigger card */
         net_get_image(arg ? "/api/about/qr/report" : "/api/about/qr/project", TAG_QR, 0, S.qr_gen, 0, 0, 0, PRIO_NOW);
@@ -415,7 +415,7 @@ void run_action(Action act, int arg, const char *id)
     case ACT_LANGUAGE_REPORT: /* QR code for the translation correction form on GitHub (about.js) */
         sheet_open(T("Report a Wrong Line"));
         sheet_body(T("Scan this with your phone to report a wrong line in this translation.\n"
-                     "The form is on GitHub, with the language and your Home+ version filled in.\n"
+                     "The form is on GitHub, with the language and your Home Max version filled in.\n"
                      "It needs a GitHub account."));
         S.qr_gen++;
         S.sheet_qr_s = 420;

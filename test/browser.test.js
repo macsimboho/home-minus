@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSync } = require('../service/remove');
 const createBrowser = require('../service/browser');
 
 test('browser: built-in webOS browser prioritizes recent sites, includes bookmarks, skips chrome://, and launches target URL', async () => {
@@ -46,7 +47,7 @@ test('browser: built-in webOS browser prioritizes recent sites, includes bookmar
 
 test('browser: Chromium reads History, Bookmarks, and local PNG Favicons and launches with target URL', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-chromium-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   fs.writeFileSync(path.join(dir, 'History'), 'dummy');
   fs.writeFileSync(path.join(dir, 'Favicons'), 'dummy');

@@ -20,7 +20,7 @@ for (const ready of [true, false]) {
           '[ -t 1 ] || exit 0\n' +
           'printf "%s\\n" "$REPLY"\n', { mode: 0o755 });
         const script = path.join(dir, 'boot.sh'), log = path.join(dir, 'boot.log'), history = path.join(dir, 'boots.log');
-        const source = fs.readFileSync(path.join(__dirname, '../init.d/50-homeplus'), 'utf8')
+        const source = fs.readFileSync(path.join(__dirname, '../init.d/50-homemax'), 'utf8')
           .replace(/^SVC_DIR=.*$/m, () => 'SVC_DIR=' + quote(svc))
           .replace(/^ELEVATE=.*$/m, () => 'ELEVATE=' + quote(path.join(dir, 'absent')))
           .replace(/^LOG=.*$/m, () => 'LOG=' + quote(log))

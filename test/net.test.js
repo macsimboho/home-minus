@@ -67,7 +67,7 @@ test('net: a URL becomes request options as Node makes them (webOS 6\'s Node 8 t
 test('callers: the luna methods answer the TV\'s own tools and Home+, not other apps', () => {
   const { trusted } = require('../service/callers');
   assert.equal(trusted('com.webos.lunasend-14802'), true, 'luna-send: a terminal, LG Input Hook\'s scripts');
-  assert.equal(trusted('com.github.pbalazaar.homeplus'), true, 'Home+');
+  assert.equal(trusted('com.github.macsimboho.homemax'), true, 'Home Max');
   for (const s of ['youtube.leanback.v4', 'com.webos.app.browser', 'com.webos.lunasendpub-12', 'com.webos.lunasend-', 'com.webos.lunasend-1 x', '', undefined])
     assert.equal(trusted(s), false, `not ${s}`);
 });

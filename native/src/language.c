@@ -150,10 +150,10 @@ void language_pick(const char *tag)
 void language_offer_fill(void)
 {
     char title[160], use[160];
-    text_fmt(title, sizeof title, T("Use Home+ in %s?"), S.language_offer_name);
+    text_fmt(title, sizeof title, T("Use Home Max in %s?"), S.language_offer_name);
     text_fmt(use, sizeof use, T("Use %s"), S.language_offer_name);
     sheet_open(title);
-    sheet_body(T("Home+ has a draft translation for your TV\xE2\x80\x99s language. No native speaker has read it yet, so some lines may be wrong."));
+    sheet_body(T("Home Max has a draft translation for your TV\xE2\x80\x99s language. No native speaker has read it yet, so some lines may be wrong."));
     sheet_add(use, ACT_LANGUAGE_OFFER, 1, 0);
     sheet_add(T("Keep English"), ACT_LANGUAGE_OFFER, 0, 0);
 }

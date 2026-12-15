@@ -14,7 +14,7 @@ const { mkdirSync: mkdirs } = require('../service/mkdir'); /* (nor mkdirSync's r
 const { startService, sleep, until, last } = require('./helpers');
 
 const { ID, releaseMajor } = createHomeChooser;
-const HP = 'com.github.pbalazaar.homeplus';
+const HP = 'com.github.macsimboho.homemax';
 const KEY_FILTERS = 'com.webos.surfacemanager.keyFilters';
 /* LG's list, short: Home+'s filter goes before handleSystemKeys */
 const LG_LIST = [{ file: '/usr/lib/qt5/qml/KeyFilters/inputMethod.js', handler: 'handleInputMethodKeys' },
@@ -143,8 +143,8 @@ test('home chooser: with it installed, Home+ leaves the Home button to it, and a
   const request = path.join(os.tmpdir(), `homeplus-hc-startup-${process.pid}`);
   const t = await service('hc-home', {
     config: { homeAsked: true, homeMode: 'watch', startupEnabled: true },
-    binds: (hook) => ({ 773: { action: 'exec', command: `sh ${path.join(hook, 'homeplus-home.sh')}` },
-      139: { action: 'exec', command: `sh ${path.join(hook, 'homeplus-settings.sh')}` }, 400: { action: 'launch', id: 'netflix' } }),
+    binds: (hook) => ({ 773: { action: 'exec', command: `sh ${path.join(hook, 'homemax-home.sh')}` },
+      139: { action: 'exec', command: `sh ${path.join(hook, 'homemax-settings.sh')}` }, 400: { action: 'launch', id: 'netflix' } }),
     /* an app quits, then LG Home comes to the front */
     subs: { getForegroundAppInfo: [[1500, { appId: 'netflix' }], [2000, { appId: '' }], [2600, { appId: 'com.webos.app.home' }]],
       getAppLifeEvents: [[1930, { event: 'close', appId: 'netflix' }], [1940, { event: 'stop', appId: 'netflix' }]] },
@@ -279,7 +279,7 @@ test('home chooser: a Home bind made for Home+ while it\'s installed stays as it
     await sleep(300); /* (what it does then: the Home bind Home+ had goes) */
     fs.writeFileSync(path.join(hook, 'keybinds.json'), JSON.stringify({ 773: { action: 'launch', id: HP },
       139: { action: 'exec', command: `sh ${path.join(__dirname, '..', 'service', 'settings-key.sh')}` } }));
-    await until(() => (t.binds()['139'] || {}).command === `sh ${path.join(hook, 'homeplus-settings.sh')}`, 5000, '0.11\'s Settings bind made Home+\'s');
+    await until(() => (t.binds()['139'] || {}).command === `sh ${path.join(hook, 'homemax-settings.sh')}`, 5000, '0.11\'s Settings bind made Home Max\'s');
     await sleep(800);
     assert.deepEqual(t.binds()['773'], { action: 'launch', id: HP });
   } finally {

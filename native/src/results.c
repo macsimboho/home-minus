@@ -45,13 +45,13 @@ int handle_result(Result *r)
         return 0; /* the service exits; setup_retry wakes it and checks again */
     case TAG_UNINSTALL:
         if (r->status == 200) {
-            sheet_open(T("Home+ Is Being Removed"));
+            sheet_open(T("Home Max Is Being Removed"));
             sheet_body(T("Press Home to go back to LG\xE2\x80\x99s home screen."));
             S.sheet.locked = 1;
         } else {
             S.setup = SETUP_DONE;
             sheet_close();
-            toast(T("Couldn\xE2\x80\x99t remove Home+"), 4000);
+            toast(T("Couldn\xE2\x80\x99t remove Home Max"), 4000);
         }
         break;
     case TAG_APPS:
@@ -69,7 +69,7 @@ int handle_result(Result *r)
                 S.toast_until = 0;
                 setup_set(SETUP_FAILED);
             } else {
-                toast(S.wake_tries < 10 ? T("Starting the Home+ service\xE2\x80\xA6") : T("The Home+ service isn\xE2\x80\x99t responding. Restart the TV, or reinstall Home+."), 600000);
+                toast(S.wake_tries < 10 ? T("Starting the Home Max service\xE2\x80\xA6") : T("The Home Max service isn\xE2\x80\x99t responding. Restart the TV, or reinstall Home Max."), 600000);
             }
         }
         if (S.service_ok && S.toast_until > SDL_GetTicks() + 100000) S.toast_until = 0;
@@ -346,7 +346,7 @@ int handle_result(Result *r)
         break;
     }
     case TAG_SVC_RESTART:
-        toast(T("Home+ service restarted"), 3000);
+        toast(T("Home Max service restarted"), 3000);
         break;
     case TAG_TVSTATUS:
         on_tvstatus(r);

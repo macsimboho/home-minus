@@ -36,9 +36,9 @@ static void jellyfin_server_sheet(int not_found)
     sheet_open(not_found ? T("No Jellyfin Server Found") : T("Couldn\xE2\x80\x99t Reach Jellyfin"));
     S.toast_until = SDL_GetTicks(); /* "Looking for your Jellyfin server…": the sheet takes over */
     sheet_body(not_found
-        ? T("Home+ couldn\xE2\x80\x99t find a Jellyfin server on this network.\n"
+        ? T("Home Max couldn\xE2\x80\x99t find a Jellyfin server on this network.\n"
             "You can enter its address from your phone.")
-        : T("Home+ couldn\xE2\x80\x99t connect to your Jellyfin server.\n"
+        : T("Home Max couldn\xE2\x80\x99t connect to your Jellyfin server.\n"
             "Check that it\xE2\x80\x99s running, or change its address\n"
             "from your phone."));
     sheet_add(T("Enter Address on Phone"), ACT_KEYS, SRC_JELLYFIN, 0);

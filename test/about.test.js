@@ -15,7 +15,7 @@ const { rmSync } = require('../service/remove');
 const qr = require('../service/qr');
 const createAbout = require('../service/about');
 
-const PROJECT = 'https://github.com/pbalazaar/home-plus';
+const PROJECT = 'https://github.com/macsimboho/home-minus';
 const report = (version) => `${PROJECT}/issues/new?template=compatibility.yml&version=${version}`;
 const translation = (tag, version) => `${PROJECT}/issues/new?template=translation.yml&language=${tag}&version=${version}`;
 const VERSION = require('../service/package.json').version;

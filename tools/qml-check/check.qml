@@ -30,7 +30,7 @@ Item {
             { id: "power", title: "Power Off", kind: "action", icon: "power", group: "TV", sizes: ["large", "small"], available: true, placed: true },
             { id: "soundMode", title: "Sound Mode", kind: "stepper", icon: "soundMode", group: "Picture & Sound", sizes: ["wide", "small"], available: true, placed: false },
             { id: "brightness", title: "OLED Brightness", kind: "stepper", icon: "brightness", group: "Picture & Sound", sizes: ["wide", "small"], available: true, placed: false },
-            { id: "settings", title: "Settings", kind: "opens", icon: "settings", group: "Home+", sizes: ["small"], available: true, placed: true, pinned: true }
+            { id: "settings", title: "Settings", kind: "opens", icon: "settings", group: "Home Max", sizes: ["small"], available: true, placed: true, pinned: true }
         ],
         picture: { mode: "filmMaker", label: "Filmmaker Mode", modes: [{ id: "vivid", label: "Vivid" }, { id: "filmMaker", label: "Filmmaker Mode" }] },
         inputs: [{ appId: "com.webos.app.hdmi1", label: "HDMI 1", device: "PS5", plugged: true }],
@@ -315,7 +315,7 @@ Item {
             expect(s.index === edge && s.first === 0, "the focus reaches it before the list moves: row " + s.index + ", first " + s.first);
             expect(s.rowItems.itemAt(edge).opacity === 1, "and the row in focus is drawn in full there too: " + s.rowItems.itemAt(edge).opacity);
             s.showPage(3); s.ok();
-            expect(s.row.kind === "home" && s.hint.indexOf("OK opens Home+") >= 0, "a row that leaves the video says so: " + s.hint);
+            expect(s.row.kind === "home" && s.hint.indexOf("OK opens Home Max") >= 0, "a row that leaves the video says so: " + s.hint);
             expect(s.page.body.split("\n").length === 2, "the page's words");
             s.ok();
             expect(v.closing, "it closes");

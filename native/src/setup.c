@@ -16,29 +16,29 @@ static void setup_screen(void)
     switch (S.setup) {
     case SETUP_NO_HBC:
         title = T("Homebrew Channel Needed");
-        body = T("Home+ runs on rooted LG TVs with the Homebrew Channel installed.\nInstall it, then try again.");
+        body = T("Home Max runs on rooted LG TVs with the Homebrew Channel installed.\nInstall it, then try again.");
         break;
     case SETUP_DENIED:
         title = T("Couldn\xE2\x80\x99t Get Permission");
-        body = T("The Homebrew Channel didn\xE2\x80\x99t give Home+ the access it needs.\nCheck that your TV is rooted and the Homebrew Channel is up to date.");
+        body = T("The Homebrew Channel didn\xE2\x80\x99t give Home Max the access it needs.\nCheck that your TV is rooted and the Homebrew Channel is up to date.");
         break;
     case SETUP_FAILED:
-        title = T("Home+ Couldn\xE2\x80\x99t Start");
-        body = T("Part of Home+ that runs in the background didn\xE2\x80\x99t respond.\nRestarting the TV usually fixes this.");
+        title = T("Home Max Couldn\xE2\x80\x99t Start");
+        body = T("Part of Home Max that runs in the background didn\xE2\x80\x99t respond.\nRestarting the TV usually fixes this.");
         break;
     case SETUP_OLD:
         title = T("Uninstall the Old Home+");
-        body = T("This Home+ has a new app ID, and the one it replaces is still installed.\n"
-                 "Uninstall the old one, com.github.pmiraka.homeplus, then try again.\n"
+        body = T("This Home Max has a new app ID, and the one it replaces is still installed.\n"
+                 "Uninstall the old one, com.github.pbalazaar.homeplus, then try again.\n"
                  "Not with its Remove Home+: that deletes your settings and sign-ins.");
         break;
     case SETUP_REMOVING:
-        title = T("Removing Home+\xE2\x80\xA6");
-        body = T("Turning off the Home button takeover and clearing Home+\xE2\x80\x99s settings.");
+        title = T("Removing Home Max\xE2\x80\xA6");
+        body = T("Turning off the Home button takeover and clearing Home Max\xE2\x80\x99s settings.");
         break;
     default:
-        title = T("Setting Up Home+");
-        body = T("Getting Home+ ready. The first time takes a few seconds.");
+        title = T("Setting Up Home Max");
+        body = T("Getting Home Max ready. The first time takes a few seconds.");
     }
     sheet_open(title);
     sheet_body(body);
@@ -181,7 +181,7 @@ void welcome_page(int index)
 {
     switch (S.welcome) {
     case WELCOME_HELLO:
-        sheet_open(T("Welcome to Home+"));
+        sheet_open(T("Welcome to Home Max"));
         sheet_body(T("A few quick choices to set up your TV.\nYou can change any of them later in Settings."));
         sheet_add(T("Get Started"), ACT_WELCOME_NEXT, 0, 0);
         sheet_add(T("Skip"), ACT_WELCOME_SKIP, 0, 0);
@@ -191,20 +191,20 @@ void welcome_page(int index)
         language_offer_fill();
         break;
     case WELCOME_HOME:
-        sheet_open(T("Use Home+ as Your Home Screen?"));
-        if (!strcmp(S.home_mode, "chooser")) /* Home Chooser sets what the Home button opens: Use Home+ asks it */
-            sheet_body(T("Home Chooser sets what the Home button opens. It will ask\nyou to confirm Home+, and you can change it there any time."));
+        sheet_open(T("Use Home Max as Your Home Screen?"));
+        if (!strcmp(S.home_mode, "chooser")) /* Home Chooser sets what the Home button opens: Use Home Max asks it */
+            sheet_body(T("Home Chooser sets what the Home button opens. It will ask\nyou to confirm Home Max, and you can change it there any time."));
         else
-            sheet_body(T("The Home button will open Home+ instead of LG\xE2\x80\x99s home screen.\nYou can change this any time in Settings."));
-        sheet_add(T("Use Home+"), ACT_HOME_YES, 0, 0);
+            sheet_body(T("The Home button will open Home Max instead of LG\xE2\x80\x99s home screen.\nYou can change this any time in Settings."));
+        sheet_add(T("Use Home Max"), ACT_HOME_YES, 0, 0);
         sheet_add(T("Not Now"), ACT_HOME_NO, 0, 0);
         break;
     case WELCOME_KEYS:
         sheet_open(T("Remote Buttons"));
         S.sheet.wide = 1; /* (a name and its value: before the rows, whose room it is) */
-        sheet_body(T("The Settings and Input buttons can open Home+\xE2\x80\x99s\nControl Center and inputs, over other apps too."));
+        sheet_body(T("The Settings and Input buttons can open Home Max\xE2\x80\x99s\nControl Center and inputs, over other apps too."));
         settings_row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 0, 0);
-        settings_row(T("Input Button"), S.input_key ? T("Home+ Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0, 0);
+        settings_row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0, 0);
         sheet_add(T("Continue"), ACT_WELCOME_NEXT, 0, 0);
         break;
     case WELCOME_ACCOUNTS: {
@@ -236,7 +236,7 @@ void welcome_page(int index)
         sheet_open(T("You\xE2\x80\x99re All Set"));
         sheet_body(T("Hold OK on an app for its options: move, hide or delete it.\n"
                      "Press Up, then OK, for the Control Center and Settings."));
-        sheet_add(T("Start Using Home+"), ACT_WELCOME_SKIP, 0, 0);
+        sheet_add(T("Start Using Home Max"), ACT_WELCOME_SKIP, 0, 0);
     }
     S.sheet.page = PAGE_WELCOME;
     S.sheet.locked = 1; /* Back doesn't close it: each step has its way on */

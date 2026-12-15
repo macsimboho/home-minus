@@ -30,8 +30,8 @@ static void text(char *out, size_t size, cJSON *object, const char *key)
 
 static void page(void)
 {
-    sheet_open(!strcmp(U.phase, "checking") ? T("Checking for Home+ Updates") :
-               !strcmp(U.phase, "error") ? T("Home+ Update Status") : U.title[0] ? U.title : T("Home+ Updates"));
+    sheet_open(!strcmp(U.phase, "checking") ? T("Checking for Home Max Updates") :
+               !strcmp(U.phase, "error") ? T("Home Max Update Status") : U.title[0] ? U.title : T("Home Max Updates"));
     S.sheet.page = PAGE_UPDATES;
     updates_gen++;
     char body[900];
@@ -126,7 +126,7 @@ void updates_channel(void)
 {
     snprintf(kept, sizeof kept, "%s", shown_version);
     sheet_dismiss();
-    launch(HBC_APP, T("Choose Home+ in the list, then press Update"));
+    launch(HBC_APP, T("Choose Home Max in the list, then press Update"));
 }
 
 void updates_open(int check)

@@ -184,7 +184,7 @@ test('homesuppress: closes stock Home safely only when all guards hold', async (
   const baseDeps = {
     luna: async () => ({
       running: [
-        { id: 'com.github.pbalazaar.homeplus', processid: '15247' },
+        { id: 'com.github.macsimboho.homemax', processid: '15247' },
         { id: 'com.webos.app.home', processid: '9775' }
       ]
     }),
@@ -192,9 +192,9 @@ test('homesuppress: closes stock Home safely only when all guards hold', async (
     readConfig: () => ({ prefs: {} }),
     isRoot: () => true,
     homeChooser: { installed: () => true },
-    foreground: () => 'com.github.pbalazaar.homeplus',
+    foreground: () => 'com.github.macsimboho.homemax',
     killPid: (pid, sig) => killed.push({ pid, sig }),
-    readChoice: () => 'com.github.pbalazaar.homeplus',
+    readChoice: () => 'com.github.macsimboho.homemax',
     readCmdline: (pid) => (pid === 9775 ? '/usr/bin/com.webos.app.home' : '')
   };
 
@@ -234,7 +234,7 @@ test('sysinfo: reports summary and closes safe background apps via clearMemory',
       if (uri.endsWith('/running')) {
         return {
           running: [
-            { id: 'com.github.pbalazaar.homeplus' },
+            { id: 'com.github.macsimboho.homemax' },
             { id: 'com.webos.app.home' },
             { id: 'com.webos.app.hdmi1' },
             { id: 'youtube.leanback.v4' },
@@ -284,7 +284,7 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
     },
     log: () => {},
     readConfig: () => ({ prefs: {} }),
-    foreground: () => 'com.github.pbalazaar.homeplus',
+    foreground: () => 'com.github.macsimboho.homemax',
     exec: async (bin, args) => { cmds.push([bin].concat(args)); return { ok: true, code: 0 }; }
   };
 
@@ -378,7 +378,7 @@ test('search: matches installed apps + tmdb titles and serves phone keyboard QR'
   assert.equal(qrInfo.open, true);
   assert.ok(sr.qrPng().length > 100);
   const ytPost = await new Promise((resolve, reject) => {
-    const req = require('http').request(qrInfo.url + 'youtube', { method: 'POST', headers: { 'Content-Type': 'application/json' } }, (r) => {
+    const req = require('http').request(require('../service/net').requestOptions(qrInfo.url + 'youtube', { method: 'POST', headers: { 'Content-Type': 'application/json' } }), (r) => {
       let b = ''; r.on('data', (d) => b += d); r.on('end', () => resolve({ status: r.statusCode, body: b }));
     });
     req.on('error', reject);

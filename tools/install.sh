@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds Home+ and installs it on a rooted webOS TV over SSH (from macOS or Linux).
+# Builds Home Max and installs it on a rooted webOS TV over SSH (from macOS or Linux).
 # usage: tools/install.sh <tv-ip> [--autostart]
 #   --autostart  also links the boot script (the service does that itself once it's root)
-# Installs the Home+ package (launcher + service), re-elevates the service (every install
-# resets it), then opens Home+.
+# Installs the Home Max package (launcher + service), re-elevates the service (every install
+# resets it), then opens Home Max.
 set -eu
 
 USAGE='usage: tools/install.sh <tv-ip> [--autostart]'
@@ -16,7 +16,7 @@ DIR=/tmp/homeplus-install # on the TV; removed again when the install is done
 
 # The native binary needs the webOS toolchain (Linux or Docker); package it when it has been built.
 node "$ROOT/tools/build.mjs"
-APP=$(ls -t "$ROOT"/dist/com.github.pbalazaar.homeplus_*_all.ipk | head -1)
+APP=$(ls -t "$ROOT"/dist/com.github.macsimboho.homemax_*_all.ipk | head -1)
 NATIVE=
 
 echo "→ copying $(basename "$APP")${NATIVE:+ and $(basename "$NATIVE")} to $TV"
@@ -24,7 +24,7 @@ ssh $SSH_OPTS "root@$TV" "rm -rf $DIR && mkdir -p $DIR && cat > $DIR/install.sh"
 # Runs on the TV (busybox sh): sh install.sh [--autostart] <app.ipk> [<native.ipk>]
 DIR=$(dirname "$0")
 APPS=/media/developer/apps
-SVC=com.github.pbalazaar.homeplus.service
+SVC=com.github.macsimboho.homemax.service
 ELEVATE=$APPS/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service
 AUTOSTART=
 [ "$1" = --autostart ] && { AUTOSTART=1; shift; }
@@ -42,9 +42,9 @@ field() { sed -n "s/.*\"$1\":\"*\([^,\"}]*\).*/\1/p" | tail -1; } # echo <json> 
 
 # Never pkill -f here: the pattern could match this SSH session's own command line.
 stop_service() {
-  for p in $(pgrep -f pbalazaar.homeplus.service); do [ "$p" != "$$" ] && kill "$p" 2>/dev/null; done
+  for p in $(pgrep -f macsimboho.homemax.service); do [ "$p" != "$$" ] && kill "$p" 2>/dev/null; done
   i=0
-  while pgrep -f pbalazaar.homeplus.service >/dev/null; do
+  while pgrep -f macsimboho.homemax.service >/dev/null; do
     [ $i -ge 10 ] && { fail "couldn't stop $SVC"; return 1; }
     sleep 0.3; i=$((i + 1))
   done
@@ -101,23 +101,23 @@ install_ipk() {
   esac
 }
 
-echo "   closing Home+ and stopping its service"
-for id in com.github.pbalazaar.homeplus; do
+echo "   closing Home Max and stopping its service"
+for id in com.github.macsimboho.homemax; do
   luna luna://com.webos.applicationManager/closeByAppId "{\"id\":\"$id\"}" >/dev/null
 done
 stop_service
 
-# Home+ up to 0.14.0 had another id: it's another app to webOS, and its service would take Home+'s port.
-# It's uninstalled as a plain uninstall does it (not Remove Home+): settings, sign-ins and binds stay.
-OLD=com.github.pmiraka.homeplus
-if [ -d "$APPS/usr/palm/applications/$OLD" ]; then
-  luna luna://com.webos.applicationManager/closeByAppId "{\"id\":\"$OLD\"}" >/dev/null
-  for p in $(pgrep -f pmiraka.homeplus.service); do [ "$p" != "$$" ] && kill "$p" 2>/dev/null; done
-  luna luna://com.webos.appInstallService/dev/remove "{\"id\":\"$OLD\"}" 30000 >/dev/null
-  i=0
-  while [ -d "$APPS/usr/palm/applications/$OLD" ] && [ $i -lt 40 ]; do sleep 0.5; i=$((i + 1)); done
-  if [ -d "$APPS/usr/palm/applications/$OLD" ]; then fail "couldn't uninstall the old Home+ ($OLD)"; else ok "the old Home+ ($OLD) uninstalled; its settings stay"; fi
-fi
+# Remove older Home+ package IDs if present so their services don't compete at boot or in Home Chooser.
+for OLD in com.github.pbalazaar.homeplus com.github.pmiraka.homeplus; do
+  if [ -d "$APPS/usr/palm/applications/$OLD" ]; then
+    luna luna://com.webos.applicationManager/closeByAppId "{\"id\":\"$OLD\"}" >/dev/null
+    for p in $(pgrep -f "${OLD}.service"); do [ "$p" != "$$" ] && kill "$p" 2>/dev/null; done
+    luna luna://com.webos.appInstallService/dev/remove "{\"id\":\"$OLD\"}" 30000 >/dev/null
+    i=0
+    while [ -d "$APPS/usr/palm/applications/$OLD" ] && [ $i -lt 40 ]; do sleep 0.5; i=$((i + 1)); done
+    if [ -d "$APPS/usr/palm/applications/$OLD" ]; then fail "couldn't uninstall old Home+ ($OLD)"; else ok "old Home+ ($OLD) uninstalled; its settings stay"; fi
+  fi
+done
 
 for ipk; do # the app (with the service) first, then the native front end
   if [ $failed = 0 ]; then install_ipk "$ipk"; else echo "   - $(label_of "$ipk"): skipped"; fi
@@ -144,11 +144,11 @@ fi
 
 if [ -n "$AUTOSTART" ]; then # a link, as the service makes it (Homebrew Channel's rules: not a copy)
   mkdir -p /var/lib/webosbrew/init.d &&
-    ln -sf $APPS/usr/palm/applications/com.github.pbalazaar.homeplus/init.d/50-homeplus /var/lib/webosbrew/init.d/50-homeplus &&
+    ln -sf $APPS/usr/palm/applications/com.github.macsimboho.homemax/init.d/50-homemax /var/lib/webosbrew/init.d/01-homemax &&
     ok "boot script linked" || fail "couldn't link the boot script"
 fi
 
-app=com.github.pbalazaar.homeplus
+app=com.github.macsimboho.homemax
 reply=$(luna luna://com.webos.applicationManager/launch "{\"id\":\"$app\"}")
 i=0
 while [ $i -lt 20 ]; do

@@ -119,7 +119,7 @@ test('copy: Settings over other apps says what Home+ says', async () => {
     await allPages({}, { language: 'en', choice: 'auto', languages }), await allPages({}, { language: 'de', choice: 'de', languages }));
   for (const page of pages) {
     for (const t of [page.name, page.about]) assert.ok(says(t), `Home+ says "${t}"`);
-    for (const line of (page.body || '').split('\n').filter((l) => l && !l.startsWith('Home+ 1,'))) assert.ok(WORDS.includes(line), `Home+ says "${line}"`);
+    for (const line of (page.body || '').split('\n').filter((l) => l && !l.startsWith('Home Max 1,'))) assert.ok(WORDS.includes(line), `Home Max says "${line}"`);
     for (const r of page.rows) {
       rows++;
       assert.ok(says(r.label), `Home+ says "${r.label}"`);
@@ -132,7 +132,7 @@ test('copy: Settings over other apps says what Home+ says', async () => {
 });
 
 test('copy: the keys\' hints and Recents\' words are Home+\'s', () => {
-  for (const hint of [...SETTINGS.matchAll(/"([^"]*Back [^"]*)"/g)].map((m) => m[1]).filter((h) => !h.includes('Home+'))) {
+  for (const hint of [...SETTINGS.matchAll(/"([^"]*Back [^"]*)"/g)].map((m) => m[1]).filter((h) => !h.includes('Home Max'))) {
     assert.ok(WORDS.includes(`"${hint}"`), `Home+ says "${hint}"`);
   }
   for (const words of ['OK opens  ·  Up closes', 'Close All', 'No apps running', 'Couldn’t load recent apps', 'Couldn’t close that app']) {

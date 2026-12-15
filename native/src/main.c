@@ -285,7 +285,7 @@ int main(int argc, char **argv)
         return 1;
     }
     r_gl_attributes();
-    S.win = SDL_CreateWindow("Home+", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
+    S.win = SDL_CreateWindow("Home Max", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H,
                              SDL_WINDOW_OPENGL | (getenv("HOMEPLUS_SCREENSHOT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) | SDL_WINDOW_SHOWN);
     if (!S.win) {
         fprintf(stderr, "homeplus: window: %s\n", SDL_GetError());

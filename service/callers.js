@@ -5,7 +5,7 @@
 // anyone: the boot script and the launcher wake the service with it.
 'use strict';
 
-const OWN_APP = 'com.github.pbalazaar.homeplus';
+const OWN_APP = 'com.github.macsimboho.homemax';
 
 function trusted(sender) {
   const s = String(sender || '');

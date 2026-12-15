@@ -65,7 +65,7 @@ test('qr: a link becomes a QR code of the right size, as a PNG', () => {
 });
 
 test('keys: closed until the launcher opens it; then a link with 128 random bits, and its QR code', async () => {
-  assert.deepEqual((await call('GET', '/api/keys')).json, { open: false, url: '', tmdb: false, trakt: false, youtube: false, jellyfin: false, emby: false });
+  assert.deepEqual((await call('GET', '/api/keys')).json, { open: false, url: '', tmdb: false, trakt: false, youtube: true, jellyfin: false, emby: false });
   assert.equal((await call('GET', '/api/keys/qr')).status, 404);
   assert.equal((await call('POST', '/api/keys/open', { auth: false })).status, 403, 'only the launcher opens it');
   const st = (await call('POST', '/api/keys/open')).json;
@@ -100,7 +100,7 @@ test('keys: a key TMDB turns down, a Trakt Secret without an ID, an invalid YouT
   assert.match(r.html, /Jellyfin: That doesn(&#39;|’)t look like a valid server URL/);
   r = await fetchPage(url, {});
   assert.match(r.html, /Nothing to save/);
-  assert.deepEqual((await call('GET', '/api/keys')).json, { open: true, url, tmdb: false, trakt: false, youtube: false, jellyfin: false, emby: false });
+  assert.deepEqual((await call('GET', '/api/keys')).json, { open: true, url, tmdb: false, trakt: false, youtube: true, jellyfin: false, emby: false });
 });
 
 test('keys: saved, the launcher hears of it, and the link stops working', async () => {

@@ -1,4 +1,4 @@
-# Where each of Home+'s texts is drawn with a limit: the font, its size, the limit in pixels, the words.
+# Where each of Home Max's texts is drawn with a limit: the font, its size, the limit in pixels, the words.
 # Written by tools/locales.mjs places at the end of a whole run of the scenes (tools/test.sh screens).
 Inter-Medium.ttf	31	380	10 min
 Inter-Medium.ttf	31	380	12-Hour
@@ -39,7 +39,7 @@ Inter-Medium.ttf	31	600	Calm Colours
 Inter-Medium.ttf	31	600	Cancel
 Inter-Medium.ttf	24	760	Check daily. Updates are installed in the Homebrew Channel.
 Inter-Medium.ttf	31	600	Check for Updates
-Inter-Medium.ttf	24	760	Check for a newer Home+ release.
+Inter-Medium.ttf	24	760	Check for a newer Home Max release.
 Inter-Medium.ttf	24	300	Cinema
 Inter-Medium.ttf	31	480	Clear
 Inter-Medium.ttf	31	600	Clear
@@ -80,7 +80,7 @@ Inter-Medium.ttf	24	760	Each logo on a dark tile.
 Inter-Medium.ttf	24	300	Eco
 Inter-Medium.ttf	31	600	Edit Controls
 Inter-SemiBold.ttf	30	900	Enter Stremio Origin’s Code
-Inter-Medium.ttf	26	900x6	Every remote key so far is one Home+ knows.
+Inter-Medium.ttf	26	900x6	Every remote key so far is one Home Max knows.
 Inter-Medium.ttf	24	300	Expert (Bright)
 Inter-Medium.ttf	24	300	Expert (Dark)
 Inter-Medium.ttf	24	300	Filmmaker Mode
@@ -93,25 +93,25 @@ Inter-Medium.ttf	24	300	Game Optimizer
 Inter-Medium.ttf	29	300	General
 Inter-SemiBold.ttf	40	900	General
 Inter-Medium.ttf	31	600	Get Started
-Inter-Medium.ttf	26	900x8	Getting Home+ ready. The first time takes a few seconds.
+Inter-Medium.ttf	26	900x8	Getting Home Max ready. The first time takes a few seconds.
 Inter-Medium.ttf	24	760	Glass in a colour, with the logo in a pale tint of it.
 Inter-Medium.ttf	24	760	Glass is less see-through, so text stands out.
 Inter-Medium.ttf	31	600	Hide App
 Inter-Medium.ttf	31	600	Hide Recommendations
 Inter-Medium.ttf	26	900x8	Hold OK on an app for its options: move, hide or delete it.\nPress Up, then OK, for the Control Center and Settings.
 Inter-Medium.ttf	31	600	Home Button
-Inter-Medium.ttf	24	738	Home Chooser sets what it opens. OK asks it to use Home+.
-Inter-Medium.ttf	26	900x8	Home Chooser sets what the Home button opens. It will ask\nyou to confirm Home+, and you can change it there any time.
-Inter-Medium.ttf	26	900x6	Home+ 0.0.0, set up with Homebrew Channel
-Inter-SemiBold.ttf	30	900	Home+ Couldn’t Start
-Inter-Medium.ttf	26	900x8	Home+ can play it in Stremio Origin from the beginning,\nonce they’re paired: Stremio Origin shows a code to type here.
-Inter-Medium.ttf	26	900x8	Home+ has a draft translation for your TV’s language. No native speaker has read it yet, so some lines may be wrong.
-Inter-Medium.ttf	24	677	Home+ in place of LG’s home screen, after apps too.
-Inter-Medium.ttf	26	1000	Home+ itself, and removing it.
-Inter-Medium.ttf	31	600	Home+ on GitHub
-Inter-SemiBold.ttf	30	900	Home+ on GitHub
-Inter-Medium.ttf	26	900x8	Home+ runs on rooted LG TVs with the Homebrew Channel installed.\nInstall it, then try again.
-Inter-Medium.ttf	24	760	Home+ stays in this language, whatever the TV’s is.
+Inter-Medium.ttf	24	738	Home Chooser sets what it opens. OK asks it to use Home Max.
+Inter-Medium.ttf	26	900x8	Home Chooser sets what the Home button opens. It will ask\nyou to confirm Home Max, and you can change it there any time.
+Inter-Medium.ttf	26	900x6	Home Max 0.0.0, set up with Homebrew Channel
+Inter-SemiBold.ttf	30	900	Home Max Couldn’t Start
+Inter-Medium.ttf	26	900x8	Home Max can play it in Stremio Origin from the beginning,\nonce they’re paired: Stremio Origin shows a code to type here.
+Inter-Medium.ttf	26	900x8	Home Max has a draft translation for your TV’s language. No native speaker has read it yet, so some lines may be wrong.
+Inter-Medium.ttf	24	677	Home Max in place of LG’s home screen, after apps too.
+Inter-Medium.ttf	26	1000	Home Max itself, and removing it.
+Inter-Medium.ttf	31	600	Home Max on GitHub
+Inter-SemiBold.ttf	30	900	Home Max on GitHub
+Inter-Medium.ttf	26	900x8	Home Max runs on rooted LG TVs with the Homebrew Channel installed.\nInstall it, then try again.
+Inter-Medium.ttf	24	760	Home Max stays in this language, whatever the TV’s is.
 Inter-SemiBold.ttf	30	900	Homebrew Channel Needed
 Inter-Medium.ttf	26	1000	How every app’s tile looks.
 Inter-Medium.ttf	31	494	Input Button
@@ -120,7 +120,7 @@ Inter-Medium.ttf	26	900x8	Its Continue Watching leaves the Top Shelf until you s
 Inter-Medium.ttf	26	900x8	Its titles still play from where you left off.\nPlay From Beginning asks to pair again.
 Inter-Medium.ttf	31	600	Keep English
 Inter-Medium.ttf	31	380	LG Home
-Inter-Medium.ttf	26	900x8	LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home+’s Control Center (see the README).
+Inter-Medium.ttf	26	900x8	LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home Max’s Control Center (see the README).
 Inter-Medium.ttf	31	380	LG Input Picker
 Inter-Medium.ttf	31	380	LG Quick Settings
 Inter-Medium.ttf	26	1000	LG’s own settings.
@@ -137,8 +137,8 @@ Inter-Medium.ttf	26	864	Left and right for more  ·  OK opens this title in Netf
 Inter-Medium.ttf	26	864	Left and right for more  ·  OK opens this video in YouTube
 Inter-Medium.ttf	26	864	Left and right for more  ·  OK plays  ·  Hold OK for options
 Inter-Medium.ttf	26	1000	Less motion, and less see-through glass.
-Inter-Medium.ttf	26	1000	Looking after the screen while Home+ is on it.
-Inter-Medium.ttf	26	900x6	MIT licence · github.com/pbalazaar/home-plus
+Inter-Medium.ttf	26	1000	Looking after the screen while Home Max is on it.
+Inter-Medium.ttf	26	900x6	MIT licence · github.com/macsimboho/home-minus · Based on Home+
 Inter-Medium.ttf	24	760	Menus appear in place, without growing or sliding.
 Inter-Medium.ttf	31	600	Move
 Inter-Medium.ttf	31	600	Move to Front
@@ -152,7 +152,7 @@ Inter-Medium.ttf	31	380	Not Paired
 Inter-Medium.ttf	31	380	Not Set Up
 Inter-Medium.ttf	31	380	Not Signed In
 Inter-Medium.ttf	26	900x8	Not affiliated with LG, Apple, Google, Stremio, Trakt,\nJellyfin, Plex or Emby.\nUses the TMDB API but is not endorsed or certified by TMDB.\nStreaming availability data from JustWatch.\nUses YouTube API Services: youtube.com/t/terms
-Inter-Medium.ttf	24	760	Notices for the services Home+ works with.
+Inter-Medium.ttf	24	760	Notices for the services Home Max works with.
 Inter-Medium.ttf	26	864	OK opens  ·  Hold for options
 Inter-Medium.ttf	26	864	OK opens  ·  Hold for options  ·  Back for Recents
 Inter-Medium.ttf	26	1300	OK opens  ·  Up closes
@@ -172,20 +172,20 @@ Inter-Medium.ttf	31	380	Off
 Inter-Medium.ttf	24	755	Off: open hint. Compact: genre and rating. Full: synopsis.
 Inter-Medium.ttf	24	760	Off: open hint. Compact: genre and rating. Full: synopsis.
 Inter-Medium.ttf	31	380	On
-Inter-Medium.ttf	26	900x8	On this TV, LG Input Hook from Homebrew Channel opens Home+\nwithout LG’s home screen showing first (see the README).
+Inter-Medium.ttf	26	900x8	On this TV, LG Input Hook from Homebrew Channel opens Home Max\nwithout LG’s home screen showing first (see the README).
 Inter-Medium.ttf	26	900x8	On your phone or computer, go to google.com/device\nand enter this code:
-Inter-Medium.ttf	24	760	Open Home+ after the TV starts. Off leaves startup to the TV.
-Inter-Medium.ttf	31	600	Open Home+ at Startup
+Inter-Medium.ttf	24	760	Open Home Max after the TV starts. Off leaves startup to the TV.
+Inter-Medium.ttf	31	600	Open Home Max at Startup
 Inter-Medium.ttf	31	600	Open Jellyfin
 Inter-Medium.ttf	31	600	Open Stremio Origin
 Inter-Medium.ttf	26	1300	Opening Jellyfin…
 Inter-Medium.ttf	26	1300	Opening Stremio Origin…
 Inter-Medium.ttf	26	308	Opening Stremio…
-Inter-Medium.ttf	31	380	Opens Home+
+Inter-Medium.ttf	31	380	Opens Home Max
 Inter-Medium.ttf	26	900x8	Over other apps, the Control Center’s glass blurs what’s behind it.\nThe TV captures video for one app at a time, and PicCap has it:\nBlur Over Video pauses PicCap while the Control Center is open,\nso its glass can blur the video too.
 Inter-Medium.ttf	31	600	Pair With Stremio Origin
 Inter-Medium.ttf	31	380	Paired
-Inter-Medium.ttf	26	900x8	Part of Home+ that runs in the background didn’t respond.\nRestarting the TV usually fixes this.
+Inter-Medium.ttf	26	900x8	Part of Home Max that runs in the background didn’t respond.\nRestarting the TV usually fixes this.
 Inter-Medium.ttf	24	760	Paused playback, in Stremio’s Top Shelf.
 Inter-Medium.ttf	24	760	Pauses PicCap while the Control Center is open.
 Inter-Medium.ttf	24	300	Personalized
@@ -205,19 +205,19 @@ Inter-Medium.ttf	29	300	Remote
 Inter-SemiBold.ttf	40	900	Remote
 Inter-SemiBold.ttf	30	900	Remote Buttons
 Inter-Medium.ttf	31	600	Remove
-Inter-Medium.ttf	31	600	Remove Home+
-Inter-SemiBold.ttf	30	900	Remove Home+?
+Inter-Medium.ttf	31	600	Remove Home Max
+Inter-SemiBold.ttf	30	900	Remove Home Max?
 Inter-Medium.ttf	31	600	Report a Wrong Line
 Inter-SemiBold.ttf	30	900	Report a Wrong Line
 Inter-SemiBold.ttf	24	352	Reset
-Inter-Medium.ttf	24	760	Say how Home+ runs on this TV, from your phone.
-Inter-Medium.ttf	26	900x8	Scan this with your phone to report a wrong line in this translation.\nThe form is on GitHub, with the language and your Home+ version filled in.\nIt needs a GitHub account.
-Inter-Medium.ttf	26	900x8	Scan this with your phone to say how Home+ runs on this TV.\nThe form is on GitHub, with your Home+ version filled in.\nIt needs a GitHub account.
+Inter-Medium.ttf	24	760	Say how Home Max runs on this TV, from your phone.
+Inter-Medium.ttf	26	900x8	Scan this with your phone to report a wrong line in this translation.\nThe form is on GitHub, with the language and your Home Max version filled in.\nIt needs a GitHub account.
+Inter-Medium.ttf	26	900x8	Scan this with your phone to say how Home Max runs on this TV.\nThe form is on GitHub, with your Home Max version filled in.\nIt needs a GitHub account.
 Inter-Medium.ttf	26	900x8	Scan this with your phone, on the same network as the TV,\nand sign in to your Emby server.
 Inter-Medium.ttf	26	900x8	Scan this with your phone, on the same network as the TV,\nto add keys for TMDB, Trakt, YouTube or a Jellyfin server.
-Inter-Medium.ttf	26	900x8	Scan this with your phone, or go to\ngithub.com/pbalazaar/home-plus
+Inter-Medium.ttf	26	900x8	Scan this with your phone, or go to\ngithub.com/macsimboho/home-minus
 Inter-Medium.ttf	26	900x8	Scan this with your phone, or go to plex.tv/link\nand enter the code below.
-Inter-SemiBold.ttf	30	900	Setting Up Home+
+Inter-SemiBold.ttf	30	900	Setting Up Home Max
 Inter-SemiBold.ttf	30	900	Settings
 Inter-Medium.ttf	31	455	Settings Button
 Inter-Medium.ttf	31	600	Settings Button
@@ -232,8 +232,8 @@ Inter-Medium.ttf	20	142	Sound Mode
 Inter-Medium.ttf	31	600	Sounds
 Inter-Medium.ttf	24	300	Sports
 Inter-Medium.ttf	24	300	Standard
-Inter-Medium.ttf	31	600	Start Using Home+
-Inter-Medium.ttf	26	1300	Starting the Home+ service…
+Inter-Medium.ttf	31	600	Start Using Home Max
+Inter-Medium.ttf	26	1300	Starting the Home Max service…
 Inter-Medium.ttf	31	380	Stays Still
 Inter-Medium.ttf	29	300	TV Settings
 Inter-SemiBold.ttf	40	900	TV Settings
@@ -242,18 +242,18 @@ Inter-Medium.ttf	26	900x7	That wasn’t it.
 Inter-Medium.ttf	26	1000	The Control Center over other apps.
 Inter-Medium.ttf	24	625	The Control Center, over other apps too.
 Inter-Medium.ttf	24	664	The Control Center’s inputs, over other apps too.
-Inter-Medium.ttf	26	900x8	The Home button will open Home+ instead of LG’s home screen.\nYou can change this any time in Settings.
-Inter-Medium.ttf	26	1300	The Home+ service isn’t responding. Restart the TV, or reinstall Home+.
-Inter-Medium.ttf	26	900x8	The Settings and Input buttons can open Home+’s\nControl Center and inputs, over other apps too.
+Inter-Medium.ttf	26	900x8	The Home button will open Home Max instead of LG’s home screen.\nYou can change this any time in Settings.
+Inter-Medium.ttf	26	1300	The Home Max service isn’t responding. Restart the TV, or reinstall Home Max.
+Inter-Medium.ttf	26	900x8	The Settings and Input buttons can open Home Max’s\nControl Center and inputs, over other apps too.
 Inter-Medium.ttf	24	760	The clock at the top right.
 Inter-Medium.ttf	26	900x7	The four digits at the top of Stremio Origin’s screen.
 Inter-Medium.ttf	26	900x8	The four digits at the top of Stremio Origin’s screen.
 Inter-Medium.ttf	24	760	The guide, the source and new releases, on your phone.
 Inter-Medium.ttf	24	760	The picture moves a pixel every minute.
 Inter-Medium.ttf	24	760	Then the screen fades to black. A key wakes it.
-Inter-Medium.ttf	26	900x8	This Home+ has a new app ID, and the one it replaces is still installed.\nUninstall the old one, com.github.pmiraka.homeplus, then try again.\nNot with its Remove Home+: that deletes your settings and sign-ins.
+Inter-Medium.ttf	26	900x8	This Home Max has a new app ID, and the one it replaces is still installed.\nUninstall the old one, com.github.pbalazaar.homeplus, then try again.\nNot with its Remove Home+: that deletes your settings and sign-ins.
 Inter-Medium.ttf	24	753	This TV has not reported support for a default Home app
-Inter-Medium.ttf	26	900x8	This deletes Home+’s boot script, settings and sign-ins,\nturns off the Home button takeover and uninstalls Home+.
+Inter-Medium.ttf	26	900x8	This deletes Home Max’s boot script, settings and sign-ins,\nturns off the Home button takeover and uninstalls Home Max.
 Inter-Medium.ttf	26	900x8	This translation is a draft: no native speaker has read it yet.
 Inter-Medium.ttf	31	480	Tinted
 Inter-Medium.ttf	31	600	Tinted
@@ -263,16 +263,16 @@ Inter-SemiBold.ttf	27	864	Trending Now
 Inter-Medium.ttf	31	600	Try Again
 Inter-Medium.ttf	31	600	Turn Off After
 Inter-Medium.ttf	31	380	Turns Pages
-Inter-Medium.ttf	24	760	Undoes everything Home+ set up, then uninstalls it.
+Inter-Medium.ttf	24	760	Undoes everything Home Max set up, then uninstalls it.
 Inter-SemiBold.ttf	30	900	Uninstall the Old Home+
 Inter-Medium.ttf	31	600	Unpair
 Inter-SemiBold.ttf	30	900	Unpair Stremio Origin?
 Inter-Medium.ttf	31	600	Use Deutsch
-Inter-Medium.ttf	31	600	Use Home+
-Inter-SemiBold.ttf	30	900	Use Home+ as Your Home Screen?
-Inter-SemiBold.ttf	30	900	Use Home+ in Deutsch?
+Inter-Medium.ttf	31	600	Use Home Max
+Inter-SemiBold.ttf	30	900	Use Home Max as Your Home Screen?
+Inter-SemiBold.ttf	30	900	Use Home Max in Deutsch?
 Inter-Medium.ttf	24	300	Vivid
-Inter-SemiBold.ttf	30	900	Welcome to Home+
+Inter-SemiBold.ttf	30	900	Welcome to Home Max
 Inter-Medium.ttf	26	1000	What the Home, Settings and Input buttons open.
 Inter-Medium.ttf	24	736	What you’re partway through on your server.
 Inter-Medium.ttf	24	760	What you’re partway through on your server.

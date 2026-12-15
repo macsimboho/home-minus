@@ -27,7 +27,7 @@ const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 mkdirSync(CONFIG_DIR);
 // A modeled newer TV for the default-Home scenes and API integration checks. No production switch.
 const HOME_MODEL = process.env.HOMEPLUS_PREVIEW_DEFAULT_HOME;
-const HOME_APP = 'com.github.pbalazaar.homeplus', STOCK_HOME = 'com.webos.app.home';
+const HOME_APP = 'com.github.macsimboho.homemax', STOCK_HOME = 'com.webos.app.home';
 if (HOME_MODEL) {
   process.env.HOMEPLUS_APP_DIR = process.env.HOMEPLUS_APP_DIR || path.join(CONFIG_DIR, 'app');
   process.env.HOMEPLUS_DEFAULT_HOME_DIR = process.env.HOMEPLUS_DEFAULT_HOME_DIR || path.join(CONFIG_DIR, 'default-home');
@@ -38,7 +38,7 @@ if (HOME_MODEL) {
   fs.writeFileSync(path.join(process.env.HOMEPLUS_APP_DIR, 'homeplus'), 'preview native app');
 }
 // HOMEPLUS_PREVIEW_FRESH: a first install (the welcome steps not done yet)
-if (!process.env.HOMEPLUS_PREVIEW_KEEP_CONFIG || !fs.existsSync(CONFIG_FILE)) fs.writeFileSync(CONFIG_FILE, JSON.stringify(
+if (process.env.HOMEPLUS_PREVIEW_KEEP_CONFIG !== 'skip' && (!process.env.HOMEPLUS_PREVIEW_KEEP_CONFIG || !fs.existsSync(CONFIG_FILE))) fs.writeFileSync(CONFIG_FILE, JSON.stringify(
   process.env.HOMEPLUS_PREVIEW_FRESH ? { stremioAuthKey: 'preview' } : { stremioAuthKey: 'preview', homeAsked: true, homeMode: 'watch' }));
 // HOMEPLUS_PREVIEW_PREFS: launcher preferences to start with, as JSON
 if (process.env.HOMEPLUS_PREVIEW_PREFS) {
@@ -573,7 +573,7 @@ if (process.env.HOMEPLUS_PREVIEW_OLD) require(path.join(serviceDir, 'package.jso
         if (!mode) throw new Error('Update checks are offline in the default preview.');
         if (mode === 'checking') await new Promise(resolve => setTimeout(resolve, 10000));
         if (mode === 'error') throw new Error('Preview release server unavailable');
-        return { id: 'com.github.pbalazaar.homeplus', version: '99.0.0' };
+        return { id: 'com.github.macsimboho.homemax', version: '99.0.0' };
       }
     }));
     const act = controller.act;

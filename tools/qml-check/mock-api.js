@@ -14,7 +14,7 @@ const CATALOG = [ /* as check.qml's sample */
   { id: 'power', title: 'Power Off', kind: 'action', icon: 'power', group: 'TV', sizes: ['large', 'small'], available: true, placed: true },
   { id: 'soundMode', title: 'Sound Mode', kind: 'stepper', icon: 'soundMode', group: 'Picture & Sound', sizes: ['wide', 'small'], available: true, placed: false },
   { id: 'brightness', title: 'OLED Brightness', kind: 'stepper', icon: 'brightness', group: 'Picture & Sound', sizes: ['wide', 'small'], available: true, placed: false },
-  { id: 'settings', title: 'Settings', kind: 'opens', icon: 'settings', group: 'Home+', sizes: ['small'], available: true, placed: true, pinned: true }
+  { id: 'settings', title: 'Settings', kind: 'opens', icon: 'settings', group: 'Home Max', sizes: ['small'], available: true, placed: true, pinned: true }
 ];
 // Settings, as the service sends it (settings.js: state()), shorter
 const GLYPH = `file://${path.join(__dirname, '../../native/qml/glyphs/settings.png')}`; /* an app's icon, as a file */
@@ -22,7 +22,7 @@ const prefs = { dimMinutes: 5, reduceMotion: false, reduceTransparency: false, s
 let look = 'default';
 const step = (id, label, value) => ({ id, kind: 'step', label, value, desc: `What ${label} does.` });
 const pages = () => [
-  { id: 'display', name: 'Display & OLED', about: 'Looking after the screen while Home+ is on it.', icon: 'brightness',
+  { id: 'display', name: 'Display & OLED', about: 'Looking after the screen while Home Max is on it.', icon: 'brightness',
     rows: [step('dimAfter', 'Dim After', `${prefs.dimMinutes} min`)].concat(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => step(n, `Row ${n}`, 'On'))) },
   { id: 'tiles', name: 'App Tiles', about: 'How every app’s tile looks.', icon: 'tiles', rows: [
     { id: 'look-default', kind: 'check', label: 'Default', desc: 'Each app’s own colours.', on: look === 'default' },
@@ -35,13 +35,13 @@ const pages = () => [
     rows: [{ id: 'trakt', kind: 'home', page: 'accounts', label: 'Trakt', value: 'Connected', desc: 'Paused playback.' }] },
   { id: 'tv', name: 'TV Settings', about: 'LG’s own settings.', icon: 'tv',
     rows: [{ id: 'tv-settings', kind: 'app', app: 'com.palm.app.settings', label: 'All Settings', value: '', desc: '' }] },
-  { id: 'about', name: 'About', about: 'Home+ itself, and removing it.', icon: 'info', /* lines, and more rows than fit under them */
-    body: 'Home+ 1.0.0, set up with Homebrew Channel\nMIT licence · github.com/pbalazaar/home-plus',
-    rows: ['Check for Updates', 'Automatic Update Checks', 'Home+ on GitHub', 'Compatibility Report', 'Acknowledgements'].map((label, i) => (
+  { id: 'about', name: 'About', about: 'Updates, info and removing Home Max.', icon: 'info', /* lines, and more rows than fit under them */
+    body: 'Home Max 1.0.0, set up with Homebrew Channel\nMIT licence · github.com/macsimboho/home-minus',
+    rows: ['Check for Updates', 'Automatic Update Checks', 'Home Max on GitHub', 'Compatibility Report', 'Acknowledgements'].map((label, i) => (
       { id: `about-${i}`, kind: 'home', page: 'about', label, value: '', desc: `What ${label} is for.` })).concat([
-      { id: 'remove', kind: 'home', page: 'about', destructive: true, label: 'Remove Home+', value: '', desc: 'Undoes everything Home+ set up.' }]) },
+      { id: 'remove', kind: 'home', page: 'about', destructive: true, label: 'Remove Home Max', value: '', desc: 'Undoes everything Home Max set up.' }]) },
   { id: 'remote', name: 'Remote', about: 'What the Home, Settings and Input buttons open.', icon: 'remote', rows: [ /* (with Home Chooser) */
-    { id: 'homeButton', kind: 'check', label: 'Home Button', value: 'Home Chooser', desc: 'OK asks it to use Home+.', on: false, closes: true }
+    { id: 'homeButton', kind: 'check', label: 'Home Button', value: 'Home Chooser', desc: 'OK asks it to use Home Max.', on: false, closes: true }
   ] }
 ];
 function changeSetting(row, dir) {

@@ -28,7 +28,7 @@ test('authenticated updates route performs a manual check and persists suppressi
     await until(async () => (await service.call('GET', '/api/updates')).json.phase === 'ready');
     state = (await service.call('GET', '/api/updates')).json;
     assert.strictEqual(state.upstreamVersion, '99.0.0');
-    assert.strictEqual(state.summary, 'Home+ 99.0.0 is in the Homebrew Channel.');
+    assert.strictEqual(state.summary, 'Home Max 99.0.0 is in the Homebrew Channel.');
     assert.strictEqual(state.notes, undefined);
     await service.call('POST', '/api/updates', { body: { action: 'keep', version: state.upstreamVersion } });
     assert.strictEqual((await service.call('GET', '/api/updates')).json.ignoredVersion, '99.0.0');

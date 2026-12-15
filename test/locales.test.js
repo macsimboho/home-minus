@@ -58,10 +58,10 @@ test('locales: every text Home+ looks up is found, and none goes to the screen w
   assert.ok(launcher.length > 300, `the launcher's: ${launcher.length}`);
   for (const text of ['Check for Updates', 'Sign Out of %s?', '%d min left', 'Couldn’t delete it: %s', 'OK or → opens  ·  Back closes Settings',
     'Remote', 'What the Home, Settings and Input buttons open.', 'Indigo', 'Tinted', 'Large', '“%s” is in %s’s Continue Watching',
-    'Scan this with your phone, or go to %s\nand enter the code below.', 'Setting Up Home+']) {
+    'Scan this with your phone, or go to %s\nand enter the code below.', 'Setting Up Home Max']) {
     assert.ok(texts.has(text), `"${text}"`);
   }
-  for (const name of ['Home+', 'Stremio', 'Jellyfin', 'Plex', 'Emby', 'YouTube', 'TMDB']) assert.ok(!texts.has(name), `${name} is a name, the same in every language`);
+  for (const name of ['Home Max', 'Stremio', 'Jellyfin', 'Plex', 'Emby', 'YouTube', 'TMDB']) assert.ok(!texts.has(name), `${name} is a name, the same in every language`);
   for (const [text] of texts) assert.ok(lang.specs(text), `"${text}" could have a translation`);
   assert.match(texts.get('Cancel').where[0], /^native\/src\/\w+\.c:\d+$/, 'and where each is');
 });

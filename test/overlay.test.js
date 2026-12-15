@@ -52,7 +52,7 @@ test.before(async () => {
   const app = path.join(dir, 'app'); /* the installed app folder, with the Control Center's QML */
   fs.mkdirSync(path.join(app, 'qml'), { recursive: true });
   for (const f of ['ControlCenter.qml', 'ControlCenterView.qml']) fs.copyFileSync(path.join(ROOT, 'native/qml', f), path.join(app, 'qml', f));
-  fs.symlinkSync('qml', path.join(app, 'qml-old')); /* an older version's link */
+  if (!windows) fs.symlinkSync('qml', path.join(app, 'qml-old')); /* an older version's link */
   fs.mkdirSync(path.join(dir, 'frames')); /* where the frames' folders go (on the TV, /tmp) */
   svc = await startService(dir, {
     HOMEPLUS_APP_DIR: app,
@@ -79,7 +79,7 @@ test('overlay: the Settings key opens it over the app in front, with the control
   const r = await call('POST', '/api/key', { body: { key: 'settings' } });
   assert.deepEqual(r.json, { opened: 'overlay' });
   const launch = calls('luna://com.webos.service.systemUIManager/launch').at(-1);
-  assert.equal(launch.params.appId, 'com.github.pbalazaar.homeplus.cc');
+  assert.equal(launch.params.appId, 'com.github.macsimboho.homemax.cc');
   assert.equal(launch.params.windowType, '_WEBOS_SYSTEM_UI_TYPE_OVERLAY');
   const m = /^file:\/\/(.+)\/(qml-[0-9a-z]+)\/ControlCenter\.qml$/.exec(launch.params.main);
   assert.ok(m, `opened from a link named for the files' time: ${launch.params.main}`);
@@ -109,7 +109,7 @@ test('overlay: it asks for what it can\'t do itself, and nothing else', async ()
   assert.deepEqual(calls('luna://com.webos.applicationManager/launch').at(-1).params,
     { id: 'com.webos.app.firstuse-overlay', params: { target: 'network' } }, "LG's network settings, as its Quick Settings open them");
   assert.equal((await call('POST', '/api/overlay', { body: { event: 'open', target: 'settings' } })).status, 200);
-  assert.deepEqual(calls('luna://com.webos.applicationManager/launch').at(-1).params, { id: 'com.github.pbalazaar.homeplus' });
+  assert.deepEqual(calls('luna://com.webos.applicationManager/launch').at(-1).params, { id: 'com.github.macsimboho.homemax' });
   const r = await call('POST', '/api/overlay', { body: { event: 'open', app: 'com.example.anything' } });
   assert.equal(r.status, 500);
   assert.match(r.json.errorText, /not an app it offered/, 'only what it offered');
@@ -149,7 +149,7 @@ test('overlay: Settings: the Home button changes as it does from Home+', async (
 test('overlay: a row that can\'t be done over an app opens Home+, and tells the launcher which page', async () => {
   for (const target of ['general', 'accounts', 'about']) {
     assert.equal((await call('POST', '/api/overlay', { body: { event: 'open', target } })).status, 200);
-    assert.deepEqual(calls('luna://com.webos.applicationManager/launch').at(-1).params, { id: 'com.github.pbalazaar.homeplus' });
+    assert.deepEqual(calls('luna://com.webos.applicationManager/launch').at(-1).params, { id: 'com.github.macsimboho.homemax' });
     assert.ok((await call('GET', '/api/events')).json.events.includes(target), target);
   }
 });
@@ -201,7 +201,7 @@ test('overlay: the Input key opens it on its inputs alone; again, the open panel
   const frames = path.dirname(fileURLToPath(first.params.frame));
   assert.deepEqual((await call('POST', '/api/key', { body: { key: 'input' } })).json, { opened: 'overlay' });
   const again = calls('luna://com.webos.service.systemUIManager/launch').at(-1).params;
-  assert.equal(again.appId, 'com.github.pbalazaar.homeplus.cc');
+  assert.equal(again.appId, 'com.github.macsimboho.homemax.cc');
   assert.deepEqual(again.params, { again: 'input', port, token }, 'asked of the panel on screen: no new state, no new frames');
   assert.ok(fs.existsSync(frames), 'its frames go on');
   await call('POST', '/api/overlay', { body: { event: 'closed' } });

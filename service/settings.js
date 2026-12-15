@@ -60,35 +60,35 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
 
   function remote(h) {
     const on = h.mode !== 'off', chooser = h.mode === 'chooser', rows = [];
-    if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home+ (a check: nothing to step through) */
-      rows.push({ id: 'homeButton', kind: 'check', label: tr('Home Button'), value: 'Home Chooser', desc: tr('Home Chooser sets what it opens. OK asks it to use Home+.'),
+    if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home Max (a check: nothing to step through) */
+      rows.push({ id: 'homeButton', kind: 'check', label: tr('Home Button'), value: 'Home Chooser', desc: tr('Home Chooser sets what it opens. OK asks it to use Home Max.'),
         on: false, closes: true, set: () => setHome({ chooser: true }) });
     } else {
-      rows.push(step('homeButton', tr('Home Button'), on ? tr('Opens Home+') : tr('Opens LG Home'), tr('Home+ in place of LG’s home screen, after apps too.'),
+      rows.push(step('homeButton', tr('Home Button'), on ? tr('Opens Home Max') : tr('Opens LG Home'), tr('Home Max in place of LG’s home screen, after apps too.'),
         () => setHome({ mode: on ? 'off' : h.noFlashAvailable ? 'redirect' : 'watch', asked: true })));
-      rows.push(step('defaultHome', tr('Default Home App'), h.defaultHomeEnabled ? 'Home+' : tr('LG Home'),
-        h.defaultHomeAvailable ? tr('Home+ as the TV’s default Home app. LG Home stays available.') : h.defaultHomeReason || tr('Default Home+ isn’t available on this TV.'),
+      rows.push(step('defaultHome', tr('Default Home App'), h.defaultHomeEnabled ? 'Home Max' : tr('LG Home'),
+        h.defaultHomeAvailable ? tr('Home Max as the TV’s default Home app. LG Home stays available.') : h.defaultHomeReason || tr('Default Home Max isn’t available on this TV.'),
         () => {
-          if (!h.defaultHomeEnabled && !h.defaultHomeAvailable) throw new Error(h.defaultHomeReason || tn('Default Home+ isn’t available on this TV.'));
+          if (!h.defaultHomeEnabled && !h.defaultHomeAvailable) throw new Error(h.defaultHomeReason || tn('Default Home Max isn’t available on this TV.'));
           return setHome({ defaultHome: !h.defaultHomeEnabled });
         }));
-      rows.push(toggle('startupHome', tr('Open Home+ at Startup'), h.startupEnabled,
-        tr('Open Home+ after the TV starts. Off leaves startup to the TV.'),
+      rows.push(toggle('startupHome', tr('Open Home Max at Startup'), h.startupEnabled,
+        tr('Open Home Max after the TV starts. Off leaves startup to the TV.'),
         () => setHome({ startupEnabled: !h.startupEnabled })));
       if (on && h.noFlashAvailable && !h.defaultHomeEnabled) {
         rows.push(toggle('noFlash', tr('No Flash'), h.noFlashActive, tr('LG’s home screen never shows, not even for a moment.'),
           () => setHome({ mode: h.mode === 'watch' ? 'redirect' : 'watch' })));
       }
     }
-    if (h.settingsKey.available) { /* Home+'s key filter or LG Input Hook catches the keys */
+    if (h.settingsKey.available) { /* Home Max's key filter or LG Input Hook catches the keys */
       rows.push(step('settingsButton', tr('Settings Button'), h.settingsKey.on ? tr('Control Center') : tr('LG Quick Settings'), tr('The Control Center, over other apps too.'),
         () => setHome({ settingsKey: !h.settingsKey.on })));
-      rows.push(step('inputButton', tr('Input Button'), h.inputKey.on ? tr('Home+ Inputs') : tr('LG Input Picker'), tr('The Control Center’s inputs, over other apps too.'),
+      rows.push(step('inputButton', tr('Input Button'), h.inputKey.on ? tr('Home Max Inputs') : tr('LG Input Picker'), tr('The Control Center’s inputs, over other apps too.'),
         () => setHome({ inputKey: !h.inputKey.on })));
     }
     const body = h.settingsKey.available ? ''
-      : chooser ? tr('LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home+’s Control Center (see the README).')
-        : !h.noFlashAvailable ? tr('On this TV, LG Input Hook from Homebrew Channel opens Home+\nwithout LG’s home screen showing first (see the README).') : '';
+      : chooser ? tr('LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home Max’s Control Center (see the README).')
+        : !h.noFlashAvailable ? tr('On this TV, LG Input Hook from Homebrew Channel opens Home Max\nwithout LG’s home screen showing first (see the README).') : '';
     return { rows, body };
   }
 
@@ -140,7 +140,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     if (l.languages.length < 2) return null;
     return l.choice === 'auto'
       ? inHome('language', tr('Language'), tr('Automatic'), tr('Follows the TV’s language. Now: %s.', name(l.language)), 'general')
-      : inHome('language', tr('Language'), name(l.choice), tr('Home+ stays in this language, whatever the TV’s is.'), 'general');
+      : inHome('language', tr('Language'), name(l.choice), tr('Home Max stays in this language, whatever the TV’s is.'), 'general');
   }
 
   function general(p, hidden, lang) {
@@ -169,18 +169,18 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
       inHome('sysinfo', tr('System Status'), '', tr('Free RAM, storage, IP address and TV uptime.'), 'system')
     ];
     if (elevated()) {
-      rows.push(onOff('bootFirst', tr('Launch Home+ First at Boot'), p.bootFirst !== false,
-        tr('Runs Home+ service first in init.d and opens Home+ at startup (root).'), 'bootFirst'));
+      rows.push(onOff('bootFirst', tr('Launch Home Max First at Boot'), p.bootFirst !== false,
+        tr('Runs Home Max service first in init.d and opens Home Max at startup (root).'), 'bootFirst'));
     }
     rows.push(
-      onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home+ is active.'), 'suppressStockHome'),
+      onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home Max is active.'), 'suppressStockHome'),
       onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
       onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
       onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
       onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
       action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
         () => (syncTime ? syncTime(true) : Promise.resolve())),
-      action('restartService', tr('Restart Service'), tr('Restarts the background Home+ service.'), () => (restartService ? restartService() : Promise.resolve()))
+      action('restartService', tr('Restart Service'), tr('Restarts the background Home Max service.'), () => (restartService ? restartService() : Promise.resolve()))
     );
     return { rows };
   }
@@ -209,17 +209,17 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
 
   const about = () => ({
     rows: (updates ? [
-      inHome('checkUpdates', tr('Check for Updates'), `Home+ ${version}`, tr('Check for a newer Home+ release.'), 'updates'),
+      inHome('checkUpdates', tr('Check for Updates'), `Home Max ${version}`, tr('Check for a newer Home Max release.'), 'updates'),
       toggle('automaticUpdates', tr('Automatic Update Checks'), updates.state().automatic,
         tr('Check daily. Updates are installed in the Homebrew Channel.'), () => updates.act({ action: 'automatic', enabled: !updates.state().automatic }))
-    ] : []).concat([ /* (a QR code each, and the notices: sheets of Home+'s own) */
-      inHome('github', tr('Home+ on GitHub'), '', tr('The guide, the source and new releases, on your phone.'), 'about'),
-      inHome('report', tr('Compatibility Report'), '', tr('Say how Home+ runs on this TV, from your phone.'), 'about'),
-      inHome('acknowledgements', tr('Acknowledgements'), '', tr('Notices for the services Home+ works with.'), 'about'),
-      Object.assign(inHome('remove', tr('Remove Home+'), '', tr('Undoes everything Home+ set up, then uninstalls it.'), 'about'), { destructive: true })
+    ] : []).concat([ /* (a QR code each, and the notices: sheets of Home Max's own) */
+      inHome('github', tr('Home Max on GitHub'), '', tr('The guide, the source and new releases, on your phone.'), 'about'),
+      inHome('report', tr('Compatibility Report'), '', tr('Say how Home Max runs on this TV, from your phone.'), 'about'),
+      inHome('acknowledgements', tr('Acknowledgements'), '', tr('Notices for the services Home Max works with.'), 'about'),
+      Object.assign(inHome('remove', tr('Remove Home Max'), '', tr('Undoes everything Home Max set up, then uninstalls it.'), 'about'), { destructive: true })
     ]),
-    body: `${elevated() ? tr('Home+ %s, set up with Homebrew Channel', version) : tr('Home+ %s, not set up yet', version)}\n${
-      tr('MIT licence · github.com/pbalazaar/home-plus')}`
+    body: `${elevated() ? tr('Home Max %s, set up with Homebrew Channel', version) : tr('Home Max %s, not set up yet', version)}\n${
+      tr('MIT licence · github.com/macsimboho/home-minus · Based on Home+')}`
   });
 
   // The TV's apps, for Accounts and TV Settings: they don't change while a panel's open, and each key press
@@ -230,11 +230,12 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     if (fetchingApps) return fetchingApps;
     const reqIn = tag();
     fetchingApps = Promise.all([apps(), tvApps()]).then(([all, tv]) => {
+      fetchingApps = null;
       knownIn = reqIn;
       known = { installed: new Set(all.map(source).concat(all.some((x) => x.id === STREMIO_ORIGIN) ? ['stremio-origin'] : [])), tv };
       knownAt = Date.now();
       return known;
-    }).finally(() => { fetchingApps = null; });
+    }, (err) => { fetchingApps = null; throw err; });
     return fetchingApps;
   }
   async function theApps() {
@@ -326,7 +327,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
       list.push({ id: 'tv', name: tr('TV Settings'), about: tr('LG’s own settings.'), icon: 'tv',
         rows: tv.map((t) => ({ id: `tv-${t.id}`, kind: 'app', label: t.label, value: '', desc: '', app: t.id })) });
     }
-    list.push(Object.assign({ id: 'about', name: tr('About'), about: tr('Updates, info and removing Home+.'), icon: 'info' }, about()));
+    list.push(Object.assign({ id: 'about', name: tr('About'), about: tr('Updates, info and removing Home Max.'), icon: 'info' }, about()));
     return list;
   }
 

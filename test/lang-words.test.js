@@ -22,8 +22,8 @@ const { freshRequire, sleep } = require('./helpers');
 
 const SERVICE = path.join(__dirname, '..', 'service');
 /* never texts: what's another's name, and what the stand-in TV below calls its own things */
-const NAMES = ['Home+', 'HDMI ARC', 'Stremio', 'Trakt', 'TMDB', 'Jellyfin', 'Plex', 'Emby', 'YouTube'];
-const elsewhere = (s) => s === '' || NAMES.indexOf(s) >= 0 || /^(tv:|Home\+ \d)/.test(s) || /^\d+$/.test(s);
+const NAMES = ['Home Max', 'HDMI ARC', 'Stremio', 'Trakt', 'TMDB', 'Jellyfin', 'Plex', 'Emby', 'YouTube'];
+const elsewhere = (s) => s === '' || NAMES.indexOf(s) >= 0 || /^(tv:|Home Max \d)/.test(s) || /^\d+$/.test(s);
 const SHOWN = ['title', 'name', 'value', 'group', 'label', 'about', 'body', 'desc', 'summary', 'message'];
 
 /* every word of an answer that a screen shows: [where, the word] */
@@ -93,12 +93,12 @@ test('words: what the service sends to be shown is in the language in use, and i
     'brightness', 'energySaving', 'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: 'wide' })) };
   const control = createControl({ luna: tv, log: () => {}, readConfig: () => JSON.parse(JSON.stringify(cfg)), writeConfig: () => {} });
   const updates = createUpdates({ version: '0.27.0', readConfig: () => ({ updates: { automatic: true } }), writeConfig: () => {},
-    fetchRelease: async () => ({ id: 'com.github.pbalazaar.homeplus', version: '0.28.0' }) });
+    fetchRelease: async () => ({ id: 'com.github.macsimboho.homemax', version: '0.28.0' }) });
   const stuck = createUpdates({ version: '0.27.0', readConfig: () => ({}), writeConfig: () => {},
     fetchRelease: async () => { throw lang.problem('Release check returned HTTP %d', 503); } });
   const settings = createSettings({ log: () => {}, readConfig: () => ({ prefs: { iconLook: 'tinted' } }), setPrefs: () => {},
     home: async () => ({ mode: 'watch', noFlashActive: false, noFlashAvailable: true, settingsKey: { available: true, on: true },
-      inputKey: { available: true, on: false }, piccap: true, defaultHomeAvailable: false, defaultHomeReason: lang.tr('Home+ is not registered as a Home app') }),
+      inputKey: { available: true, on: false }, piccap: true, defaultHomeAvailable: false, defaultHomeReason: lang.tr('Home Max is not registered as a Home app') }),
     setHome: async () => {}, apps: async () => [{ id: 'io.strem.tv', title: 'tv:Stremio' }],
     tvApps: async () => [{ id: 'com.palm.app.settings', label: lang.tr('All Settings') }],
     accounts: () => ({ stremio: { connected: false }, trakt: { configured: false, connected: false }, jellyfin: { connected: false },
@@ -115,7 +115,7 @@ test('words: what the service sends to be shown is in the language in use, and i
       value: lang.shown(new Error('tv:ECONNREFUSED')) } }));
 
   const english = await all();
-  assert.equal(english.updates.summary, 'Home+ 0.28.0 is in the Homebrew Channel.');
+  assert.equal(english.updates.summary, 'Home Max 0.28.0 is in the Homebrew Channel.');
   assert.equal(english.stuck.message, 'Release check returned HTTP 503');
   assert.equal(english.note.value, '1 hr 2 min  ·  2 hours ago');
   assert.deepEqual([english.note.label, english.note.title], ['1 minute ago', 'Just now']);
@@ -130,14 +130,14 @@ test('words: what the service sends to be shown is in the language in use, and i
   assert.deepEqual(plain, [], 'words that were never looked up');
   assert.equal(said.length, words(english, 'answer').length, 'as many words as in English');
   assert.ok(said.filter((w) => /^‹/.test(w[1])).length > 150, `most of the ${said.length} words are Home+'s own`);
-  assert.equal(other.updates.summary, '‹Home+ 0.28.0 is in the Homebrew Channel.›');
+  assert.equal(other.updates.summary, '‹Home Max 0.28.0 is in the Homebrew Channel.›');
   assert.equal(other.stuck.message, '‹Release check returned HTTP 503›', 'a failed check\'s reason, said in the language when it\'s asked for');
   assert.equal(other.note.value, '‹1 hr 2 min›  ·  ‹2 hours ago›');
   assert.equal(other.errors.message, '‹tv:Netflix can\'t be deleted›');
   assert.equal(other.errors.title, '‹LG Input Hook isn\'t installed›', 'an error thrown with its English');
   assert.equal(other.errors.value, 'tv:ECONNREFUSED', 'a reason from elsewhere stays as it came');
   assert.equal(other.control.catalog.length, english.control.catalog.length);
-  assert.ok(other.control.catalog.some((c) => c.group === 'Home+'), 'a group named for Home+ is a name');
+  assert.ok(other.control.catalog.some((c) => c.group === 'Home Max'), 'a group named for Home Max is a name');
 
   lang.use('en');
   const back = await all(), was = words(english, 'answer');
@@ -164,7 +164,7 @@ test('words: the phone\'s keys page is in the language in use, with nothing of a
 
   const made = everyText(t);
   lang.use('qps', made.dir);
-  const own = ['Home+', 'TMDB', 'Trakt', 'YouTube', 'Jellyfin', 'developer.trakt.tv/apps', 'http://localhost', 'http://192.168.1.10:8096'];
+  const own = ['Home Max', 'TMDB', 'Trakt', 'YouTube', 'Jellyfin', 'developer.trakt.tv/apps', 'http://localhost', 'http://192.168.1.10:8096'];
   const pieces = seen(await fetchPage(url));
   /* a sentence with a link in it comes in pieces: each starts a text, ends one, or is the link's own words */
   assert.deepEqual(pieces.filter((s) => own.indexOf(s) < 0 && !/^‹|›$/.test(s) && !/^(with|as its reply URI, then copy its Client ID\.›)/.test(s)), [], pieces.join(' | '));

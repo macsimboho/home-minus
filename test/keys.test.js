@@ -12,13 +12,13 @@ const { spawn, spawnSync } = require('child_process');
 const { mockServer } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
-const APP = '/media/developer/apps/usr/palm/applications/com.github.pbalazaar.homeplus';
+const APP = '/media/developer/apps/usr/palm/applications/com.github.macsimboho.homemax';
 const TOKEN = 'f00dfeedf00dfeedf00dfeedf00dfeed';
 const skip = (process.platform === 'win32' || spawnSync('curl', ['--version']).status !== 0) && 'needs sh and curl';
 
 /* runs a script, its app folder and service swapped for these, with bin first on the PATH */
 function run(file, app, base, bin) {
-  const text = fs.readFileSync(file, 'utf8').split(APP).join(app).split('http://127.0.0.1:47823').join(base);
+  const text = fs.readFileSync(file, 'utf8').split(APP).join(app).split('http://127.0.0.1:47824').join(base);
   return new Promise((resolve) => {
     const env = Object.assign({}, process.env, { PATH: bin ? `${bin}${path.delimiter}${process.env.PATH}` : process.env.PATH });
     spawn('sh', ['-c', text], { env, stdio: 'ignore' }).on('close', resolve);
@@ -37,7 +37,7 @@ for (const key of ['settings', 'input']) {
       assert.equal(svc.hits.length, 1);
       assert.equal(svc.hits[0].path, '/api/key');
       assert.equal(svc.hits[0].headers['x-homeplus-token'], TOKEN);
-      assert.deepEqual(JSON.parse(svc.hits[0].body), { key });
+      assert.deepEqual(JSON.parse(svc.hits[0].body), { key, async: true });
 
       const bin = path.join(dir, 'bin'), seen = path.join(dir, 'argv'); /* a curl that notes what it was given */
       fs.mkdirSync(bin);

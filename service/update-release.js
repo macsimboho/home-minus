@@ -1,13 +1,13 @@
-/* The latest Home+ in the Homebrew Channel's app list: the release its Update button installs.
- * Asking the list, not GitHub, means a notice never comes before that button works. */
+/* The latest Home Max release from macsimboho/home-minus (gh-pages manifest).
+ * Never queries upstream Home+ on repo.webosbrew.org, and never downloads an .ipk. */
 'use strict';
 const https = require('https');
 const { URL } = require('url');
 const { tn, problem } = require('./lang');
 const { requestOptions } = require('./net');
 
-const APP = 'com.github.pbalazaar.homeplus';
-const LATEST = 'https://repo.webosbrew.org/api/apps/' + APP + '/releases/latest.json';
+const APP = 'com.github.macsimboho.homemax';
+const LATEST = 'https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/' + APP + '.manifest.json';
 
 function version(value) {
   if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value) ||
@@ -25,15 +25,27 @@ function plain(value, limit) {
   return String(value || '').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').slice(0, limit || 4000);
 }
 
-function fetchRelease() {
+function fetchRelease(targetUrl = LATEST, redirects = 0) {
   return new Promise((resolve, reject) => {
-    const url = new URL(LATEST);
+    const url = new URL(targetUrl);
+    let done = false;
+    const finish = (err, val) => {
+      if (done) return;
+      done = true;
+      if (err) reject(err);
+      else resolve(val);
+    };
     const req = https.request(requestOptions(url, { method: 'GET', headers: {
-      Accept: 'application/json', 'User-Agent': 'HomePlus-Updater'
+      Accept: 'application/json', 'User-Agent': 'HomeMax-Updater'
     } }), res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 3) {
+        res.resume();
+        const next = new URL(res.headers.location, url).toString();
+        return fetchRelease(next, redirects + 1).then(v => finish(null, v), e => finish(e));
+      }
       if (res.statusCode !== 200) {
         res.resume();
-        reject(problem('Release check returned HTTP %d', res.statusCode));
+        finish(problem('Release check returned HTTP %d', res.statusCode));
         return;
       }
       const chunks = [];
@@ -44,21 +56,21 @@ function fetchRelease() {
         else chunks.push(chunk);
       });
       res.on('end', () => {
-        if (res.complete === false) return reject(new Error(tn('Incomplete release response')));
+        if (res.complete === false) return finish(new Error(tn('Incomplete release response')));
         try {
-          // Home+'s entry: { id, manifest: { id, version, ipkUrl, ... }, ... }. Only its version is used.
+          // Accepts both a direct manifest ({ id, version, ... }) and an HBC entry ({ id, manifest: { id, version, ... } }).
           const entry = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-          const manifest = entry && entry.manifest;
-          if (!entry || entry.id !== APP || !manifest || manifest.id !== APP) throw new Error(tn('No Home+ release in the Homebrew Channel'));
+          const manifest = entry && entry.manifest ? entry.manifest : entry;
+          if (!entry || entry.id !== APP || !manifest || manifest.id !== APP) throw new Error(tn('No Home Max release found'));
           version(manifest.version);
-          resolve({ id: APP, version: manifest.version });
-        } catch (e) { reject(e); }
+          finish(null, { id: APP, version: manifest.version });
+        } catch (e) { finish(e); }
       });
-      res.on('error', reject);
-      res.on('close', () => { if (res.complete === false) reject(new Error(tn('Incomplete release response'))); });
+      res.on('error', e => finish(e));
+      res.on('close', () => { if (res.complete === false) finish(new Error(tn('Incomplete release response'))); });
     });
     const timer = setTimeout(() => req.destroy(new Error(tn('Update request timed out'))), 30000);
-    req.on('error', e => { clearTimeout(timer); reject(e); });
+    req.on('error', e => { clearTimeout(timer); finish(e); });
     req.on('close', () => clearTimeout(timer));
     req.end();
   });

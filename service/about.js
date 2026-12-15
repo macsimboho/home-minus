@@ -5,7 +5,7 @@
 
 const qr = require('./qr');
 
-const PROJECT = 'https://github.com/pbalazaar/home-plus';
+const PROJECT = 'https://github.com/macsimboho/home-minus';
 
 module.exports = function createAbout({ version, language }) {
   const links = {

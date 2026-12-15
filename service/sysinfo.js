@@ -8,7 +8,7 @@ const { lanAddress } = require('./net');
 const { tr, tn } = require('./lang');
 
 const KEEP_IDS = new Set([
-  'com.github.pbalazaar.homeplus',
+  'com.github.macsimboho.homemax',
   'com.webos.app.home',
   'com.webos.app.livetv',
   'com.webos.app.quicksettings',

@@ -1,9 +1,9 @@
-/* Home+ helper service.
+/* Home Max helper service.
  *
  * Runs on the TV as a webOS JS service. Once elevated (see README) it can call
- * the application manager on the launcher's behalf, and it talks to the Stremio
- * API so the launcher never holds your Stremio auth key. The native launcher
- * (com.github.pbalazaar.homeplus) uses its local HTTP API; Luna methods are for
+ * the application manager on the launcher's behalf, and it talks to streaming
+ * APIs so the launcher never holds your sign-in tokens. The native launcher
+ * (com.github.macsimboho.homemax) uses its local HTTP API; Luna methods are for
  * terminal setup (Trakt, Stremio, Home button) and the boot script.
  */
 'use strict';
@@ -52,7 +52,7 @@ const STREMIO_API = 'https://api.strem.io/api/';
 const CACHE_MS = 60 * 1000;
 // Local image server. webOS won't let a developer-installed web app read other
 // apps' files, so the (root) service hands icons to the page over localhost.
-const IMAGE_PORT = Number(process.env.HOMEPLUS_PORT) || 47823; /* tests run their own copy on another port */
+const IMAGE_PORT = Number(process.env.HOMEPLUS_PORT) || 47824; /* tests run their own copy on another port */
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' };
 
 // ------------------------------------------------------------------ helpers
@@ -111,10 +111,47 @@ function register(method, handler) {
   });
 }
 
-// Config lives outside the app folder so reinstalling Home+ keeps you signed in.
+// Config lives outside the app folder so reinstalling Home Max keeps you signed in.
 // HOMEPLUS_CONFIG_DIR: tests and the desktop preview keep their config elsewhere (no root needed)
-const CONFIG_DIRS = [process.env.HOMEPLUS_CONFIG_DIR, '/var/lib/homeplus', path.join(__dirname, 'data')].filter(Boolean);
+const LEGACY_CONFIG_DIR = process.env.HOMEPLUS_LEGACY_CONFIG_DIR || '/var/lib/homeplus';
+const CONFIG_DIRS = [process.env.HOMEPLUS_CONFIG_DIR, '/var/lib/homemax', path.join(__dirname, 'data')].filter(Boolean);
 let configPath = null;
+let migratedLegacy = false;
+
+function copyDirContents(srcDir, dstDir, skipTop) {
+  mkdirSync(dstDir, 0o700);
+  for (const name of fs.readdirSync(srcDir)) {
+    if (skipTop && (/^keyfilter-.*\.js$/.test(name) || name === 'home-redirect.html' || name === 'api-token' || name === 'language')) continue;
+    const src = path.join(srcDir, name);
+    const dst = path.join(dstDir, name);
+    let st;
+    try { st = fs.lstatSync(src); } catch (e) { continue; }
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory()) {
+      copyDirContents(src, dst, false);
+    } else if (st.isFile()) {
+      fs.copyFileSync(src, dst);
+      if (name === 'config.json' || name === 'key-token') {
+        try { fs.chmodSync(dst, 0o600); } catch (e) { /* ignore */ }
+      }
+    }
+  }
+}
+
+function maybeMigrateLegacyConfig(dir) {
+  if (migratedLegacy) return;
+  migratedLegacy = true;
+  if (dir !== '/var/lib/homemax' && !process.env.HOMEPLUS_LEGACY_CONFIG_DIR) return;
+  if (!LEGACY_CONFIG_DIR || path.resolve(LEGACY_CONFIG_DIR) === path.resolve(dir)) return;
+  if (fs.existsSync(path.join(dir, 'config.json'))) return;
+  if (!fs.existsSync(path.join(LEGACY_CONFIG_DIR, 'config.json'))) return;
+  try {
+    copyDirContents(LEGACY_CONFIG_DIR, dir, true);
+    log('migrated config and cache from', LEGACY_CONFIG_DIR, 'to', dir);
+  } catch (e) {
+    log('config migration failed:', e.message);
+  }
+}
 
 function findConfigPath() {
   if (configPath) return configPath;
@@ -122,6 +159,7 @@ function findConfigPath() {
     try {
       mkdirSync(dir);
       fs.accessSync(dir, fs.constants.W_OK);
+      maybeMigrateLegacyConfig(dir);
       configPath = path.join(dir, 'config.json');
       return configPath;
     } catch (e) { /* try the next one */ }
@@ -288,11 +326,10 @@ async function imageFile(kind, id) {
 //   homeTarget:   app to open (default: Home+)
 
 const DEFAULT_HOME_APPS = ['com.webos.app.home'];
-const NATIVE_ID = 'com.github.pbalazaar.homeplus'; // the launcher; this service ships in its package
-// Home+'s id up to 0.14.0. A new id is another app to webOS, installed beside the old one until that's
-// uninstalled: a bind LG Input Hook's app made for it is still Home+'s, the old launcher stays out of
-// the app list, and Remove Home+ takes what it left too.
-const OLD_ID = 'com.github.pmiraka.homeplus';
+const NATIVE_ID = 'com.github.macsimboho.homemax'; // the launcher; this service ships in its package
+// Previous Home+ ids before the Home Max rebrand: binds stay upgraded, old packages stay hidden, and cleanup handles them too.
+const OLD_IDS = ['com.github.pbalazaar.homeplus', 'com.github.pmiraka.homeplus'];
+const OLD_ID = OLD_IDS[0];
 let lastForeground = '';
 let uninstalling = false; /* Remove Home+ has run: never take over Home or recreate setup files */
 let resumeRun = null; // the title OK last asked to play: { app, seen }, seen once its app has been in front; null when dropped
@@ -446,7 +483,7 @@ async function applyHomeMode() {
     await unmountRedirect();
   }
   const took = await applyKeyFilter(); /* (No Flash without the redirect: the key filter's) */
-  if (took !== true) throw problem('the TV didn\'t take Home+\'s key filter: %s', took);
+  if (took !== true) throw problem('the TV didn\'t take Home Max\'s key filter: %s', took);
 }
 const homeModeTimer = setTimeout(() => applyHomeMode().catch((e) => log('home mode error', e.message)), 1500);
 
@@ -457,11 +494,15 @@ const homeModeTimer = setTimeout(() => applyHomeMode().catch((e) => log('home mo
 const APP_DIR = process.env.HOMEPLUS_APP_DIR || path.join(__dirname, '..', '..', 'applications', NATIVE_ID); /* tests: elsewhere */
 const INITD_DIR = '/var/lib/webosbrew/init.d';
 const INITD_BASE = process.env.HOMEPLUS_INITD_DIR || INITD_DIR; /* tests: elsewhere */
-const INITD = path.join(INITD_BASE, '01-homeplus');
-const INITD_LEGACY = path.join(INITD_BASE, '50-homeplus');
-const BOOT_LOG = path.join(path.dirname(INITD), '..', 'homeplus-boot.log'); /* the boot script's */
+const INITD = path.join(INITD_BASE, '01-homemax');
+const INITD_LEGACY = [
+  path.join(INITD_BASE, '50-homemax'),
+  path.join(INITD_BASE, '01-homeplus'),
+  path.join(INITD_BASE, '50-homeplus')
+];
+const BOOT_LOG = path.join(path.dirname(INITD), '..', 'homemax-boot.log'); /* the boot script's */
 const bootHistory = require('./boot-history')({
-  file: path.join(path.dirname(INITD), '..', 'homeplus-boots.log'), log, scriptFile: path.join(APP_DIR, 'init.d', '50-homeplus'),
+  file: path.join(path.dirname(INITD), '..', 'homemax-boots.log'), log, scriptFile: path.join(APP_DIR, 'init.d', '50-homemax'),
   write: (file, text) => writeFileAtomic(file, text, 0o644),
   bootIdFile: process.env.HOMEPLUS_BOOT_ID_FILE, uptimeFile: process.env.HOMEPLUS_UPTIME_FILE /* tests: elsewhere */
 });
@@ -486,7 +527,7 @@ const homeChooser = require('./home-chooser')({
 
 const systemHome = require('./default-home')({
   luna, readConfig, writeConfig, configPath: findConfigPath, appDir: APP_DIR, initDir: path.dirname(INITD),
-  stateDir: process.env.HOMEPLUS_DEFAULT_HOME_DIR || '/var/lib/webosbrew/homeplus-default-home',
+  stateDir: process.env.HOMEPLUS_DEFAULT_HOME_DIR || '/var/lib/webosbrew/homemax-default-home',
   runtimeDir: process.env.HOMEPLUS_RUNTIME_DIR || '/tmp', isRoot, log,
   power: () => ({ on: tvOn, generation: powerGeneration }),
   suspend: async () => {
@@ -568,21 +609,30 @@ register('startup', async (msg) => {
 
 function installBootScript() {
   if (!isRoot() || uninstalling) return false;
-  const script = path.join(APP_DIR, 'init.d', '50-homeplus');
+  const script = path.join(APP_DIR, 'init.d', '50-homemax');
   const prefs = readConfig().prefs || {};
-  const want = prefs.bootFirst === false ? INITD_LEGACY : INITD;
-  const other = want === INITD ? INITD_LEGACY : INITD;
+  const legacy50 = INITD_LEGACY[0];
+  const want = prefs.bootFirst === false ? legacy50 : INITD;
   try {
-    try {
-      const st = fs.lstatSync(other);
-      if (st.isSymbolicLink() || st.isFile()) remove.rmSync(other, { force: true });
-    } catch (e) { /* absent */ }
+    for (const oldPath of INITD_LEGACY) {
+      if (oldPath === want) continue;
+      try {
+        const st = fs.lstatSync(oldPath);
+        if (st.isSymbolicLink() || st.isFile()) remove.rmSync(oldPath, { force: true });
+      } catch (e) { /* absent */ }
+    }
+    if (want !== INITD) {
+      try {
+        const st = fs.lstatSync(INITD);
+        if (st.isSymbolicLink() || st.isFile()) remove.rmSync(INITD, { force: true });
+      } catch (e) { /* absent */ }
+    }
     let have = null;
     try { have = fs.readlinkSync(want); } catch (e) { /* not there yet, or a copy */ }
     if (have === script) return true;
     if (!fs.existsSync(script)) { log('boot script: no', script); return false; }
     mkdirSync(path.dirname(want)); /* some ways of rooting never made it */
-    remove.rmSync(want, { force: true }); /* the copy Home+ 0.11 and older made */
+    remove.rmSync(want, { force: true }); /* older copy */
     fs.symlinkSync(script, want);
     log('boot script linked:', want, '->', script);
     return true;
@@ -598,7 +648,7 @@ const bootScriptTimer = setTimeout(installBootScript, 2000);
 // ---- Remove Home+: undo everything Home+ set up on the TV, then uninstall the package.
 
 const INPUTHOOK_BINDS = process.env.HOMEPLUS_INPUTHOOK_BINDS || '/home/root/.config/lginputhook/keybinds.json'; /* tests: elsewhere */
-const OUR_IDS = [NATIVE_ID, OLD_ID, 'com.atvlauncher.native', 'com.atvlauncher.app'];
+const OUR_IDS = [NATIVE_ID, ...OLD_IDS, 'com.atvlauncher.native', 'com.atvlauncher.app'];
 
 // a key's bind that's Home+'s: the one Home+ makes there (OUR_BINDS), or one it turns into that
 // (OLD_BINDS). Matched whole: a bind of yours that only mentions Home+ stays yours.
@@ -738,28 +788,28 @@ function writeBinds(binds) {
 // Input Hook runs one without a shell (on the C3, a bind starting with `[` or `{` did nothing).
 
 const HOME_KEY = '773';
-const HOME_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homeplus-home.sh');
-const SETTINGS_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homeplus-settings.sh');
-const INPUT_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homeplus-input.sh');
+const HOME_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homemax-home.sh');
+const SETTINGS_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homemax-settings.sh');
+const INPUT_SCRIPT = path.join(path.dirname(INPUTHOOK_BINDS), 'homemax-input.sh');
 const lunaSend = (uri, params) => `luna-send -n 1 ${uri} '${JSON.stringify(params)}'`;
 const KEY_SCRIPTS = {
   [HOME_SCRIPT]: `#!/bin/sh
-# Home+'s Home button, run by LG Input Hook: Home+, or LG's home screen once Home+ is gone.
+# Home Max's Home button, run by LG Input Hook: Home Max, or LG's home screen once Home Max is gone.
 [ -f ${path.join(APP_DIR, 'appinfo.json')} ] && exec ${lunaSend(APPMGR + '/launch', { id: NATIVE_ID })}
 exec ${lunaSend(APPMGR + '/launch', { id: LG_HOME })}
 `,
   [SETTINGS_SCRIPT]: `#!/bin/sh
-# Home+'s Settings button, run by LG Input Hook: Home+'s Control Center, or LG's Quick Settings once Home+ is gone.
+# Home Max's Settings button, run by LG Input Hook: Home Max's Control Center, or LG's Quick Settings once Home Max is gone.
 [ -f ${SETTINGS_KEY_SCRIPT} ] && exec sh ${SETTINGS_KEY_SCRIPT}
 exec ${lunaSend('luna://com.webos.service.systemUIManager/launch', { appId: 'com.webos.app.quicksettings' })}
 `,
   [INPUT_SCRIPT]: `#!/bin/sh
-# Home+'s Input button, run by LG Input Hook: Home+'s inputs, or LG's Input picker once Home+ is gone.
+# Home Max's Input button, run by LG Input Hook: Home Max's inputs, or LG's Input picker once Home Max is gone.
 [ -f ${INPUT_KEY_SCRIPT} ] && exec sh ${INPUT_KEY_SCRIPT}
 exec ${lunaSend('luna://com.webos.service.systemUIManager/launch', { appId: INPUT_PICKER })}
 `
 };
-const OUR_BINDS = { /* Home: Home+, else LG's home screen. Settings, Input: our script, else LG's Quick Settings, Input picker */
+const OUR_BINDS = { /* Home: Home Max, else LG's home screen. Settings, Input: our script, else LG's Quick Settings, Input picker */
   [HOME_KEY]: { action: 'exec', command: `sh ${HOME_SCRIPT}` },
   [SETTINGS_KEY]: { action: 'exec', command: `sh ${SETTINGS_SCRIPT}` },
   [INPUT_KEY]: { action: 'exec', command: `sh ${INPUT_SCRIPT}` }
@@ -773,12 +823,14 @@ function writeKeyScripts() {
   }
 }
 
-// the binds Home+ turns into its own: the Home key's "Launch App: Home+", which LG Input Hook's app
-// makes (Home+'s older ids too), and the Settings key's from Home+ 0.11, which ran its script itself
+// the binds Home Max turns into its own: Home/Settings/Input from prior Home+ versions or LG Input Hook's app
 const OLD_BINDS = {
-  [HOME_KEY]: (b) => b.action === 'launch' && OUR_IDS.includes(b.id),
-  [SETTINGS_KEY]: (b) => b.action === 'exec' && b.command === `sh ${SETTINGS_KEY_SCRIPT}`,
-  [INPUT_KEY]: () => false
+  [HOME_KEY]: (b) => (b.action === 'launch' && OUR_IDS.includes(b.id)) ||
+    (b.action === 'exec' && /[/\\]homeplus-home\.sh(?:\s|$)/.test(String(b.command || ''))),
+  [SETTINGS_KEY]: (b) => b.action === 'exec' &&
+    (b.command === `sh ${SETTINGS_KEY_SCRIPT}` || /[/\\]homeplus-settings\.sh(?:\s|$)/.test(String(b.command || ''))),
+  [INPUT_KEY]: (b) => b.action === 'exec' &&
+    (b.command === `sh ${INPUT_KEY_SCRIPT}` || /[/\\]homeplus-input\.sh(?:\s|$)/.test(String(b.command || '')))
 };
 
 function upgradeBinds() {
@@ -894,7 +946,7 @@ function inputPicker() {
 // so does another app coming to the front.
 
 const SYSUI = 'luna://com.webos.service.systemUIManager';
-const OVERLAY_ID = 'com.github.pbalazaar.homeplus.cc';
+const OVERLAY_ID = 'com.github.macsimboho.homemax.cc';
 const OVERLAY_QML = path.join(APP_DIR, 'qml', 'ControlCenter.qml');
 let overlayOpen = false;
 let overlayGen = 0; /* counts each open, and each thing that cancels one on its way (another app in front) */
@@ -1249,7 +1301,7 @@ function listen(req, res) {
 
 const ELEVATION_ROOT = process.env.HOMEPLUS_ELEVATION_DIR || '/var/luna-service2-dev'; /* tests: elsewhere */
 
-function dropElevation(ids = [NATIVE_ID, OLD_ID]) {
+function dropElevation(ids = [NATIVE_ID, ...OLD_IDS]) {
   // Homebrew Channel's elevation leaves per-service files under /var/luna-service2-dev
   let n = 0;
   try {
@@ -1292,7 +1344,7 @@ async function finishUninstall() {
     await new Promise((done) => setTimeout(done, pollMs).unref());
   }
   if (!fs.existsSync(manifest)) {
-    const left = dropElevation([NATIVE_ID, OLD_ID]);
+    const left = dropElevation([NATIVE_ID, ...OLD_IDS]);
     if (left) {
       await run('ls-control', ['scan-services']);
       log('uninstall: cleaned up leftover elevation files:', left);
@@ -1310,7 +1362,7 @@ async function uninstall() {
   await unmountRedirect().catch(() => {});
   steps.keyFilter = await keyFilter.remove().catch((e) => e.message); /* (out of the compositor's list; a reboot would do it too) */
   try {
-    [INITD, INITD_LEGACY, BOOT_LOG, BOOT_LOG + '.1', bootHistory.file].forEach((f) => remove.rmSync(f, { force: true }));
+    [INITD, ...INITD_LEGACY, BOOT_LOG, BOOT_LOG + '.1', bootHistory.file].forEach((f) => remove.rmSync(f, { force: true }));
     steps.bootScript = true;
   } catch (e) { steps.bootScript = e.message; }
   try { /* (binds left alone keep their scripts: they may run one) */
@@ -1318,8 +1370,8 @@ async function uninstall() {
     Object.keys(KEY_SCRIPTS).forEach((f) => remove.rmSync(f, { force: true }));
   } catch (e) { steps.inputhookBinds = e.message; }
   try { remove.rmSync(path.dirname(findConfigPath()), { recursive: true, force: true }); steps.settings = true; } catch (e) { steps.settings = e.message; }
-  // Only drop the older package's elevation files now; our own stay until dev/remove has run.
-  steps.elevationFiles = dropElevation([OLD_ID]);
+  // Only drop older packages' elevation files now; our own stay until dev/remove has run.
+  steps.elevationFiles = dropElevation(OLD_IDS);
   log('uninstall:', steps);
   // removing the package stops this service, so it goes last, after the reply is sent
   const delay = process.env.HOMEPLUS_UNINSTALL_DELAY_MS === undefined ? 800 : Number(process.env.HOMEPLUS_UNINSTALL_DELAY_MS);
@@ -1505,13 +1557,13 @@ const stremioPlays = {
   async playOnTV(q, stillWanted) {
     const r = await stremioOrigin.play(continued.get(q.id), q.fromStart, stillWanted);
     if (!r.unpaired || !stillWanted()) return r.played;
-    tellInstead(tr('Stremio Origin no longer knows Home+. Pair them again in Home+’s Settings → Accounts.'));
+    tellInstead(tr('Stremio Origin no longer knows Home Max. Pair them again in Home Max’s Settings → Accounts.'));
     return true; /* (said) */
   }
 };
-const PAIR_HINT = tn('Note the code at the top of the screen, then press Home and type it in Home+');
+const PAIR_HINT = tn('Note the code at the top of the screen, then press Home and type it in Home Max');
 const PAIR_FAILED = {
-  unreachable: tn('Stremio Origin didn’t answer Home+. Open it once, then try again.'),
+  unreachable: tn('Stremio Origin didn’t answer Home Max. Open it once, then try again.'),
   locked: tn('Stremio Origin takes no codes for a minute after three wrong ones. Try again then.')
 };
 
@@ -1637,7 +1689,7 @@ register('setHomeOverride', async (msg) => {
 // Used by the native launcher, which can't speak Luna
 // easily. Same rules as the image server: 127.0.0.1 only.
 
-const HIDDEN_APPS = [NATIVE_ID, OLD_ID, 'com.webos.app.home',
+const HIDDEN_APPS = [NATIVE_ID, ...OLD_IDS, 'com.webos.app.home',
   'com.webos.app.homeconnect', 'com.webos.app.voice'];
 
 function hexColor(c) {
@@ -2291,7 +2343,7 @@ async function setHome(b, cfg = readConfig()) {
       Object.assign(cfg, was);
       writeConfig(cfg);
       await applyKeyFilter();
-      throw problem('the TV didn\'t take Home+\'s key filter: %s', took); /* (Settings says so) */
+      throw problem('the TV didn\'t take Home Max\'s key filter: %s', took); /* (Settings says so) */
     }
   }
   if (typeof b.onboarded === 'boolean') { /* the welcome steps: false while they're on, true once done or skipped */
@@ -2617,7 +2669,7 @@ const imageServer = http.createServer(async (req, res) => {
     return sendJSON(res, 200, {
       id: pkg.name, /* (the launcher checks it's its own: the old Home+'s, still installed, takes the same port) */
       version: pkg.version, elevated: isRoot(), token: tokenWritten,
-      bootScript: fs.existsSync(INITD) || fs.existsSync(INITD_LEGACY), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
+      bootScript: fs.existsSync(INITD) || fs.existsSync(INITD_LEGACY[0]), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
       tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled, clock24: isClock24(cfg.prefs),
       language: lang.tag() /* (before the launcher asks for anything else: what it shows next is in it) */
     });

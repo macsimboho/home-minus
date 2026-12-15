@@ -1,7 +1,7 @@
 {
-  "name": "com.github.pbalazaar.homeplus.service",
-  "version": "0.37.0",
-  "description": "Home+ helper service: app list/launch and Stremio Continue Watching",
+  "name": "com.github.macsimboho.homemax.service",
+  "version": "0.38.0",
+  "description": "Home Max helper service: app list/launch and Continue Watching",
   "license": "MIT",
   "main": "service.js"
 }

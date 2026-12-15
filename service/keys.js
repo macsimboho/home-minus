@@ -60,7 +60,7 @@ function keysForm({ tmdbSet, traktSet, youtubeSet, jellyfinSet, jellyfinUrl = ''
   <label>${esc(tr('Client ID'))}<input name="youtubeClientId" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <label>${esc(tr('Client secret'))}<input name="youtubeClientSecret" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <h2>Jellyfin <span>${set(jellyfinSet)}</span></h2>
-  <p>${esc(tr('Your Jellyfin server\'s address, if Home+ couldn\'t find it on its own.'))}
+  <p>${esc(tr('Your Jellyfin server\'s address, if Home Max couldn\'t find it on its own.'))}
   ${links(tr('Include http:// or https:// and the port, such as %s.'), '<code>http://192.168.1.10:8096</code>')}</p>
   <label>${esc(tr('Server URL'))}<input name="jellyfinServer" inputmode="url" placeholder="${esc(jellyfinUrl || 'http://192.168.1.10:8096')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <p class="small">${esc(tr('Leave a field empty to keep what\'s there.'))}</p>
@@ -78,7 +78,7 @@ function embyForm({ server, user = '' }) {
   <label>${esc(tr('Server URL'))}<input name="embyServer" inputmode="url" value="${esc(server)}" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <label>${esc(tr('User name'))}<input name="embyUser" value="${esc(user)}" required autocomplete="username" autocapitalize="off" spellcheck="false"></label>
   <label>${esc(tr('Password'))}<input name="embyPassword" type="password" autocomplete="current-password"></label>
-  <p class="small">${esc(tr('Your password goes to this server, unencrypted on your own network. Home+ doesn’t keep it.'))}</p>
+  <p class="small">${esc(tr('Your password goes to this server, unencrypted on your own network. Home Max doesn’t keep it.'))}</p>
   <button>${esc(tr('Sign In'))}</button>
 </form>`;
 }
@@ -96,7 +96,7 @@ label{display:block;margin:12px 0;font-size:14px;color:#ccc}
 input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:12px;font:15px ui-monospace,monospace;border-radius:10px;border:1px solid #333;background:#1c1c20;color:#fff}
 button{margin-top:20px;width:100%;padding:14px;font-size:17px;font-weight:600;border:0;border-radius:12px;background:#f5f5f7;color:#1c1c1e}
 .ok{color:#5ad17a}.err{color:#ff6a5f}
-</style></head><body><h1>Home+</h1>${note}${form}</body></html>`;
+</style></head><body><h1>Home Max</h1>${note}${form}</body></html>`;
 }
 
 function readForm(req) {
@@ -179,7 +179,7 @@ module.exports = function createKeysPage({ tmdb, trakt, youtube, jellyfin, emby,
   }
 
   async function keys(req, send, stillOpen) {
-    const title = tr('Home+ Keys');
+    const title = tr('Home Max Keys');
     const form = () => {
       const st = status();
       return keysForm({ tmdbSet: st.tmdb, traktSet: st.trakt, youtubeSet: st.youtube, jellyfinSet: st.jellyfin, jellyfinUrl: jellyfinUrl() });

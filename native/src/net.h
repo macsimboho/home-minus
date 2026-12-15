@@ -12,8 +12,8 @@
 #include <SDL.h>
 #include <stddef.h>
 
-#define SERVICE_PORT 47823
-#define APP_ID "com.github.pbalazaar.homeplus"
+#define SERVICE_PORT 47824
+#define APP_ID "com.github.macsimboho.homemax"
 #define SERVICE_ID APP_ID ".service"
 
 /* Blocking request. Returns the HTTP status (0 on connection failure, or an answer of more than

@@ -217,7 +217,7 @@ test('settings: Language, with a language besides English, says what\'s picked a
   assert.deepEqual(page.rows[0], { id: 'language', kind: 'home', label: 'Language', value: 'Automatic',
     desc: 'Follows the TV’s language. Now: English.', page: 'general' }, 'first, and what Automatic gives (a draft isn\'t followed)');
   page = await general({ language: 'de', choice: 'de', tv: 'fr-FR', languages: LANGUAGES });
-  assert.deepEqual([page.rows[0].value, page.rows[0].desc], ['Deutsch', 'Home+ stays in this language, whatever the TV’s is.'],
+  assert.deepEqual([page.rows[0].value, page.rows[0].desc], ['Deutsch', 'Home Max stays in this language, whatever the TV’s is.'],
     'one picked, under its own name');
   await assert.rejects(setup({ language: { language: 'de', choice: 'de', languages: LANGUAGES } }).settings.act('language'), /not a setting: language/,
     'its list is Home+\'s: nothing to change over other apps');
@@ -323,7 +323,7 @@ test('settings: System & Memory and About pages contain the right tools and work
   assert.equal(store.get().prefs.weather, false);
 
   const about = await setup().page('about');
-  assert.equal(about.body, 'Home+ 1.2.3, set up with Homebrew Channel\nMIT licence · github.com/pbalazaar/home-plus');
+  assert.equal(about.body, 'Home Max 1.2.3, set up with Homebrew Channel\nMIT licence · github.com/macsimboho/home-minus · Based on Home+');
   assert.deepEqual(about.rows.map((r) => [r.id, r.kind, r.page, !!r.destructive]), [
     ['github', 'home', 'about', false],
     ['report', 'home', 'about', false],

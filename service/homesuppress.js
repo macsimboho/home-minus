@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 
-const HOMEPLUS_ID = 'com.github.pbalazaar.homeplus';
+const HOMEPLUS_ID = 'com.github.macsimboho.homemax';
 const STOCK_HOME_ID = 'com.webos.app.home';
 const HOMECHOOSER_CHOICE = process.env.HOMEPLUS_HOMECHOOSER_CHOICE || '/var/lib/webosbrew/homechooser/home';
 

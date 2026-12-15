@@ -39,12 +39,12 @@ service() { # start the harness service with the given environment
   env "$@" NODE_PATH="$HERE/stub" node "$HERE/harness.js" "$ASSETS" "$ROOT/service" & SVC=$!
   sleep 1
 }
-chooser() { # the harness service, with Home Chooser installed beside Home+ on a webOS 9 TV
+chooser() { # the harness service, with Home Chooser installed beside Home Max on a webOS 9 TV
   APPS=${TMPDIR:-/tmp}/homeplus-preview-apps
-  mkdir -p "$APPS/org.webosbrew.homechooser" "$APPS/com.github.pbalazaar.homeplus"
+  mkdir -p "$APPS/org.webosbrew.homechooser" "$APPS/com.github.macsimboho.homemax"
   echo '{"id":"org.webosbrew.homechooser","title":"Home Chooser"}' > "$APPS/org.webosbrew.homechooser/appinfo.json"
   echo 'Rockhopper release 9.2.1-1 (preview)' > "$APPS/starfish-release"
-  service "$@" HOMEPLUS_APP_DIR="$APPS/com.github.pbalazaar.homeplus" HOMEPLUS_STARFISH_RELEASE="$APPS/starfish-release"
+  service "$@" HOMEPLUS_APP_DIR="$APPS/com.github.macsimboho.homemax" HOMEPLUS_STARFISH_RELEASE="$APPS/starfish-release"
 }
 trap 'kill $SVC 2>/dev/null; rm -rf "$HOMEPLUS_CONFIG_DIR" "${TMPDIR:-/tmp}/homeplus-preview-apps" "${TMPDIR:-/tmp}/homeplus-preview-locales" "${TMPDIR:-/tmp}/homeplus-preview-draft"' EXIT
 service HOMEPLUS_PREVIEW=1

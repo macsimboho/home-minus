@@ -62,7 +62,7 @@ static const struct { int page; const char *name, *about; int icon; } CATS[] = {
     { PAGE_ACCOUNTS, TN("Accounts"), TN("Continue Watching, and what\xE2\x80\x99s popular on your apps."), ICON_PERSON },
     { PAGE_SYSTEM, TN("System & Memory"), TN("RAM optimization, background services and time sync."), ICON_RAM },
     { PAGE_TV, TN("TV Settings"), TN("LG\xE2\x80\x99s own settings."), ICON_TV },
-    { PAGE_ABOUT, TN("About"), TN("Updates, info and removing Home+."), ICON_INFO },
+    { PAGE_ABOUT, TN("About"), TN("Updates, info and removing Home Max."), ICON_INFO },
 };
 #define NCATS ((int)(sizeof CATS / sizeof CATS[0]))
 
@@ -187,32 +187,32 @@ void settings_page(int page, int index)
     }
     switch (page) {
     case PAGE_HOME:
-        if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home+ (no Left and Right) */
-            row(T("Home Button"), "Home Chooser", ACT_HOME_CHOOSER, 0, 0, T("Home Chooser sets what it opens. OK asks it to use Home+."));
+        if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home Max (no Left and Right) */
+            row(T("Home Button"), "Home Chooser", ACT_HOME_CHOOSER, 0, 0, T("Home Chooser sets what it opens. OK asks it to use Home Max."));
         } else {
-            row(T("Home Button"), home_on ? T("Opens Home+") : T("Opens LG Home"), ACT_HOME_TOGGLE, 0, 0,
-                T("Home+ in place of LG\xE2\x80\x99s home screen, after apps too."));
-            row(T("Default Home App"), S.default_home_enabled ? "Home+" : T("LG Home"), ACT_DEFAULT_HOME, 0, 0,
+            row(T("Home Button"), home_on ? T("Opens Home Max") : T("Opens LG Home"), ACT_HOME_TOGGLE, 0, 0,
+                T("Home Max in place of LG\xE2\x80\x99s home screen, after apps too."));
+            row(T("Default Home App"), S.default_home_enabled ? "Home Max" : T("LG Home"), ACT_DEFAULT_HOME, 0, 0,
                 !S.default_home_available ? (S.default_home_reason[0] ? S.default_home_reason :
-                T("Default Home+ isn\xE2\x80\x99t available on this TV.")) :
-                T("Home+ as the TV\xE2\x80\x99s default Home app. LG Home stays available."));
-            toggle_row(T("Open Home+ at Startup"), S.startup_enabled, ACT_STARTUP, 0,
-                T("Open Home+ after the TV starts. Off leaves startup to the TV."));
+                T("Default Home Max isn\xE2\x80\x99t available on this TV.")) :
+                T("Home Max as the TV\xE2\x80\x99s default Home app. LG Home stays available."));
+            toggle_row(T("Open Home Max at Startup"), S.startup_enabled, ACT_STARTUP, 0,
+                T("Open Home Max after the TV starts. Off leaves startup to the TV."));
             if (home_on && S.noflash_available && !S.default_home_enabled)
                 toggle_row(T("No Flash"), S.noflash_active, ACT_HOME_MODE, 0,
                     T("LG\xE2\x80\x99s home screen never shows, not even for a moment."));
         }
-        if (S.settings_key_available) { /* Home+'s key filter or LG Input Hook catches the keys */
+        if (S.settings_key_available) { /* Home Max's key filter or LG Input Hook catches the keys */
             row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 0,
                 T("The Control Center, over other apps too."));
-            row(T("Input Button"), S.input_key ? T("Home+ Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0,
+            row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0,
                 T("The Control Center\xE2\x80\x99s inputs, over other apps too."));
         }
-        if (chooser && !S.settings_key_available) /* (on webOS 6 to 9 Home+'s key filter stays out of Home Chooser's list) */
+        if (chooser && !S.settings_key_available) /* (on webOS 6 to 9 Home Max's key filter stays out of Home Chooser's list) */
             sheet_body(T("LG Input Hook from Homebrew Channel lets the Settings and\n"
-                         "Input buttons open Home+\xE2\x80\x99s Control Center (see the README)."));
+                         "Input buttons open Home Max\xE2\x80\x99s Control Center (see the README)."));
         else if (!S.noflash_available && !S.settings_key_available)
-            sheet_body(T("On this TV, LG Input Hook from Homebrew Channel opens Home+\n"
+            sheet_body(T("On this TV, LG Input Hook from Homebrew Channel opens Home Max\n"
                          "without LG\xE2\x80\x99s home screen showing first (see the README)."));
         break;
     case PAGE_DISPLAY: {
@@ -295,7 +295,7 @@ void settings_page(int page, int index)
             int automatic = !strcmp(S.language_picked, "auto") || !S.language_picked[0];
             text_fmt(now, sizeof now, T("Follows the TV\xE2\x80\x99s language. Now: %s."), language_name(lang_tag()));
             row(T("Language"), automatic ? T("Automatic") : language_name(S.language_picked), ACT_LANGUAGES, 0, 1,
-                automatic ? now : T("Home+ stays in this language, whatever the TV\xE2\x80\x99s is."));
+                automatic ? now : T("Home Max stays in this language, whatever the TV\xE2\x80\x99s is."));
         }
         toggle_row(T("Sounds"), !S.sounds_off, ACT_SOUNDS, 0, T("A soft tick when focus moves."));
         row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 0, T("The clock at the top right."));
@@ -319,10 +319,10 @@ void settings_page(int page, int index)
     case PAGE_SYSTEM:
         row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
         if (S.svc_elevated)
-            toggle_row(T("Launch Home+ First at Boot"), !S.boot_first_off, ACT_BOOT_FIRST, 0,
-                T("Runs Home+ service first in init.d and opens Home+ at startup (root)."));
+            toggle_row(T("Launch Home Max First at Boot"), !S.boot_first_off, ACT_BOOT_FIRST, 0,
+                T("Runs Home Max service first in init.d and opens Home Max at startup (root)."));
         toggle_row(T("Free Stock Home RAM"), !S.suppress_off, ACT_SUPPRESS_HOME, 0,
-            T("Closes hidden LG Home in background while Home+ is active."));
+            T("Closes hidden LG Home in background while Home Max is active."));
         toggle_row(T("System Trim"), !S.trim_off, ACT_TRIM_SYSTEM, 0,
             T("Stops LG preloader, telemetry and tunes swap (root)."));
         toggle_row(T("Background AirPlay"), S.bg_airplay, ACT_BG_AIRPLAY, 0,
@@ -333,7 +333,7 @@ void settings_page(int page, int index)
             T("LG ThinQ smart home background client (root)."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
-        row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home+ service."));
+        row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home Max service."));
         break;
     case PAGE_ACCESS:
         toggle_row(T("Reduce Motion"), S.reduce_motion, ACT_REDUCE_MOTION, 0,
@@ -369,24 +369,24 @@ void settings_page(int page, int index)
         }
         break;
     case PAGE_ABOUT: { /* (its notices are a sheet of their own, Acknowledgements: a page's words are SHEET_BODY_LINES lines at most) */
-        char home[240], keys[240], about[800]; /* three lines: Home+, the remote, the licence */
+        char home[240], keys[240], about[800]; /* three lines: Home Max, the remote, the licence */
         const char *version = S.svc_version[0] ? S.svc_version : "\xE2\x80\x93";
-        if (S.svc_elevated) text_fmt(home, sizeof home, T("Home+ %s, set up with Homebrew Channel"), version);
-        else text_fmt(home, sizeof home, T("Home+ %s, not set up yet"), version);
-        if (S.last_unknown_key) text_fmt(keys, sizeof keys, T("Last remote key Home+ ignored: %d"), S.last_unknown_key);
-        else text_fmt(keys, sizeof keys, "%s", T("Every remote key so far is one Home+ knows."));
-        text_fmt(about, sizeof about, "%s\n%s\n%s", home, keys, T("MIT licence \xC2\xB7 github.com/pbalazaar/home-plus"));
+        if (S.svc_elevated) text_fmt(home, sizeof home, T("Home Max %s, set up with Homebrew Channel"), version);
+        else text_fmt(home, sizeof home, T("Home Max %s, not set up yet"), version);
+        if (S.last_unknown_key) text_fmt(keys, sizeof keys, T("Last remote key Home Max ignored: %d"), S.last_unknown_key);
+        else text_fmt(keys, sizeof keys, "%s", T("Every remote key so far is one Home Max knows."));
+        text_fmt(about, sizeof about, "%s\n%s\n%s", home, keys, T("MIT licence \xC2\xB7 github.com/macsimboho/home-minus \xC2\xB7 Based on Home+"));
         sheet_body(about);
         settings_row(T("Check for Updates"), S.svc_version, ACT_UPDATE_CHECK, 0, 1, 0);
-        settings_desc(T("Check for a newer Home+ release."));
+        settings_desc(T("Check for a newer Home Max release."));
         toggle_row(T("Automatic Update Checks"), S.updates_automatic, ACT_UPDATE_AUTO, 0,
             T("Check daily. Updates are installed in the Homebrew Channel."));
-        /* for a phone: a QR code each (actions.c), Home+'s page and the form for a report from this TV */
-        row(T("Home+ on GitHub"), "", ACT_ABOUT_CODE, 0, 1, T("The guide, the source and new releases, on your phone."));
-        row(T("Compatibility Report"), "", ACT_ABOUT_CODE, 1, 1, T("Say how Home+ runs on this TV, from your phone."));
-        row(T("Acknowledgements"), "", ACT_ABOUT_NOTICES, 0, 1, T("Notices for the services Home+ works with."));
-        settings_row(T("Remove Home+"), "", ACT_REMOVE_ASK, 0, 1, 1);
-        settings_desc(T("Undoes everything Home+ set up, then uninstalls it."));
+        /* for a phone: a QR code each (actions.c), Home Max's page and the form for a report from this TV */
+        row(T("Home Max on GitHub"), "", ACT_ABOUT_CODE, 0, 1, T("The guide, the source and new releases, on your phone."));
+        row(T("Compatibility Report"), "", ACT_ABOUT_CODE, 1, 1, T("Say how Home Max runs on this TV, from your phone."));
+        row(T("Acknowledgements"), "", ACT_ABOUT_NOTICES, 0, 1, T("Notices for the services Home Max works with."));
+        settings_row(T("Remove Home Max"), "", ACT_REMOVE_ASK, 0, 1, 1);
+        settings_desc(T("Undoes everything Home Max set up, then uninstalls it."));
         break;
     }
     }

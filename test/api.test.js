@@ -22,10 +22,10 @@ test.before(async () => {
   fs.writeFileSync(path.join(dir, 'apps.txt'), 'netflix|Netflix,youtube|YouTube,stremio|Stremio,com.github.pmiraka.homeplus|Home+'); /* (and the old Home+, not uninstalled yet) */
   for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(dir, `show${i}.jpg`), `a picture of show ${i}`); /* the mock Stremio's */
   fs.mkdirSync(path.join(dir, 'lginputhook')); /* LG Input Hook, with the Home key bound to Home+ */
-  fs.writeFileSync(path.join(dir, 'lginputhook', 'keybinds.json'), JSON.stringify({ 773: { action: 'launch', id: 'com.github.pbalazaar.homeplus' } }));
+  fs.writeFileSync(path.join(dir, 'lginputhook', 'keybinds.json'), JSON.stringify({ 773: { action: 'launch', id: 'com.github.macsimboho.homemax' } }));
   svc = await startService(dir, {
     HOMEPLUS_PREVIEW_TMDB: '1',
-    HOMEPLUS_PREVIEW_FOREGROUND: 'com.github.pbalazaar.homeplus', /* Home+ is in front */
+    HOMEPLUS_PREVIEW_FOREGROUND: 'com.github.macsimboho.homemax', /* Home Max is in front */
     HOMEPLUS_INPUTHOOK_BINDS: path.join(dir, 'lginputhook', 'keybinds.json')
   });
 });
@@ -40,7 +40,7 @@ test('api: /api/status answers without the token (the launcher asks before it ha
   assert.equal(r.status, 200);
   assert.equal(r.json.version, JSON.parse(fs.readFileSync(path.join(ROOT, 'service/package.json'), 'utf8')).version);
   assert.equal(r.json.token, true, 'the token file was written');
-  assert.equal(r.json.id, 'com.github.pbalazaar.homeplus.service', 'which service this is: the old Home+\'s answers on the same port');
+  assert.equal(r.json.id, 'com.github.macsimboho.homemax.service', 'which service this is');
   assert.equal(typeof r.json.clock24, 'boolean', 'status carries effective clock format for initial setup');
   assert.equal(r.json.tmdbConfigured, true, 'the first status response lets the launcher load provider titles immediately');
 });
@@ -232,7 +232,7 @@ test('api: the Settings key binds through LG Input Hook, and only Home+\'s bind 
   const on = await call('POST', '/api/home', { body: { settingsKey: true } });
   assert.deepEqual(on.json.settingsKey, { available: true, on: true });
   assert.equal(binds()[139].action, 'exec');
-  const script = path.join(dir, 'lginputhook', 'homeplus-settings.sh'); /* a plain command: LG Input Hook runs it without a shell */
+  const script = path.join(dir, 'lginputhook', 'homemax-settings.sh'); /* a plain command: LG Input Hook runs it without a shell */
   assert.equal(binds()[139].command, `sh ${script}`);
   assert.match(fs.readFileSync(script, 'utf8'), /settings-key\.sh\n.*com\.webos\.app\.quicksettings/, 'LG\'s Quick Settings once Home+ is gone');
   assert.deepEqual(binds()[773], home, 'the Home key\'s bind stays');
@@ -248,10 +248,10 @@ test('api: the Input key binds through LG Input Hook too, beside the Settings ke
   await call('POST', '/api/home', { body: { settingsKey: true } });
   const on = await call('POST', '/api/home', { body: { inputKey: true } });
   assert.deepEqual(on.json.inputKey, { available: true, on: true });
-  const script = path.join(dir, 'lginputhook', 'homeplus-input.sh'); /* a plain command: LG Input Hook runs it without a shell */
+  const script = path.join(dir, 'lginputhook', 'homemax-input.sh'); /* a plain command: LG Input Hook runs it without a shell */
   assert.deepEqual(binds()[241], { action: 'exec', command: `sh ${script}` });
-  assert.match(fs.readFileSync(script, 'utf8'), /input-key\.sh\n.*com\.webos\.app\.quickinputpicker/, 'LG\'s Input picker once Home+ is gone');
-  assert.equal(binds()[139].command, `sh ${path.join(dir, 'lginputhook', 'homeplus-settings.sh')}`, 'the Settings key\'s stays');
+  assert.match(fs.readFileSync(script, 'utf8'), /input-key\.sh\n.*com\.webos\.app\.quickinputpicker/, 'LG\'s Input picker once Home Max is gone');
+  assert.equal(binds()[139].command, `sh ${path.join(dir, 'lginputhook', 'homemax-settings.sh')}`, 'the Settings key\'s stays');
   await call('POST', '/api/home', { body: { inputKey: false } });
   assert.equal(binds()[241], undefined);
   assert.equal(binds()[139].action, 'exec', 'and still does');
@@ -284,7 +284,7 @@ test('api: an app can be deleted from the TV, but not Home+ itself or what roots
   const apps = (await call('GET', '/api/apps')).json.apps;
   assert.equal(apps.find((a) => a.id === 'youtube').removable, true);
   assert.deepEqual((await call('POST', '/api/remove', { body: { id: 'youtube' } })).json, { returnValue: true, deleted: 'youtube' });
-  const self = await call('POST', '/api/remove', { body: { id: 'com.github.pbalazaar.homeplus' } });
+  const self = await call('POST', '/api/remove', { body: { id: 'com.github.macsimboho.homemax' } });
   assert.ok(self.status >= 400);
   assert.match(self.json.errorText, /can't be deleted/);
   assert.ok((await call('POST', '/api/remove', { body: { id: 'not.installed' } })).status >= 400);
@@ -352,10 +352,10 @@ test('api: the Control Center\'s list and gallery, saved, stepped and reset', as
 
 test('api: disabling Home removes only Home+ hook bindings and can be repeated', async () => {
   const file = path.join(dir, 'lginputhook', 'keybinds.json');
-  const others = { 139: { action: 'exec', command: `sh ${path.join(dir, 'lginputhook', 'homeplus-settings.sh')}` },
+  const others = { 139: { action: 'exec', command: `sh ${path.join(dir, 'lginputhook', 'homemax-settings.sh')}` },
     241: { action: 'launch', id: 'someone.input' }, 42: { action: 'launch', id: 'someone.else' } };
-  for (const home of [{ action: 'launch', id: 'com.github.pbalazaar.homeplus' },
-    { action: 'exec', command: `sh ${path.join(dir, 'lginputhook', 'homeplus-home.sh')}` }]) {
+  for (const home of [{ action: 'launch', id: 'com.github.macsimboho.homemax' },
+    { action: 'exec', command: `sh ${path.join(dir, 'lginputhook', 'homemax-home.sh')}` }]) {
     fs.writeFileSync(file, JSON.stringify({ ...others, 773: home }));
     assert.equal((await call('POST', '/api/home', { body: { mode: 'off' } })).status, 200);
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), others);
@@ -382,7 +382,7 @@ test('api: invalid hook file refuses disabling without overwriting it', async ()
 test('api: choosing LG default Home removes the Home+ binding but preserves startup', async () => {
   const file = path.join(dir, 'lginputhook', 'keybinds.json');
   const other = { action: 'launch', id: 'someone.input' };
-  fs.writeFileSync(file, JSON.stringify({ 773: { action: 'launch', id: 'com.github.pbalazaar.homeplus' }, 241: other }));
+  fs.writeFileSync(file, JSON.stringify({ 773: { action: 'launch', id: 'com.github.macsimboho.homemax' }, 241: other }));
   assert.equal((await call('POST', '/api/home', { body: { startupEnabled: true } })).status, 200);
   const r = await call('POST', '/api/home', { body: { defaultHome: false } });
   assert.equal(r.status, 200, JSON.stringify(r.json));

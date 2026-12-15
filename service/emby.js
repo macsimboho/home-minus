@@ -39,7 +39,7 @@ module.exports = function createEmby({ readConfig, writeConfig, log, version }) 
       r = await requestJSON('POST', `${at}/emby/Users/AuthenticateByName`, { headers: server.auth(), body: { Username: user, Pw: password } });
     } catch (e) {
       log('emby: sign-in failed:', e.message);
-      throw problem('Home+ couldn’t reach that server');
+      throw problem('Home Max couldn’t reach that server');
     }
     const token = r.json && r.json.AccessToken, who = (r.json && r.json.User) || {};
     if (r.status === 200 && token && who.Id) {
@@ -52,7 +52,7 @@ module.exports = function createEmby({ readConfig, writeConfig, log, version }) 
     log('emby: sign-in failed:', r.status);
     if (r.status === 401 || r.status === 403) throw problem('Wrong user name or password');
     if (r.status === 404 || r.status === 200) throw problem('That doesn’t look like an Emby server');
-    throw problem('Home+ couldn’t sign in there (%d)', r.status);
+    throw problem('Home Max couldn’t sign in there (%d)', r.status);
   }
 
   // The address to start from: the last one signed in at, else a server's on the network, if there's one.

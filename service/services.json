@@ -1,10 +1,10 @@
 {
-  "id": "com.github.pbalazaar.homeplus.service",
-  "description": "Home+ helper service",
+  "id": "com.github.macsimboho.homemax.service",
+  "description": "Home Max helper service",
   "services": [
     {
-      "name": "com.github.pbalazaar.homeplus.service",
-      "description": "Home+ helper service"
+      "name": "com.github.macsimboho.homemax.service",
+      "description": "Home Max helper service"
     }
   ],
   "engine": "node"
