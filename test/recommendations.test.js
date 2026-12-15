@@ -48,14 +48,36 @@ test('provider recommendations keep title IDs private and launch the selected ti
   assert.equal(await recommendations.launch('stan.webos2', 'rec:not-an-id'), null);
 });
 
-test('recommendations use only apps with a compatible title-link template', async () => {
-  const luna = async (uri) => uri.endsWith('/getAllContents') ? { returnValue: true, allContents: [{
-    launchPointId: 'youtube.leanback.v4_default', contents: [{ type: 'content', titleText: 'A video',
-      onClick: { targetAppId: 'youtube.leanback.v4', contentId: 'v=abc' } }]
-  }] } : { returnValue: true, appInfo: { deeplinkingParams: '{"contentTarget":"v=$CONTENTID"}' } };
+test('recommendations use apps with a compatible $CONTENTID template (including v=$CONTENTID)', async () => {
+  const launches = [];
+  const luna = async (uri, params) => {
+    if (uri.endsWith('/getAllContents')) return { returnValue: true, allContents: [{
+      launchPointId: 'youtube.leanback.v4_default', contents: [{ type: 'content', titleText: 'A video',
+        onClick: { targetAppId: 'youtube.leanback.v4', contentId: 'v=abc' } }]
+    }, {
+      launchPointId: 'bad.app_default', contents: [{ type: 'content', titleText: 'Bad',
+        onClick: { targetAppId: 'bad.app', contentId: 'xyz' } }]
+    }] };
+    if (uri.endsWith('/getAppInfo') && params.id === 'youtube.leanback.v4') {
+      return { returnValue: true, appInfo: { deeplinkingParams: '{"contentTarget":"v=$CONTENTID"}' } };
+    }
+    if (uri.endsWith('/getAppInfo') && params.id === 'bad.app') {
+      return { returnValue: true, appInfo: { deeplinkingParams: '{"video":"123"}' } };
+    }
+    if (uri.endsWith('/launch')) { launches.push(params); return { returnValue: true }; }
+    throw new Error(uri);
+  };
   const recommendations = createRecommendations({ luna, tmdb: { detailsByTitle: async () => null }, log: () => {} });
-  assert.equal(await recommendations.featured('youtube.leanback.v4'), null);
-  assert.equal(await recommendations.launch('youtube.leanback.v4', 'rec:0000000000000000000000000000000000000000'), null);
+  assert.equal(await recommendations.featured('bad.app'), null);
+  assert.equal(await recommendations.launch('bad.app', 'rec:0000000000000000000000000000000000000000'), null);
+  const yt = await recommendations.featured('youtube.leanback.v4', 'YouTube AdFree', false);
+  assert.equal(yt.items.length, 1);
+  assert.equal((await recommendations.launch('youtube.leanback.v4', yt.items[0].id)).returnValue, true);
+  await recommendations.open('youtube.leanback.v4', 'v=xyz12345678');
+  assert.deepEqual(launches.map((p) => p.replaceParams.deeplinkingParams), [
+    { target: '$CONTENTID', value: 'abc' },
+    { target: '$CONTENTID', value: 'xyz12345678' }
+  ]);
 });
 
 test('duplicate title links open the app instead of a different namesake', async () => {

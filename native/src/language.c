@@ -90,10 +90,13 @@ void on_language(Result *r)
     } else {
         S.language_offer_tag[0] = S.language_offer_name[0] = 0;
     }
+    cJSON *c24j = cJSON_GetObjectItem(o, "clock24");
+    int has_c24 = c24j != NULL, c24 = has_c24 ? cJSON_IsTrue(c24j) : 0;
     cJSON_Delete(o);
     if (lang_use(tag)) language_changed();
     else if (S.sheet.open && S.sheet.split && (strcmp(was, S.language_picked) || listed != (S.nlanguages > 1)))
         settings_in_place(); /* General: its Language row, and its line */
+    if (has_c24 && c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
 }
 
 /* A language's own name ("Deutsch"), by its tag; English for one Home+ doesn't list */

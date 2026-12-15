@@ -357,15 +357,17 @@ test('tvstatus: filters USB drives, paired BT audio, and notifications + connect
 });
 
 test('search: matches installed apps + tmdb titles and serves phone keyboard QR', async (t) => {
+  const launched = [];
   const sr = createSearch({
     apps: async () => [
-      { id: 'youtube.leanback.v4', title: 'YouTube' },
+      { id: 'youtube.leanback.v4', title: 'YouTube AdFree' },
       { id: 'com.tbsniller.smarttwitchwebostv.hls', title: 'SmartTwitch' },
       { id: 'org.jellyfin.webos', title: 'Jellyfin' }
     ],
     tmdb: { search: async (q) => (q === 'you' ? [{ id: '42', title: 'You', kind: 'TV', meta: 'TV · 2018' }] : []) },
+    openApp: async (id, params) => { launched.push({ id, params }); return { returnValue: true }; },
     log: () => {},
-    lan: () => '192.168.0.195'
+    lan: () => '127.0.0.1'
   });
   const res = await sr.runQuery('you');
   assert.equal(res.apps[0].id, 'youtube.leanback.v4');
@@ -375,4 +377,13 @@ test('search: matches installed apps + tmdb titles and serves phone keyboard QR'
   t.after(() => sr.close());
   assert.equal(qrInfo.open, true);
   assert.ok(sr.qrPng().length > 100);
+  const ytPost = await new Promise((resolve, reject) => {
+    const req = require('http').request(qrInfo.url + 'youtube', { method: 'POST', headers: { 'Content-Type': 'application/json' } }, (r) => {
+      let b = ''; r.on('data', (d) => b += d); r.on('end', () => resolve({ status: r.statusCode, body: b }));
+    });
+    req.on('error', reject);
+    req.end(JSON.stringify({ q: 'Inception' }));
+  });
+  assert.equal(ytPost.status, 200);
+  assert.deepEqual(launched, [{ id: 'youtube.leanback.v4', params: { target: { intent: 'SearchContent', intentParam: 'Inception' } } }]);
 });

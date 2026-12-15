@@ -50,7 +50,7 @@ function along(list, cur, dir) {
 const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dflt));
 
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
-  language = () => ({ languages: [] }), isOled = () => true, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
+  language = () => ({ languages: [] }), isOled = () => true, isClock24 = () => false, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
   const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
   const toggle = (id, label, on, desc, set) => ({ id, kind: 'toggle', label, value: '', desc, on: !!on, set });
   const action = (id, label, desc, set) => ({ id, kind: 'action', label, value: '', desc, set });
@@ -145,9 +145,10 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
 
   function general(p, hidden, lang) {
     const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
+    const c24 = typeof p.clock24 === 'boolean' ? p.clock24 : isClock24();
     const rows = (lang ? [lang] : []).concat([
       toggle('sounds', tr('Sounds'), p.sounds !== false, tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
-      step('clock', tr('Clock'), p.clock24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !p.clock24 })),
+      step('clock', tr('Clock'), c24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !c24 })),
       toggle('weatherWidget', tr('Weather Widget'), p.weather !== false, tr('Show current temperature next to the clock.'),
         () => setPrefs({ weather: p.weather === false })),
       inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
@@ -323,7 +324,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   }
 
   async function state() {
-    return { returnValue: true, pages: await pages(), prefs: readConfig().prefs || {} };
+    const prefs = readConfig().prefs || {};
+    return { returnValue: true, pages: await pages(), prefs: Object.assign({ clock24: isClock24() }, prefs) };
   }
 
   // changes a row, from how things stand now (the panel asks for one at a time, for that)

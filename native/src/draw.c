@@ -13,6 +13,7 @@
 
 void update_clock(void)
 {
+    if (!S.clock_ready && SDL_GetTicks() < 1500) return;
     time_t now = time(NULL);
     struct tm *t = localtime(&now);
     int m = t->tm_hour * 60 + t->tm_min;
@@ -322,8 +323,9 @@ static void draw_clock(Uint8 alpha, int backdrop)
     if (g > 0.01f) /* focused: an opaque white platter with dark contents, like the sheet buttons */
         r_shape(x, y, pw, ph, ph / 2, 245, 245, 247, (Uint8)(alpha * g), 0, 1, 1);
     Uint8 tc = (Uint8)(255 - 227 * g); /* the time stays its own size, so it stays sharp */
-    r_image(S.clock_tex, x + 24 * sc, cy - S.clock_h / 2.0f, S.clock_w, S.clock_h, tc, tc, (Uint8)(255 - 225 * g),
-            (Uint8)(alpha * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
+    if (S.clock_tex)
+        r_image(S.clock_tex, x + 24 * sc, cy - S.clock_h / 2.0f, S.clock_w, S.clock_h, tc, tc, (Uint8)(255 - 225 * g),
+                (Uint8)(alpha * (TEXT_STATIC + (255 - TEXT_STATIC) * g) / 255), 0);
     float dc = x + pw - 5 * sc - TOP_DOT * sc / 2; /* the circle's centre: it grows around it */
     float d = (TOP_DOT + (BAR + 2 - TOP_DOT) * o) * sc, ox = dc - d / 2, oy = cy - d / 2;
     if (o > 0.01f && !backdrop) r_shadow(ox, oy, d, d, d / 2, 14, 5, 0.3f * o * alpha / 255.0f);

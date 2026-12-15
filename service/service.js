@@ -842,7 +842,7 @@ async function openOverlay(list = '') {
     const state = await control.state();
     if (gen !== overlayGen) return false;
     overlayInputs = (state.inputs || []).map((i) => i.appId);
-    Object.assign(state, { clock24: !!prefs.clock24, reduceMotion: !!prefs.reduceMotion, reduceTransparency: !!prefs.reduceTransparency,
+    Object.assign(state, { clock24: isClock24(prefs), reduceMotion: !!prefs.reduceMotion, reduceTransparency: !!prefs.reduceTransparency,
       sounds: prefs.sounds !== false });
     if (fs.existsSync('/tmp/homeplus-cc-fps')) state.debugFps = true; /* its frame rate, on screen */
     asked = true;
@@ -1835,6 +1835,8 @@ function watchLanguage() {
 }
 watchLanguage();
 
+const isClock24 = (prefs = readConfig().prefs) => (prefs && typeof prefs.clock24 === 'boolean' ? prefs.clock24 : lang.defaultClock24(tvLanguage));
+
 // Settings → General → Language: the language in use, what's picked ("auto": the TV's), the TV's own, the
 // languages there are (English among them), and a draft matching the TV's language when it hasn't been offered yet.
 function languageState() {
@@ -1842,7 +1844,7 @@ function languageState() {
   const choice = list.some((l) => l.tag === picked) ? picked : 'auto';
   const offered = lang.offer(choice, tvLanguage, list, !!cfg.languageOffered);
   const state = {
-    language: lang.tag(), choice, tv: tvLanguage,
+    language: lang.tag(), choice, tv: tvLanguage, clock24: isClock24(cfg.prefs),
     languages: list.map((l) => ({ tag: l.tag, name: l.name, status: l.status }))
   };
   if (offered) state.offer = { tag: offered.tag, name: offered.name };
@@ -2230,7 +2232,7 @@ const settings = require('./settings')({
   log, readConfig, setPrefs, home: homeState, setHome, apps: apiApps, tvApps: async () => (await apiSystem()).settings,
   accounts: () => ({ stremio: stremioStatus(), trakt: trakt.status(), jellyfin: media.jellyfin.status(), plex: media.plex.status(), emby: media.emby.status(),
     tmdb: tmdb.status(), youtube: youtube.status(), stremioOrigin: stremioOrigin.status() }),
-  version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled,
+  version: pkg.version, elevated: isRoot, updates, language: languageState, isOled: () => deviceInfo.isOled, isClock24: () => isClock24(),
   syncTime: (force) => timeSync.syncNow(force), control,
   restartService: () => { log('service restart requested'); setTimeout(() => process.exit(0), 200); }
 });
@@ -2466,7 +2468,8 @@ async function handleApi(req, res) {
     }
     if (url.pathname === '/api/prefs') { // launcher preferences, e.g. {"sounds": false}
       const b = req.method === 'POST' ? await readBody(req) : null;
-      return sendJSON(res, 200, b ? setPrefs(b) : readConfig().prefs || {});
+      const cur = b ? setPrefs(b) : readConfig().prefs || {};
+      return sendJSON(res, 200, Object.assign({ clock24: isClock24(cur) }, cur));
     }
     if (url.pathname === '/api/log' && req.method === 'POST') {
       const b = await readBody(req);
@@ -2492,7 +2495,7 @@ const imageServer = http.createServer(async (req, res) => {
       id: pkg.name, /* (the launcher checks it's its own: the old Home+'s, still installed, takes the same port) */
       version: pkg.version, elevated: isRoot(), token: tokenWritten,
       bootScript: fs.existsSync(INITD), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
-      tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled,
+      tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled, clock24: isClock24(cfg.prefs),
       language: lang.tag() /* (before the launcher asks for anything else: what it shows next is in it) */
     });
   }

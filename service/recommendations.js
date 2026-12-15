@@ -101,14 +101,21 @@ module.exports = function createRecommendations({ luna, tmdb, log }) {
     try { return await rowsBuilding; } finally { rowsBuilding = null; }
   }
 
-  async function canOpen(appId) {
+  async function template(appId) {
     const old = supported.get(appId);
     if (old && Date.now() - old.at < (old.value ? 3600 * 1000 : ROWS_MS)) return old.value;
     const r = await within(luna(`${APPMGR}/getAppInfo`, { id: appId }), METHOD_WAIT_MS, null);
-    let value = false;
-    try { value = JSON.parse(((r || {}).appInfo || {}).deeplinkingParams).contentTarget === '$CONTENTID'; } catch (e) { /* no title link */ }
+    let value = '';
+    try {
+      const target = JSON.parse(((r || {}).appInfo || {}).deeplinkingParams).contentTarget;
+      if (typeof target === 'string' && target.indexOf('$CONTENTID') >= 0) value = target;
+    } catch (e) { /* no title link */ }
     supported.set(appId, { at: Date.now(), value });
     return value;
+  }
+
+  async function canOpen(appId) {
+    return !!(await template(appId));
   }
 
   function cards(all, appId) {
@@ -160,8 +167,12 @@ module.exports = function createRecommendations({ luna, tmdb, log }) {
 
   // opens a title in its app by the app's own content ID, as LG's home does (null: the app can't be sent to one)
   async function open(appId, contentId) {
-    if (!(await canOpen(appId))) return null;
-    return luna(`${APPMGR}/launch`, { id: appId, replaceParams: { deeplinkingParams: { target: '$CONTENTID', value: contentId } } });
+    const tpl = await template(appId);
+    if (!tpl) return null;
+    const prefix = tpl.slice(0, tpl.indexOf('$CONTENTID'));
+    const raw = String(contentId || '');
+    const value = prefix && raw.indexOf(prefix) === 0 ? raw.slice(prefix.length) : raw;
+    return luna(`${APPMGR}/launch`, { id: appId, replaceParams: { deeplinkingParams: { target: '$CONTENTID', value } } });
   }
 
   return { featured, launch, open };

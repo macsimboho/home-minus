@@ -194,3 +194,11 @@ test('words: the phone\'s keys page is in the language in use, with nothing of a
   assert.ok(html.indexOf('&lt;b&gt;<code>http://localhost</code>&lt;/b&gt; &amp; <a href="https://developer.trakt.tv/apps">developer.trakt.tv/apps</a>') >= 0,
     'its placeholders take the page\'s own links, in the translation\'s order');
 });
+
+test('words: defaultClock24 follows 24h vs 12h regions and active non-English language', () => {
+  assert.equal(lang.defaultClock24('uk-UA', 'uk'), true);
+  assert.equal(lang.defaultClock24('de-DE', 'en'), true);
+  assert.equal(lang.defaultClock24('en-US', 'en'), false);
+  assert.equal(lang.defaultClock24('', 'uk'), true);
+  assert.equal(lang.defaultClock24('', 'en'), false);
+});

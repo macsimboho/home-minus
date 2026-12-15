@@ -214,8 +214,12 @@ int handle_result(Result *r)
             double dm = jnum(o, "dimMinutes"), om = jnum(o, "offMinutes"); /* -1: never */
             S.idle_dim_ms = dm > 0 ? (Uint32)(dm * 60000) : dm < 0 ? IDLE_NEVER : 0;
             S.idle_off_ms = om > 0 ? (Uint32)(om * 60000) : om < 0 ? IDLE_NEVER : 0;
-            int c24 = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "clock24"));
-            if (c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
+            cJSON *c24j = o ? cJSON_GetObjectItem(o, "clock24") : NULL;
+            if (c24j) {
+                int c24 = cJSON_IsTrue(c24j);
+                if (c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
+            }
+            S.clock_ready = 1;
             S.orbit_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "pixelShift"));
             saver_set_mode(o ? jstr(o, "screensaver") : "");
             wp_set_mode(o ? jstr(o, "wallpaper") : "");

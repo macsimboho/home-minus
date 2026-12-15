@@ -459,7 +459,7 @@ typedef struct {
     int setup, setup_tries, elevate_tries, home_asked;
     int onboarded, welcome;  /* the welcome steps are done (/api/status), and the one on show (WELCOME_*) */
     int reduce_motion, reduce_transparency; /* Settings -> Accessibility (tvOS's names) */
-    int clock24, orbit_off, vivid_covers;    /* Settings: 24-hour clock, no pixel shift, brand-colour covers */
+    int clock24, clock_ready, orbit_off, vivid_covers; /* Settings: 24-hour clock, status/prefs arrived, no pixel shift, covers */
     int shelf_still;                         /* Settings: the Top Shelf doesn't turn pages by itself */
     int shelf_details;                       /* Settings: original hint, metadata, or metadata and synopsis */
     int icon_look;                           /* Settings: how app tiles look (LOOK_*) */

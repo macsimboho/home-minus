@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const createSettings = require('../service/settings');
 const { configStore } = require('./helpers');
 
-function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.settings', label: 'All Settings' }], accounts = {}, language } = {}) {
+function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.settings', label: 'All Settings' }], accounts = {}, language, isClock24 } = {}) {
   const store = configStore(config), homeAsked = [];
   const setPrefs = (b) => {
     const cfg = store.readConfig();
@@ -28,6 +28,7 @@ function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.se
       plex: { connected: false }, emby: { connected: false }, tmdb: { configured: false } }, accounts),
     version: '1.2.3',
     elevated: () => true,
+    isClock24,
     language: language && (() => language)
   });
   const pages = async () => (await settings.state()).pages;
@@ -324,4 +325,12 @@ test('settings: only what\'s offered can be changed', async () => {
   await assert.rejects(settings.act('nothing', 1), /not a setting/);
   await assert.rejects(settings.act('remove', 1), /not a setting/, 'what opens Home+ changes nothing here');
   await assert.rejects(settings.act('tv-com.palm.app.settings', 1), /not a setting/);
+});
+
+test('settings: unset clock pref follows 24h locale default and toggles cleanly', async () => {
+  const s = setup({ isClock24: () => true });
+  assert.equal((await s.row('general', 'clock')).value, '24-Hour');
+  await s.settings.act('clock', 1);
+  assert.equal(s.store.get().prefs.clock24, false);
+  assert.equal((await s.row('general', 'clock')).value, '12-Hour');
 });

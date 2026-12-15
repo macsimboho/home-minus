@@ -153,7 +153,7 @@ module.exports = function createSearch({ apps, tmdb, log, lan = lanAddress, emit
           try {
             const b = JSON.parse(buf || '{}');
             if (sub === '/launch' && b.id && openApp) await openApp(String(b.id));
-            else if (sub === '/youtube' && b.q && openApp) await openApp('youtube.leanback.v4', null, tr('Search for “%s” in %s', String(b.q), 'YouTube'));
+            else if (sub === '/youtube' && b.q && openApp) await openApp('youtube.leanback.v4', { target: { intent: 'SearchContent', intentParam: String(b.q) } });
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ ok: true }));
           } catch (e) {

@@ -642,9 +642,13 @@ void run_action(Action act, int arg, const char *id)
         search_close();
         sheet_dismiss();
         if (id && id[0]) {
-            char hint[240];
-            text_fmt(hint, sizeof hint, T("Search for \xE2\x80\x9C%s\xE2\x80\x9D in %s"), id, "YouTube");
-            launch("youtube.leanback.v4", hint);
+            cJSON *p = cJSON_CreateObject(), *tgt = cJSON_AddObjectToObject(p, "target");
+            cJSON_AddStringToObject(tgt, "intent", "SearchContent");
+            cJSON_AddStringToObject(tgt, "intentParam", id);
+            char *ps = cJSON_PrintUnformatted(p);
+            launch_app(YOUTUBE_APP, ps, NULL);
+            free(ps);
+            cJSON_Delete(p);
         }
         break;
     case ACT_WP_MODE: {

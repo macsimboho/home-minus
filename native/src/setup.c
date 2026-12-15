@@ -75,6 +75,7 @@ void on_status(Result *r)
     cJSON *o = r->status == 200 ? cJSON_Parse(r->body) : NULL;
     if (!o) {
         /* nothing answered: start the service (luna starts it on demand) and look again */
+        if (S.setup != SETUP_CHECK) S.clock_ready = 1;
         if (S.setup_tries++ < 12) {
             net_wake_service();
             S.setup_retry = SDL_GetTicks() + 2000;
@@ -100,8 +101,13 @@ void on_status(Result *r)
     S.onboarded = ob ? cJSON_IsTrue(ob) : S.home_asked;
     char language[16]; /* the one the service is in: the file it wrote may be older than this start */
     snprintf(language, sizeof language, "%s", jstr(o, "language"));
+    cJSON *c24j = cJSON_GetObjectItem(o, "clock24");
+    int has_c24 = c24j != NULL, c24 = has_c24 ? cJSON_IsTrue(c24j) : 0;
     cJSON_Delete(o);
     language_use(language);
+    if (!has_c24) c24 = strcmp(lang_tag(), "en") != 0;
+    if (c24 != S.clock24) S.clock24 = c24, S.clock_min = -1;
+    S.clock_ready = 1;
     if (elevated) {
         setup_set(SETUP_DONE);
         request_data();

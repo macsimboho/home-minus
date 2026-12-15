@@ -295,7 +295,14 @@ function words(texts) {
   return out;
 }
 
+const CLOCK12_REGIONS = /^(US|CA|AU|NZ|PH|IN|CO|MX|EG|SA|PK|BD|MY)$/;
+function defaultClock24(tvTag = '', activeTag = tag) {
+  const m = /^[a-z]{2,3}-([A-Z]{2})\b/.exec(String(tvTag || ''));
+  if (m) return !CLOCK12_REGIONS.test(m[1]);
+  return String(activeTag || 'en').split('-')[0].toLowerCase() !== 'en';
+}
+
 module.exports = {
   tr, tn, problem, shown, use, read, languages, forTv, choose, offer, sameFormat, specs, textsIn, qmlTexts, words,
-  tag: () => tag, tmdb: () => asks, MAX_TEXT
+  defaultClock24, tag: () => tag, tmdb: () => asks, MAX_TEXT
 };

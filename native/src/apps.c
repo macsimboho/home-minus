@@ -276,6 +276,8 @@ void open_app_sheet(void)
         text_fmt(t, sizeof t, T("Sign In to %s"), SRC_NAME[src]);
         sheet_add(t, ACT_MEDIA_LINK, src, 0);
     }
+    if (!strcmp(a->id, YOUTUBE_APP) && !S.youtube_connected)
+        sheet_add(T("Connect YouTube"), S.youtube_configured ? ACT_YOUTUBE_LINK : ACT_PAGE, S.youtube_configured ? 0 : PAGE_ACCOUNTS, 0);
     if (!a->feat_subs) { /* (your YouTube subscriptions aren't its recommendations: Settings -> Accounts signs out) */
         if (is_recs_hidden(a->id)) sheet_add_app(T("Show Recommendations"), ACT_RECS, a->id, 0);
         else if (a->feat_recs) sheet_add_app(T("Hide Recommendations"), ACT_RECS, a->id, 0); /* its own, in its Top Shelf */
