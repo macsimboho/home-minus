@@ -23,7 +23,7 @@ const LG_LIST = [{ file: '/usr/lib/qt5/qml/KeyFilters/inputMethod.js', handler: 
 const CONFIGD = { getConfigs: [[100, { returnValue: true, subscribed: true, configs: { [KEY_FILTERS]: LG_LIST } }]] };
 
 const tempDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `homeplus-${name}-`));
-function install(appsDir, choiceFile = path.join(appsDir, '.hc-choice'), choice = 'other.launcher') {
+function install(appsDir, choiceFile = path.join(appsDir, '.hc', 'choice'), choice = 'other.launcher') {
   mkdirs(path.join(appsDir, ID));
   fs.writeFileSync(path.join(appsDir, ID, 'appinfo.json'), JSON.stringify({ id: ID, title: 'Home Chooser' }));
   if (choiceFile && choice) {
@@ -31,7 +31,7 @@ function install(appsDir, choiceFile = path.join(appsDir, '.hc-choice'), choice 
     fs.writeFileSync(choiceFile, choice);
   }
 }
-const uninstall = (appsDir, choiceFile = path.join(appsDir, '.hc-choice')) => {
+const uninstall = (appsDir, choiceFile = path.join(appsDir, '.hc', 'choice')) => {
   rmSync(path.join(appsDir, ID), { recursive: true, force: true });
   if (choiceFile) rmSync(choiceFile, { force: true });
 };
@@ -41,9 +41,9 @@ const chooserFor = (appsDir, releaseFile, more = {}) =>
     log: () => {},
     appsDir,
     releaseFile,
-    choiceFile: path.join(appsDir, '.hc-choice'),
-    initdFile: path.join(appsDir, '.hc-initd'),
-    bootDir: path.join(appsDir, '.hc-boot'),
+    choiceFile: path.join(appsDir, '.hc', 'choice'),
+    initdFile: path.join(appsDir, '.hc', 'initd'),
+    bootDir: path.join(appsDir, '.hc', 'boot'),
     onChange: () => {}
   }, more));
 
@@ -103,7 +103,8 @@ test('home chooser: it\'s told when Home Chooser comes and goes, and at start wh
     await until(() => said.length === 2, 3000, 'told it went');
     /* an install that's unpacking: its folder, then its appinfo.json + choice a moment later */
     fs.mkdirSync(path.join(dir, ID));
-    fs.writeFileSync(path.join(dir, '.hc-choice'), 'other.launcher');
+    mkdirs(path.join(dir, '.hc'));
+    fs.writeFileSync(path.join(dir, '.hc', 'choice'), 'other.launcher');
     await sleep(800);
     fs.writeFileSync(path.join(dir, ID, 'appinfo.json'), '{}');
     await until(() => said.length === 3, 4000, 'told it came');

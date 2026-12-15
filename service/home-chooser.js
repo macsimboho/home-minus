@@ -86,7 +86,6 @@ module.exports = function createHomeChooser({
   function syncWatchers() {
     watchDir(appsDir);
     watchDir(path.dirname(choiceFile));
-    watchDir(path.dirname(path.dirname(choiceFile)));
     watchDir(path.dirname(initdFile));
   }
   let every = null;
