@@ -1,15 +1,15 @@
 ﻿{
     "id":  "com.github.pbalazaar.homeplus",
-    "version":  "0.33.0",
+    "version":  "0.33.1",
     "type":  "native",
     "title":  "Home+",
     "appDescription":  "A tvOS-style home screen for rooted LG TVs, in a Liquid Glass look",
     "iconUri":  "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
     "sourceUrl":  "https://github.com/macsimboho/home-minus",
     "rootRequired":  true,
-    "ipkUrl":  "com.github.pbalazaar.homeplus_0.33.0_all.ipk",
-    "ipkSize":  1343928,
+    "ipkUrl":  "com.github.pbalazaar.homeplus_0.33.1_all.ipk",
+    "ipkSize":  1344730,
     "ipkHash":  {
-                    "sha256":  "e0b713c4e8b1a955ef1768e0235dac96140c64957ae58d3636ac6e7fb9b681b2"
+                    "sha256":  "1ba48338152156f0b6e1cbf3e8596f68b95ddb578a22c74da7eea8d943845ebb"
                 }
 }
