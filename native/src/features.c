@@ -234,6 +234,7 @@ void folder_rename_sheet(int fi)
     if (fi < 0 || fi >= S.nfolders) return;
     sheet_open(T("Rename Folder"));
     S.sheet.page = PAGE_FOLDER_RENAME;
+    sheet_add(T("Custom Name\xE2\x80\xA6"), ACT_FOLDER_RENAME_CUSTOM, fi, 0);
     int cnt = (int)(sizeof FOLDER_PRESETS / sizeof FOLDER_PRESETS[0]);
     for (int i = 0; i < cnt; i++) {
         int n = S.sheet.n;
@@ -860,6 +861,10 @@ void open_folder_app_sheet(int fi, const char *app_id)
     sheet_open(a->title);
     sheet_add_app(T("Open"), ACT_LAUNCH_ID, a->id, 0);
     sheet_add(T("Move"), ACT_FOLDER_MOVE, fi, 0);
+    sheet_add_app(T("Rename App"), ACT_APP_RENAME, a->id, 0);
+    if (a->custom_title[0]) sheet_add_app(T("Reset App Name"), ACT_APP_RESET_NAME, a->id, 0);
+    if (!strcmp(a->id, YOUTUBE_APP))
+        sheet_add(S.yt_std_icon ? T("Use Original App Icon") : T("Use Standard YouTube Icon"), ACT_YT_STD_ICON, 0, 0);
     int n = S.sheet.n;
     sheet_add(T("Remove from Folder"), ACT_FOLDER_REMOVE_APP, fi, 0);
     if (S.sheet.n > n) copy_id(S.sheet.it[n].id, a->id);
@@ -1160,23 +1165,281 @@ void tvstatus_bt_toggle(int idx)
     net_post("/api/tvstatus/bt", body, TAG_BT_CONN);
 }
 
-/* ------------------------------------------------------------------ 4. Search (Remote Keyboard + Phone QR) */
+/* ------------------------------------------------------------------ 4. Multi-Layout Keyboard, Search & Custom Naming */
 
 typedef struct { char id[ID_LEN], title[120]; } SearchAppRes;
 typedef struct { char title[140], meta[64]; } SearchTitleRes;
+typedef struct { char page_id[32], title[120], sub[80]; int row_index; } SearchSettingRes;
 static SearchAppRes s_apps[10];
 static int s_napps;
 static SearchTitleRes s_titles[8];
 static int s_ntitles;
+static SearchSettingRes s_settings[6];
+static int s_nsettings;
 static char search_url[256];
 static int search_qr_open;
 
-static const char *const KB_ROWS[3][10] = {
-    { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
-    { "A", "S", "D", "F", "G", "H", "J", "K", "L", "␣" },
-    { "Z", "X", "C", "V", "B", "N", "M", "⌫", "Clr", "OK" }
+#define MAX_KB_COLS 14
+typedef struct {
+    const char *tag, *code, *name;
+    int count[3];
+    const char *keys[3][MAX_KB_COLS];
+} KbLayoutDef;
+
+static const KbLayoutDef KB_DEFS[] = {
+    { "en", "EN", TN("English (QWERTY)"), { 10, 10, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "uk", "UK", TN("Ukrainian (\xD0\x99\xD0\xA6\xD0\xA3\xD0\x9A\xD0\x95\xD0\x9D)"), { 12, 13, 14 }, {
+        { "\xD0\x99", "\xD0\xA6", "\xD0\xA3", "\xD0\x9A", "\xD0\x95", "\xD0\x9D", "\xD0\x93", "\xD0\xA8", "\xD0\xA9", "\xD0\x97", "\xD0\xA5", "\xD0\x87" },
+        { "\xD0\xA4", "\xD0\x86", "\xD0\x92", "\xD0\x90", "\xD0\x9F", "\xD0\xA0", "\xD0\x9E", "\xD0\x9B", "\xD0\x94", "\xD0\x96", "\xD0\x84", "\xD2\x90", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "\xD0\xAF", "\xD0\xA7", "\xD0\xA1", "\xD0\x9C", "\xD0\x98", "\xD0\xA2", "\xD0\xAC", "\xD0\x91", "\xD0\xAE", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "azerty", "AZ", TN("French (AZERTY)"), { 10, 11, 12 }, {
+        { "A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "Q", "S", "D", "F", "G", "H", "J", "K", "L", "M", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "W", "X", "C", "V", "B", "N", "\xC3\x89", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "qwertz", "DE", TN("German (QWERTZ)"), { 11, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "\xC3\x9C" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x96", "\xC3\x84", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Y", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "pl", "PL", TN("Polish"), { 11, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\xC3\x93" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC5\x81", "\xC5\xBB", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "es", "ES", TN("Spanish"), { 10, 11, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x91", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "it", "IT", TN("Italian"), { 10, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x88", "\xC3\x80", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "pt-BR", "PT", TN("Portuguese"), { 10, 11, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x87", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "cs", "CS", TN("Czech"), { 11, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "\xC4\x9A" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC5\xA0", "\xC4\x8C", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Y", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "hu", "HU", TN("Hungarian"), { 11, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "\xC3\x96" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x89", "\xC3\x81", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Y", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "nl", "NL", TN("Dutch"), { 10, 10, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "sv", "SV", TN("Swedish"), { 11, 12, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\xC3\x85" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x96", "\xC3\x84", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "ca", "CA", TN("Catalan"), { 10, 11, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xC3\x87", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "vi", "VI", TN("Vietnamese"), { 10, 10, 12 }, {
+        { "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P" },
+        { "A", "S", "D", "F", "G", "H", "J", "K", "L", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "Z", "X", "C", "V", "B", "N", "M", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
+    { "ru", "RU", TN("Russian (\xD0\x99\xD0\xA6\xD0\xA3\xD0\x9A\xD0\x95\xD0\x9D)"), { 12, 12, 14 }, {
+        { "\xD0\x99", "\xD0\xA6", "\xD0\xA3", "\xD0\x9A", "\xD0\x95", "\xD0\x9D", "\xD0\x93", "\xD0\xA8", "\xD0\xA9", "\xD0\x97", "\xD0\xA5", "\xD0\xAA" },
+        { "\xD0\xA4", "\xD0\xAB", "\xD0\x92", "\xD0\x90", "\xD0\x9F", "\xD0\xA0", "\xD0\x9E", "\xD0\x9B", "\xD0\x94", "\xD0\x96", "\xD0\xAD", "\xE2\x90\xA3" },
+        { "\xE2\x87\xA7", "\xD0\xAF", "\xD0\xA7", "\xD0\xA1", "\xD0\x9C", "\xD0\x98", "\xD0\xA2", "\xD0\xAC", "\xD0\x91", "\xD0\xAE", "123", "\xE2\x8C\xAB", "LANG", "OK" }
+    } },
 };
-static const int KB_COUNT[3] = { 10, 10, 10 };
+#define N_KB_DEFS ((int)(sizeof KB_DEFS / sizeof KB_DEFS[0]))
+
+static const KbLayoutDef KB_SYM_DEF = {
+    "sym", "123", "Symbols", { 12, 12, 12 }, {
+        { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "/" },
+        { ":", ";", "(", ")", "&", "@", ".", ",", "'", "!", "?", "\xE2\x90\xA3" },
+        { "ABC", "+", "_", "#", "$", "%", "*", "=", "LANG", "\xE2\x8C\xAB", "CLR", "OK" }
+    }
+};
+
+static const KbLayoutDef *kb_find_def(const char *tag)
+{
+    if (tag) {
+        for (int i = 0; i < N_KB_DEFS; i++)
+            if (!strcmp(KB_DEFS[i].tag, tag)) return &KB_DEFS[i];
+    }
+    return &KB_DEFS[0];
+}
+
+static const KbLayoutDef *kb_active_def(void)
+{
+    if (S.kb_sym) return &KB_SYM_DEF;
+    if (S.nkb_layouts <= 0) kb_layouts_default();
+    if (S.kb_cur < 0 || S.kb_cur >= S.nkb_layouts) S.kb_cur = 0;
+    return kb_find_def(S.kb_layouts[S.kb_cur]);
+}
+
+void kb_layouts_default(void)
+{
+    const char *ui = lang_tag();
+    S.nkb_layouts = 0;
+    snprintf(S.kb_layouts[S.nkb_layouts++], sizeof S.kb_layouts[0], "en");
+    if (ui && ui[0] && strcmp(ui, "en")) {
+        const char *mapped = !strncmp(ui, "de", 2) ? "qwertz" : !strncmp(ui, "fr", 2) ? "azerty" : ui;
+        for (int i = 0; i < N_KB_DEFS; i++) {
+            if (!strcmp(KB_DEFS[i].tag, mapped) && strcmp(mapped, "en")) {
+                snprintf(S.kb_layouts[S.nkb_layouts++], sizeof S.kb_layouts[0], "%s", KB_DEFS[i].tag);
+                break;
+            }
+        }
+    }
+    if (S.kb_cur >= S.nkb_layouts) S.kb_cur = 0;
+}
+
+void kb_layouts_parse(cJSON *prefs)
+{
+    cJSON *arr = prefs ? cJSON_GetObjectItem(prefs, "kbLayouts") : NULL;
+    if (!cJSON_IsArray(arr) || cJSON_GetArraySize(arr) == 0) {
+        kb_layouts_default();
+        return;
+    }
+    S.nkb_layouts = 0;
+    cJSON *v;
+    cJSON_ArrayForEach(v, arr) {
+        if (!cJSON_IsString(v) || S.nkb_layouts >= 16) continue;
+        const char *t = v->valuestring;
+        for (int i = 0; i < N_KB_DEFS; i++) {
+            if (!strcmp(KB_DEFS[i].tag, t)) {
+                snprintf(S.kb_layouts[S.nkb_layouts++], sizeof S.kb_layouts[0], "%s", t);
+                break;
+            }
+        }
+    }
+    if (!S.nkb_layouts) kb_layouts_default();
+    if (S.kb_cur >= S.nkb_layouts) S.kb_cur = 0;
+}
+
+const char *kb_layouts_summary(char *buf, size_t cap)
+{
+    if (!S.nkb_layouts) kb_layouts_default();
+    buf[0] = 0;
+    for (int i = 0; i < S.nkb_layouts; i++) {
+        if (i > 0) append(buf, cap, ", ");
+        append(buf, cap, kb_find_def(S.kb_layouts[i])->code);
+    }
+    return buf;
+}
+
+static int kb_layout_enabled(const char *tag)
+{
+    for (int i = 0; i < S.nkb_layouts; i++)
+        if (!strcmp(S.kb_layouts[i], tag)) return 1;
+    return 0;
+}
+
+void kb_layouts_sheet(void)
+{
+    if (!S.nkb_layouts) kb_layouts_default();
+    sheet_open(T("Keyboard Layouts"));
+    S.sheet.wide = 1;
+    S.sheet.page = PAGE_KB_LAYOUTS;
+    S.sheet.parent = PAGE_GENERAL;
+    sheet_body(T("Choose which layouts appear in the on-screen keyboard."));
+    for (int i = 0; i < N_KB_DEFS && S.sheet.n < MAX_SHEET - 1; i++) {
+        char lbl[96];
+        snprintf(lbl, sizeof lbl, "%s  (%s)", T(KB_DEFS[i].name), KB_DEFS[i].code);
+        sheet_add_choice(lbl, ACT_KB_LAYOUT_TOGGLE, i, KB_DEFS[i].tag, kb_layout_enabled(KB_DEFS[i].tag));
+    }
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+}
+
+void kb_layout_toggle(const char *tag)
+{
+    if (!tag || !*tag) return;
+    if (!S.nkb_layouts) kb_layouts_default();
+    int at = -1;
+    for (int i = 0; i < S.nkb_layouts; i++)
+        if (!strcmp(S.kb_layouts[i], tag)) { at = i; break; }
+    if (at >= 0) {
+        if (S.nkb_layouts <= 1) {
+            toast(T("At least one keyboard layout must stay active"), 2500);
+            return;
+        }
+        for (int j = at; j + 1 < S.nkb_layouts; j++)
+            snprintf(S.kb_layouts[j], sizeof S.kb_layouts[0], "%s", S.kb_layouts[j + 1]);
+        S.nkb_layouts--;
+        if (S.kb_cur >= S.nkb_layouts) S.kb_cur = 0;
+    } else if (S.nkb_layouts < 16) {
+        snprintf(S.kb_layouts[S.nkb_layouts++], sizeof S.kb_layouts[0], "%s", tag);
+    }
+    cJSON *o = cJSON_CreateObject(), *arr = cJSON_AddArrayToObject(o, "kbLayouts");
+    for (int i = 0; i < S.nkb_layouts; i++) cJSON_AddItemToArray(arr, cJSON_CreateString(S.kb_layouts[i]));
+    char *body = cJSON_PrintUnformatted(o);
+    net_post("/api/prefs", body, 0);
+    free(body);
+    cJSON_Delete(o);
+    int idx = S.sheet.index, parent_idx = S.sheet.parent_index;
+    kb_layouts_sheet();
+    S.sheet.parent_index = parent_idx;
+    if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+}
+
+static void utf8_pop(char *buf)
+{
+    size_t len = strlen(buf);
+    if (!len) return;
+    len--;
+    while (len > 0 && ((unsigned char)buf[len] & 0xC0) == 0x80) len--;
+    buf[len] = 0;
+}
+
+/* Converts a single uppercase UTF-8 keycap label to lowercase when shift == 0 (for typing). */
+static void utf8_case_copy(const char *src, int upper, char *dst, size_t cap)
+{
+    const unsigned char *p = (const unsigned char *)src;
+    if (upper || !p[0]) { snprintf(dst, cap, "%s", src); return; }
+    if (p[0] >= 'A' && p[0] <= 'Z' && !p[1]) { dst[0] = (char)(p[0] + 32); dst[1] = 0; return; }
+    /* Decode 2-byte UTF-8 letters (Cyrillic & Latin Extended) cleanly */
+    if ((p[0] & 0xE0) == 0xC0 && p[1] && !p[2]) {
+        unsigned cp = ((unsigned)(p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+        if ((cp >= 0x0410 && cp <= 0x042F)) cp += 0x20;            /* А-Я -> а-я */
+        else if (cp >= 0x0401 && cp <= 0x040F) cp += 0x50;          /* Ё Є І Ї -> ё є і ї */
+        else if (cp == 0x0490) cp = 0x0491;                         /* Ґ -> ґ */
+        else if (cp >= 0x00C0 && cp <= 0x00DE && cp != 0x00D7) cp += 0x20; /* Latin-1 À-Þ */
+        else if (cp == 0x0104 || cp == 0x0106 || cp == 0x010C || cp == 0x010E || cp == 0x011A ||
+                 cp == 0x0118 || cp == 0x0141 || cp == 0x0143 || cp == 0x0147 || cp == 0x0154 ||
+                 cp == 0x0158 || cp == 0x015A || cp == 0x0160 || cp == 0x0164 || cp == 0x016E ||
+                 cp == 0x0179 || cp == 0x017B || cp == 0x017D) cp += 1; /* Polish/Czech uppercase pairs */
+        dst[0] = (char)(0xC0 | (cp >> 6));
+        dst[1] = (char)(0x80 | (cp & 0x3F));
+        dst[2] = 0;
+        return;
+    }
+    snprintf(dst, cap, "%s", src);
+}
+
+static void kb_add_rows(Action key_act)
+{
+    for (int r = 0; r < 3; r++) {
+        if (S.sheet.n < MAX_SHEET) {
+            SheetItem *it = &S.sheet.it[S.sheet.n++];
+            memset(it, 0, sizeof *it);
+            it->act = key_act;
+            it->kb_row = r + 1;
+        }
+    }
+}
 
 static void url_encode(const char *src, char *dst, size_t cap)
 {
@@ -1201,6 +1464,12 @@ void search_run(void)
     net_get_json(path, TAG_SEARCH, 0, 0);
 }
 
+void search_open_setting(const char *id)
+{
+    search_close();
+    if (!settings_open_page_row(id, "")) open_settings_sheet();
+}
+
 void search_open_sheet(void)
 {
     int was_same = S.sheet.open && S.sheet.page == PAGE_SEARCH;
@@ -1218,7 +1487,7 @@ void search_open_sheet(void)
     } else if (S.search_q[0]) {
         text_fmt(body, sizeof body, T("Results for \xE2\x80\x9C%s\xE2\x80\x9D"), S.search_q);
     } else {
-        text_fmt(body, sizeof body, "%s", T("Search installed apps and movies/shows using remote keys or phone QR."));
+        text_fmt(body, sizeof body, "%s", T("Search installed apps, settings and movies/shows using remote keys or phone QR."));
     }
     sheet_body(body);
     sheet_add(T("Remote Keyboard"), ACT_SEARCH_KB, 0, 0);
@@ -1226,6 +1495,12 @@ void search_open_sheet(void)
     if (S.search_q[0]) {
         for (int i = 0; i < s_napps && S.sheet.n < MAX_SHEET - 3; i++) {
             sheet_add_app(s_apps[i].title, ACT_LAUNCH_ID, s_apps[i].id, 0);
+        }
+        for (int i = 0; i < s_nsettings && S.sheet.n < MAX_SHEET - 3; i++) {
+            char lbl[192], ref[64];
+            text_fmt(lbl, sizeof lbl, "%s (%s)", s_settings[i].title, s_settings[i].sub);
+            snprintf(ref, sizeof ref, "%s:%d", s_settings[i].page_id, s_settings[i].row_index);
+            sheet_add_app(lbl, ACT_SEARCH_SETTING, ref, 0);
         }
         for (int i = 0; i < s_ntitles && S.sheet.n < MAX_SHEET - 3; i++) {
             char lbl[192];
@@ -1240,7 +1515,7 @@ void search_open_sheet(void)
         int n = S.sheet.n;
         sheet_add(yt, ACT_SEARCH_YOUTUBE, 0, 0);
         if (S.sheet.n > n) snprintf(S.sheet.it[n].id, sizeof S.sheet.it[n].id, "%s", S.search_q);
-        sheet_add(T("Clear"), ACT_SEARCH_CLEAR, 0, 0);
+        sheet_add(T("Clear Search"), ACT_SEARCH_CLEAR, 0, 0);
     }
     sheet_add(T("Done"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
@@ -1250,19 +1525,19 @@ void search_open_kb(void)
 {
     int was_same = S.sheet.open && S.sheet.page == PAGE_SEARCH_KB;
     int idx = was_same ? S.sheet.index : 0;
+    if (!was_same) S.kb_shift = 0, S.kb_sym = 0;
     sheet_open(T("Search"));
     S.sheet.page = PAGE_SEARCH_KB;
     S.sheet.wide = 1;
-    for (int r = 0; r < 3; r++) {
-        if (S.sheet.n < MAX_SHEET) {
-            SheetItem *it = &S.sheet.it[S.sheet.n++];
-            memset(it, 0, sizeof *it);
-            it->act = ACT_SEARCH_KEY;
-            it->kb_row = r + 1;
-        }
-    }
+    kb_add_rows(ACT_SEARCH_KEY);
     for (int i = 0; i < s_napps && S.sheet.n < MAX_SHEET - 3; i++) {
         sheet_add_app(s_apps[i].title, ACT_LAUNCH_ID, s_apps[i].id, 0);
+    }
+    for (int i = 0; i < s_nsettings && S.sheet.n < MAX_SHEET - 3; i++) {
+        char lbl[192], ref[64];
+        text_fmt(lbl, sizeof lbl, "%s (%s)", s_settings[i].title, s_settings[i].sub);
+        snprintf(ref, sizeof ref, "%s:%d", s_settings[i].page_id, s_settings[i].row_index);
+        sheet_add_app(lbl, ACT_SEARCH_SETTING, ref, 0);
     }
     if (S.search_q[0]) {
         for (int i = 0; i < s_ntitles && S.sheet.n < MAX_SHEET - 3; i++) {
@@ -1275,10 +1550,33 @@ void search_open_kb(void)
         int n = S.sheet.n;
         sheet_add(yt, ACT_SEARCH_YOUTUBE, 0, 0);
         if (S.sheet.n > n) snprintf(S.sheet.it[n].id, sizeof S.sheet.it[n].id, "%s", S.search_q);
-        sheet_add(T("Clear"), ACT_SEARCH_CLEAR, 0, 0);
+        sheet_add(T("Clear Search"), ACT_SEARCH_CLEAR, 0, 0);
     }
     sheet_add(T("Phone Keyboard (QR)"), ACT_SEARCH_QR, 0, 0);
     sheet_add(T("Done"), ACT_CANCEL, 0, 0);
+    if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+}
+
+void kb_open_text(const char *title, const char *initial, Action done_act, int done_arg, const char *done_id)
+{
+    int was_same = S.sheet.open && S.sheet.page == PAGE_KB_INPUT;
+    int idx = was_same ? S.sheet.index : 0;
+    if (!was_same) {
+        snprintf(S.kb_title, sizeof S.kb_title, "%s", title ? title : "");
+        snprintf(S.kb_text, sizeof S.kb_text, "%s", initial ? initial : "");
+        S.kb_done_act = done_act;
+        S.kb_done_arg = done_arg;
+        snprintf(S.kb_done_id, sizeof S.kb_done_id, "%s", done_id ? done_id : "");
+        S.kb_shift = initial && !initial[0];
+        S.kb_sym = 0;
+    }
+    sheet_open(S.kb_title);
+    S.sheet.page = PAGE_KB_INPUT;
+    S.sheet.wide = 1;
+    kb_add_rows(ACT_KB_KEY);
+    sheet_add(T("Save"), ACT_KB_TEXT_SAVE, 0, 0);
+    if (S.kb_text[0]) sheet_add(T("Clear Search"), ACT_KB_TEXT_CLEAR, 0, 0);
+    sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
 }
 
@@ -1324,6 +1622,16 @@ void on_search(Result *r)
         snprintf(s_apps[s_napps].title, sizeof s_apps[0].title, "%s", jstr(it, "title"));
         s_napps++;
     }
+    cJSON *settings = cJSON_GetObjectItem(o, "settings");
+    s_nsettings = 0;
+    cJSON_ArrayForEach(it, settings) {
+        if (s_nsettings >= 6) break;
+        snprintf(s_settings[s_nsettings].page_id, sizeof s_settings[0].page_id, "%s", jstr(it, "pageId"));
+        snprintf(s_settings[s_nsettings].title, sizeof s_settings[0].title, "%s", jstr(it, "title"));
+        snprintf(s_settings[s_nsettings].sub, sizeof s_settings[0].sub, "%s", jstr(it, "subtitle"));
+        s_settings[s_nsettings].row_index = (int)jnum(it, "rowIndex");
+        s_nsettings++;
+    }
     cJSON *titles = cJSON_GetObjectItem(o, "titles");
     s_ntitles = 0;
     cJSON_ArrayForEach(it, titles) {
@@ -1337,12 +1645,21 @@ void on_search(Result *r)
     else if (S.sheet.open && S.sheet.page == PAGE_SEARCH) search_open_sheet();
 }
 
+static char *kb_active_buf(size_t *cap)
+{
+    if (S.sheet.page == PAGE_KB_INPUT) { *cap = sizeof S.kb_text; return S.kb_text; }
+    *cap = sizeof S.search_q;
+    return S.search_q;
+}
+
 int search_kb_key(SDL_Keycode k)
 {
-    if (!S.sheet.open || S.sheet.page != PAGE_SEARCH_KB) return 0;
+    if (!S.sheet.open || (S.sheet.page != PAGE_SEARCH_KB && S.sheet.page != PAGE_KB_INPUT)) return 0;
+    const KbLayoutDef *def = kb_active_def();
     if (S.sheet.it[S.sheet.index].kb_row) {
         int r = S.sheet.it[S.sheet.index].kb_row - 1;
-        int n = KB_COUNT[r];
+        int n = def->count[r];
+        if (S.search_kb_col >= n) S.search_kb_col = n - 1;
         if (k == SDLK_LEFT) {
             if (S.search_kb_col > 0) S.search_kb_col--;
             return 1;
@@ -1352,11 +1669,14 @@ int search_kb_key(SDL_Keycode k)
             return 1;
         }
     }
-    if (k == SDLK_BACKSPACE && S.search_q[0]) {
-        size_t len = strlen(S.search_q);
-        if (len > 0) S.search_q[len - 1] = 0;
-        search_run();
-        search_open_kb();
+    if (k == SDLK_BACKSPACE) {
+        size_t cap = 0;
+        char *buf = kb_active_buf(&cap);
+        if (buf[0]) {
+            utf8_pop(buf);
+            if (S.sheet.page == PAGE_SEARCH_KB) { search_run(); search_open_kb(); }
+            else kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+        }
         return 1;
     }
     return 0;
@@ -1366,22 +1686,47 @@ void draw_search_kb(float bx, float y, float bw, int row, int focused, Uint8 a)
 {
     int r = row - 1;
     if (r < 0 || r >= 3) return;
-    static Tex *kt[3][10];
-    static int kw_t[3][10], kh_t[3][10];
-    int n = KB_COUNT[r];
-    float gap = 8.0f;
+    const KbLayoutDef *def = kb_active_def();
+    static Tex *kt[3][MAX_KB_COLS];
+    static int kw_t[3][MAX_KB_COLS], kh_t[3][MAX_KB_COLS];
+    static char cached_tag[16];
+    static int cached_shift = -1, cached_sym = -1;
+    if (strcmp(cached_tag, def->tag) || cached_shift != S.kb_shift || cached_sym != S.kb_sym) {
+        for (int rr = 0; rr < 3; rr++)
+            for (int cc = 0; cc < MAX_KB_COLS; cc++) tex_free(&kt[rr][cc]);
+        snprintf(cached_tag, sizeof cached_tag, "%s", def->tag);
+        cached_shift = S.kb_shift;
+        cached_sym = S.kb_sym;
+    }
+    int n = def->count[r];
+    if (focused && S.search_kb_col >= n) S.search_kb_col = n - 1;
+    float gap = 6.0f;
     float kw = (bw - (n - 1) * gap) / n;
     for (int c = 0; c < n; c++) {
         float kx = bx + c * (kw + gap);
         int kf = focused && S.search_kb_col == c;
+        const char *raw = def->keys[r][c];
+        char shown[16];
+        if (!strcmp(raw, "LANG")) {
+            snprintf(shown, sizeof shown, "%s", (S.nkb_layouts > 0 && S.kb_cur < S.nkb_layouts) ? kb_find_def(S.kb_layouts[S.kb_cur])->code : "EN");
+        } else if (!strcmp(raw, "CLR")) {
+            snprintf(shown, sizeof shown, "\xE2\x8C\xA7");
+        } else if (!strcmp(raw, "OK") || !strcmp(raw, "123") || !strcmp(raw, "ABC") ||
+                   !strcmp(raw, "\xE2\x87\xA7") || !strcmp(raw, "\xE2\x8C\xAB") || !strcmp(raw, "\xE2\x90\xA3")) {
+            snprintf(shown, sizeof shown, "%s", raw);
+        } else {
+            utf8_case_copy(raw, S.kb_shift, shown, sizeof shown);
+        }
+        int special = !strcmp(raw, "LANG") || (!strcmp(raw, "\xE2\x87\xA7") && S.kb_shift);
         if (kf) {
             r_shadow(kx, y, kw, SHEET_BH, 14, 14, 6, 0.4f * a / 255.0f);
             r_shape(kx, y, kw, SHEET_BH, 14, 245, 245, 247, a, 0, 1, 1);
         } else {
-            r_shape(kx, y, kw, SHEET_BH, 14, 16, 18, 24, (Uint8)(110 * a / 255.0f), 0, 1, 1);
-            r_shape(kx, y, kw, SHEET_BH, 14, 255, 255, 255, (Uint8)(22 * a / 255.0f), 0, 1, 1);
+            r_shape(kx, y, kw, SHEET_BH, 14, special ? 32 : 16, special ? 58 : 18, special ? 92 : 24,
+                    (Uint8)((special ? 165 : 110) * a / 255.0f), 0, 1, 1);
+            r_shape(kx, y, kw, SHEET_BH, 14, 255, 255, 255, (Uint8)((special ? 48 : 22) * a / 255.0f), 0, 1, 1);
         }
-        if (!kt[r][c]) kt[r][c] = text_render(S.f_semi, 24, KB_ROWS[r][c], (int)(kw - 6), &kw_t[r][c], &kh_t[r][c]);
+        if (!kt[r][c]) kt[r][c] = text_render(S.f_semi, n > 11 ? 21 : 23, shown, (int)(kw - 4), &kw_t[r][c], &kh_t[r][c]);
         if (kt[r][c]) {
             Uint8 tc = kf ? 28 : 245;
             r_image(kt[r][c], kx + (kw - kw_t[r][c]) / 2.0f, y + (SHEET_BH - kh_t[r][c]) / 2.0f,
@@ -1394,8 +1739,9 @@ int search_kb_at(int row, float bx, float bw, float mx)
 {
     int r = row - 1;
     if (r < 0 || r >= 3) return -1;
-    int n = KB_COUNT[r];
-    float gap = 8.0f;
+    const KbLayoutDef *def = kb_active_def();
+    int n = def->count[r];
+    float gap = 6.0f;
     float kw = (bw - (n - 1) * gap) / n;
     for (int c = 0; c < n; c++) {
         float kx = bx + c * (kw + gap);
@@ -1408,53 +1754,88 @@ void search_kb_activate(int row)
 {
     int r = row - 1;
     if (r < 0 || r >= 3) return;
+    const KbLayoutDef *def = kb_active_def();
     int col = S.search_kb_col;
-    if (col < 0 || col >= KB_COUNT[r]) col = 0;
-    const char *lbl = KB_ROWS[r][col];
-    size_t len = strlen(S.search_q);
+    if (col < 0 || col >= def->count[r]) col = 0;
+    const char *lbl = def->keys[r][col];
+    size_t cap = 0;
+    char *buf = kb_active_buf(&cap);
     if (!strcmp(lbl, "OK")) {
-        search_open_sheet();
+        if (S.sheet.page == PAGE_KB_INPUT) {
+            run_action(ACT_KB_TEXT_SAVE, 0, "");
+        } else {
+            search_open_sheet();
+        }
         return;
-    } else if (!strcmp(lbl, "Clr")) {
-        S.search_q[0] = 0;
-        s_napps = s_ntitles = 0;
-    } else if (!strcmp(lbl, "\xE2\x8C\xAB")) { /* Backspace */
-        if (len > 0) S.search_q[len - 1] = 0;
-    } else if (!strcmp(lbl, "\xE2\x90\xA3")) { /* Space */
-        if (len + 1 < sizeof S.search_q) { S.search_q[len] = ' '; S.search_q[len + 1] = 0; }
-    } else if (len + 1 < sizeof S.search_q) {
-        char ch = lbl[0];
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch + ('a' - 'A'));
-        S.search_q[len] = ch;
-        S.search_q[len + 1] = 0;
+    } else if (!strcmp(lbl, "LANG")) {
+        if (S.nkb_layouts > 1) S.kb_cur = (S.kb_cur + 1) % S.nkb_layouts;
+        else toast(T("Add more layouts in Settings \xE2\x86\x92 General \xE2\x86\x92 Keyboard Layouts"), 3000);
+        S.kb_sym = 0;
+    } else if (!strcmp(lbl, "123")) {
+        S.kb_sym = 1;
+    } else if (!strcmp(lbl, "ABC")) {
+        S.kb_sym = 0;
+    } else if (!strcmp(lbl, "\xE2\x87\xA7")) {
+        S.kb_shift = !S.kb_shift;
+    } else if (!strcmp(lbl, "CLR")) {
+        buf[0] = 0;
+        if (S.sheet.page == PAGE_SEARCH_KB) s_napps = s_nsettings = s_ntitles = 0;
+    } else if (!strcmp(lbl, "\xE2\x8C\xAB")) {
+        utf8_pop(buf);
+    } else if (!strcmp(lbl, "\xE2\x90\xA3")) {
+        size_t len = strlen(buf);
+        if (len + 1 < cap) { buf[len] = ' '; buf[len + 1] = 0; }
+    } else {
+        char ch[16];
+        utf8_case_copy(lbl, S.kb_shift, ch, sizeof ch);
+        size_t len = strlen(buf), clen = strlen(ch);
+        if (len + clen < cap) {
+            memcpy(buf + len, ch, clen + 1);
+            if (S.sheet.page == PAGE_KB_INPUT && S.kb_shift && len == 0) S.kb_shift = 0;
+        }
     }
-    search_run();
-    search_open_kb();
+    if (S.sheet.page == PAGE_SEARCH_KB) {
+        search_run();
+        search_open_kb();
+    } else {
+        kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+    }
 }
 
-void draw_search_panel(float x, float y, float w, Uint8 ca)
+static void draw_kb_box(const char *text, const char *placeholder, int icon, float x, float y, float w, Uint8 ca)
 {
     static Tex *t_q;
-    static char last_q[sizeof S.search_q];
+    static char last_q[128], last_ph[128];
     static int wq, hq, last_empty = -1;
     static unsigned seen_lang;
-    int is_empty = !S.search_q[0];
-    if (lang_stale(&seen_lang) || last_empty != is_empty || strcmp(last_q, S.search_q) || !t_q) {
+    int is_empty = !text || !text[0];
+    if (lang_stale(&seen_lang) || last_empty != is_empty || strcmp(last_q, text ? text : "") || strcmp(last_ph, placeholder) || !t_q) {
         tex_free(&t_q);
-        snprintf(last_q, sizeof last_q, "%s", S.search_q);
+        snprintf(last_q, sizeof last_q, "%s", text ? text : "");
+        snprintf(last_ph, sizeof last_ph, "%s", placeholder);
         last_empty = is_empty;
         if (!is_empty) {
-            char b[sizeof S.search_q + 4];
-            snprintf(b, sizeof b, "%s_", S.search_q);
+            char b[140];
+            snprintf(b, sizeof b, "%s_", text);
             t_q = text_render(S.f_semi, 24, b, (int)w - 84, &wq, &hq);
         } else {
-            t_q = text_render(S.f_medium, 21, T("Use arrows + OK to type, or Down to open matching results."), (int)w - 84, &wq, &hq);
+            t_q = text_render(S.f_medium, 21, placeholder, (int)w - 84, &wq, &hq);
         }
     }
     const float bh = 60.0f;
     r_shape(x, y, w, bh, 18, 10, 12, 18, (Uint8)(125 * ca / 255), 0, 1, 1);
     r_shape(x, y, w, bh, 18, 255, 255, 255, (Uint8)(42 * ca / 255), 1.0f, 1, 1);
-    Tex *ic = gfx_icon_cached(ICON_SEARCH);
+    Tex *ic = gfx_icon_cached(icon);
     if (ic) r_image(ic, x + 20, y + (bh - 26) / 2.0f, 26, 26, 220, 226, 236, (Uint8)((is_empty ? 160 : 255) * ca / 255), 0);
     if (t_q) draw_text(t_q, wq, hq, x + 58, y + (bh - hq) / 2.0f, (Uint8)((is_empty ? TEXT_TERTIARY : TEXT_STATIC) * ca / 255));
+}
+
+void draw_search_panel(float x, float y, float w, Uint8 ca)
+{
+    draw_kb_box(S.search_q, T("Use arrows + OK to type, or Down to open matching results."), ICON_SEARCH, x, y, w, ca);
+}
+
+void draw_kb_input_panel(float x, float y, float w, Uint8 ca)
+{
+    draw_kb_box(S.kb_text, T("Use arrows + OK to enter a name."), ICON_TILES, x, y, w, ca);
 }

@@ -119,43 +119,37 @@ void run_action(Action act, int arg, const char *id)
         }
         break;
     case ACT_CC_ORDER: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CC_ORDER, arg, id); break; }
         int idx = id && id[0] ? cc_find(id) : -1;
-        int to = idx + (arg < 0 ? -1 : 1);
-        if (idx >= 0 && to >= 0 && to < S.cc.n) {
+        int to = arg;
+        if (idx >= 0 && to >= 0 && to < S.cc.n && idx != to) {
             CCItem tmp = S.cc.it[idx];
-            S.cc.it[idx] = S.cc.it[to];
+            if (to < idx) memmove(&S.cc.it[to + 1], &S.cc.it[to], (size_t)(idx - to) * sizeof *S.cc.it);
+            else memmove(&S.cc.it[idx], &S.cc.it[idx + 1], (size_t)(to - idx) * sizeof *S.cc.it);
             S.cc.it[to] = tmp;
             cc_pack();
             cc_save();
-            S.at_index += to - idx;
-            settings_again();
         }
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_CC, S.sheet.parent_index);
         break;
     }
     case ACT_CC_LAYOUT_SIZE: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CC_LAYOUT_SIZE, arg, id); break; }
         int idx = id && id[0] ? cc_find(id) : -1;
-        int cat = -1;
-        for (int c = 0; idx >= 0 && c < S.cc.ncat; c++)
-            if (!strcmp(S.cc.cat[c].id, id)) { cat = c; break; }
-        if (idx >= 0 && cat >= 0 && S.cc.cat[cat].sizes[1]) {
+        if (idx >= 0 && (arg == 1 || arg == 2 || arg == 4)) {
             CCItem *c = &S.cc.it[idx];
-            const char *sz = S.cc.cat[cat].sizes;
-            int ns = (int)strlen(sz), k = 0;
-            while (k < ns && sz[k] != (char)c->units) k++;
-            int nxt = sz[(k + (arg < 0 ? ns - 1 : 1)) % ns];
-            const char try_sz[2] = { (char)nxt, 0 };
+            const char try_sz[2] = { (char)arg, 0 };
             if (!cc_fit(idx, try_sz, cc_placed())) {
                 toast(T("No room for it at that size"), 3000);
-                break;
+            } else {
+                char title[sizeof c->title_s];
+                text_fmt(title, sizeof title, "%s", c->title_s);
+                c->title_s[0] = 0;
+                cc_texts(c, title, c->value_s);
+                cc_save();
             }
-            char title[sizeof c->title_s];
-            text_fmt(title, sizeof title, "%s", c->title_s);
-            c->title_s[0] = 0;
-            cc_texts(c, title, c->value_s);
-            cc_save();
-            static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
-            settings_row_value(S.sheet.index, T(SNAME[c->units]));
         }
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_CC, S.sheet.parent_index);
         break;
     }
     case ACT_PLAY_START: /* (Stremio Origin's link can't say "from the start": only its receiver, paired, can) */
@@ -260,11 +254,14 @@ void run_action(Action act, int arg, const char *id)
         }
         break;
     case ACT_DEFAULT_HOME:
-        if (!S.default_home_enabled && !S.default_home_available) {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_DEFAULT_HOME, arg, id); break; }
+        if (arg && !S.default_home_available) {
             toast(S.default_home_reason[0] ? S.default_home_reason : T("Default Home Max isn\xE2\x80\x99t available on this TV"), 6000);
+            settings_page(S.sheet.parent ? S.sheet.parent : PAGE_HOME, S.sheet.parent_index);
             break;
         }
-        home_post(S.default_home_enabled ? "{\"defaultHome\":false}" : "{\"defaultHome\":true}");
+        home_post(arg ? "{\"defaultHome\":true}" : "{\"defaultHome\":false}");
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_HOME, S.sheet.parent_index);
         break;
     case ACT_STARTUP:
         if (!S.home_pending) {
@@ -292,16 +289,24 @@ void run_action(Action act, int arg, const char *id)
         welcome_finish();
         break;
     case ACT_SETTINGS_KEY:
-        home_post(S.settings_key ? "{\"settingsKey\":false}" : "{\"settingsKey\":true}");
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_SETTINGS_KEY, arg, id); break; }
+        home_post(arg ? "{\"settingsKey\":true}" : "{\"settingsKey\":false}");
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_HOME, S.sheet.parent_index);
         break;
     case ACT_INPUT_KEY:
-        home_post(S.input_key ? "{\"inputKey\":false}" : "{\"inputKey\":true}");
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_INPUT_KEY, arg, id); break; }
+        home_post(arg ? "{\"inputKey\":true}" : "{\"inputKey\":false}");
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_HOME, S.sheet.parent_index);
         break;
     case ACT_HOME_TOGGLE: {
-        int on = S.home_mode[0] && strcmp(S.home_mode, "off");
-        home_mode(on ? "off" : S.noflash_available ? "redirect" : "watch", 0);
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_HOME_TOGGLE, arg, id); break; }
+        home_mode(arg ? (S.noflash_available ? "redirect" : "watch") : "off", 0);
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_HOME, S.sheet.parent_index);
         break;
     }
+    case ACT_CHOICE_PICK:
+        run_action(S.choice_act, arg, id && id[0] ? id : S.choice_id);
+        break;
     case ACT_REMOVE_ASK:
         sheet_open(T("Remove Home Max?"));
         sheet_body(T("This deletes Home Max\xE2\x80\x99s boot script, settings and sign-ins,\nturns off the Home button takeover and uninstalls Home Max."));
@@ -455,28 +460,23 @@ void run_action(Action act, int arg, const char *id)
         S.sheet.parent_index = S.at_parent_index;
         break;
     case ACT_CLOCK:
-        S.clock24 = !S.clock24;
-        S.clock_min = -1; /* redraw the clock now */
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CLOCK, arg, id); break; }
+        S.clock24 = arg ? 1 : 0;
+        S.clock_min = -1;
         net_post("/api/prefs", S.clock24 ? "{\"clock24\":true}" : "{\"clock24\":false}", 0);
-        settings_row_value(S.sheet.index, S.clock24 ? T("24-Hour") : T("12-Hour"));
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_GENERAL, S.sheet.parent_index);
         break;
     case ACT_DIM:
-    case ACT_OFF: { /* each press steps to the next choice (arg -1: Left, to the one before) */
-        static const int dim[] = { 1, 2, 5, 10, -1 }, off[] = { 5, 10, 20, 30, 60, -1 };
-        int is_dim = act == ACT_DIM, n = is_dim ? 5 : 6;
-        const int *opt = is_dim ? dim : off;
-        Uint32 cur = is_dim ? S.idle_dim_ms : S.idle_off_ms, dflt = is_dim ? IDLE_DIM_MS : IDLE_OFF_MS;
-        int now = cur == IDLE_NEVER ? -1 : (int)((cur ? cur : dflt) / 60000), k = 0;
-        while (k < n && opt[k] != now) k++;
-        int next = opt[(k + (arg < 0 ? n - 1 : 1)) % n];
-        Uint32 ms = next < 0 ? IDLE_NEVER : (Uint32)next * 60000;
+    case ACT_OFF: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(act, arg, id); break; }
+        int is_dim = act == ACT_DIM;
+        Uint32 ms = arg < 0 ? IDLE_NEVER : (Uint32)arg * 60000;
         if (is_dim) S.idle_dim_ms = ms;
         else S.idle_off_ms = ms;
-        char body[48], val[32];
-        snprintf(body, sizeof body, "{\"%s\":%d}", is_dim ? "dimMinutes" : "offMinutes", next);
+        char body[48];
+        snprintf(body, sizeof body, "{\"%s\":%d}", is_dim ? "dimMinutes" : "offMinutes", arg);
         net_post("/api/prefs", body, 0);
-        if (next < 0) settings_row_value(S.sheet.index, T("Never"));
-        else { text_fmt(val, sizeof val, T("%d min"), next); settings_row_value(S.sheet.index, val); }
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_DISPLAY, S.sheet.parent_index);
         break;
     }
     case ACT_ICON_LOOK: { /* the tiles behind the sheet change as it's picked */
@@ -498,20 +498,21 @@ void run_action(Action act, int arg, const char *id)
         icon_tint_set(i >= 0 ? i : (S.icon_tint + 1) % NTINTS);
         break;
     }
-    case ACT_SHELF: /* the carousel turns to its next title every 10 s, or waits for Up and Left/Right */
-        S.shelf_still = !S.shelf_still;
+    case ACT_SHELF:
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_SHELF, arg, id); break; }
+        S.shelf_still = arg ? 1 : 0;
         net_post("/api/prefs", S.shelf_still ? "{\"shelfTurns\":false}" : "{\"shelfTurns\":true}", 0);
-        settings_row_value(S.sheet.index, S.shelf_still ? T("Stays Still") : T("Turns Pages"));
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_GENERAL, S.sheet.parent_index);
         break;
     case ACT_SHELF_DETAILS: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_SHELF_DETAILS, arg, id); break; }
         static const char *const pref[] = { "off", "compact", "full" };
-        int next = (S.shelf_details + (arg < 0 ? 2 : 1)) % 3;
+        int next = (arg >= 0 && arg <= 2) ? arg : SHELF_DETAILS_FULL;
         char body[48];
         shelf_set_details(next);
         snprintf(body, sizeof body, "{\"topShelfDetails\":\"%s\"}", pref[next]);
         net_post("/api/prefs", body, TAG_PREFS);
-        settings_row_value(S.sheet.index, next == SHELF_DETAILS_OFF ? T("Off") :
-                           next == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"));
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_GENERAL, S.sheet.parent_index);
         break;
     }
     case ACT_ORBIT:
@@ -553,16 +554,15 @@ void run_action(Action act, int arg, const char *id)
         toggle_row_set(!S.sounds_off);
         break;
     case ACT_SCREENSAVER: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_SCREENSAVER, arg, id); break; }
         static const int modes[] = { SAVER_MYSTIFY, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
         static const char *const keys[] = { "mystify", "aurora", "geometry", "custom", "black", "off" };
-        int n = 6, k = 0;
-        while (k < n && modes[k] != S.saver_mode) k++;
-        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
+        int nxt = (arg >= 0 && arg < 6) ? arg : 0;
         S.saver_mode = modes[nxt];
         char body[48];
         snprintf(body, sizeof body, "{\"screensaver\":\"%s\"}", keys[nxt]);
         net_post("/api/prefs", body, 0);
-        settings_row_value(S.sheet.index, saver_label(S.saver_mode));
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_DISPLAY, S.sheet.parent_index);
         break;
     }
     case ACT_SCREENSAVER_QR:
@@ -702,31 +702,82 @@ void run_action(Action act, int arg, const char *id)
         }
         break;
     case ACT_WP_MODE: {
-        static const int modes[] = { WP_DEFAULT, WP_AURORA, WP_MIDNIGHT, WP_SUNSET, WP_PHOTO };
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_WP_MODE, arg, id); break; }
         static const char *const keys[] = { "default", "aurora", "midnight", "sunset", "photo" };
-        int n = 5, k = 0;
-        while (k < n && modes[k] != S.wp_mode) k++;
-        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
+        int nxt = (arg >= 0 && arg < 5) ? arg : 0;
         wp_set_mode(keys[nxt]);
         char body[48];
         snprintf(body, sizeof body, "{\"wallpaper\":\"%s\"}", keys[nxt]);
         net_post("/api/prefs", body, 0);
-        settings_row_value(S.sheet.index, wp_label(S.wp_mode));
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_DISPLAY, S.sheet.parent_index);
         break;
     }
     case ACT_WP_DIM: {
-        static const int dims[] = { 0, 25, 45, 65 };
-        int n = 4, k = 2;
-        for (int i = 0; i < n; i++) if (dims[i] == S.wp_dim) k = i;
-        int nxt = (k + (arg < 0 ? n - 1 : 1)) % n;
-        wp_set_dim(dims[nxt]);
-        char body[48], val[16];
-        snprintf(body, sizeof body, "{\"wallpaperDim\":%d}", dims[nxt]);
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_WP_DIM, arg, id); break; }
+        wp_set_dim(arg);
+        char body[48];
+        snprintf(body, sizeof body, "{\"wallpaperDim\":%d}", arg);
         net_post("/api/prefs", body, 0);
-        text_fmt(val, sizeof val, T("%d%%"), S.wp_dim);
-        settings_row_value(S.sheet.index, val);
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_DISPLAY, S.sheet.parent_index);
         break;
     }
+    case ACT_YT_STD_ICON:
+        S.yt_std_icon = !S.yt_std_icon;
+        net_post("/api/prefs", S.yt_std_icon ? "{\"youtubeStandardIcon\":true}" : "{\"youtubeStandardIcon\":false}", TAG_PREFS);
+        if (S.sheet.open && S.sheet.split) toggle_row_set(S.yt_std_icon);
+        break;
+    case ACT_KB_LAYOUTS:
+        kb_layouts_sheet();
+        S.sheet.parent = S.at_page ? S.at_page : PAGE_GENERAL;
+        S.sheet.parent_index = S.at_index;
+        break;
+    case ACT_KB_LAYOUT_TOGGLE:
+        kb_layout_toggle(id);
+        break;
+    case ACT_KB_KEY:
+        search_kb_activate(arg ? arg : S.sheet.it[S.sheet.index].kb_row);
+        break;
+    case ACT_KB_TEXT_SAVE:
+        if (S.kb_done_act == ACT_APP_RENAME) {
+            app_set_custom_title(S.kb_done_id, S.kb_text);
+            sheet_dismiss();
+        } else if (S.kb_done_act == ACT_FOLDER_RENAME_CUSTOM) {
+            folder_set_name(S.kb_done_arg, S.kb_text);
+        } else {
+            sheet_dismiss();
+        }
+        break;
+    case ACT_KB_TEXT_CLEAR:
+        S.kb_text[0] = 0;
+        kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+        break;
+    case ACT_INPUT_ICONS:
+        input_icons_sheet();
+        S.sheet.parent = S.at_page ? S.at_page : PAGE_CC;
+        S.sheet.parent_index = S.at_index;
+        break;
+    case ACT_INPUT_ICON_PICK:
+        input_icon_picker(id);
+        break;
+    case ACT_INPUT_ICON_SET:
+        input_icon_set(S.edit_input_id, id);
+        break;
+    case ACT_APP_RENAME:
+        if (id && id[0]) {
+            App *ta = app_by_id(id);
+            kb_open_text(T("Rename App"), ta ? ta->title : "", ACT_APP_RENAME, 0, id);
+        }
+        break;
+    case ACT_APP_RESET_NAME:
+        app_set_custom_title(id, "");
+        break;
+    case ACT_FOLDER_RENAME_CUSTOM:
+        if (arg >= 0 && arg < S.nfolders)
+            kb_open_text(T("Rename Folder"), S.folders[arg].name, ACT_FOLDER_RENAME_CUSTOM, arg, "");
+        break;
+    case ACT_SEARCH_SETTING:
+        search_open_setting(id);
+        break;
     case ACT_WP_PICK:
         wp_open_picker();
         break;

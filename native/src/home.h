@@ -162,7 +162,8 @@ typedef struct {
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
        PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
-       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_FOLDER_OPTS, PAGE_APP_OPTS, PAGE_HIDDEN, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM };
+       PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_FOLDER_OPTS, PAGE_APP_OPTS, PAGE_HIDDEN, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM,
+       PAGE_KB_LAYOUTS, PAGE_KB_INPUT, PAGE_INPUT_ICONS, PAGE_CHOICE };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -179,7 +180,7 @@ static const struct {
               { TN("Indigo"), { 94, 92, 230 } }, { TN("Purple"), { 191, 90, 242 } }, { TN("Pink"), { 255, 55, 95 } },
               { TN("Graphite"), { 142, 142, 147 } } };
 #define NTINTS (int)(sizeof TINTS / sizeof TINTS[0])
-static const char *const LOOK_NAME[] = { TN("Default"), TN("Dark"), TN("Clear"), TN("Tinted") };
+static const char *const LOOK_NAME[] = { TN("Default"), TN("Dark"), TN("Clear Glass"), TN("Tinted") };
 #define TINT_INDIGO 6
 /* the top bar: the clock capsule, with Settings in the circle at its end (Recents is
  * Back on the first app, or Red; Inputs are the remote's Input key) */
@@ -190,7 +191,7 @@ enum { WP_DEFAULT = 0, WP_AURORA, WP_MIDNIGHT, WP_SUNSET, WP_PHOTO };
 #define MAX_SYS 16
 
 typedef struct {
-    char id[ID_LEN], title[ID_LEN], icon[ID_LEN + 16], art[ID_LEN + 16];
+    char id[ID_LEN], title[ID_LEN], raw_title[ID_LEN], custom_title[ID_LEN], icon[ID_LEN + 16], art[ID_LEN + 16];
     Uint8 col[3];
     int has_col, fullbleed;
     Tex *icon_tex, *art_tex, *label, *big;
@@ -242,8 +243,11 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT,
                ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE, ACT_FOLDER_ADD_APP, ACT_FOLDER_MOVE,
                ACT_TVSTATUS_BT, ACT_TVSTATUS_REFRESH,
-               ACT_SEARCH_KB, ACT_SEARCH_QR, ACT_SEARCH_KEY, ACT_SEARCH_BACKSPACE, ACT_SEARCH_CLEAR, ACT_SEARCH_YOUTUBE,
-               ACT_WP_MODE, ACT_WP_DIM, ACT_WP_PICK, ACT_WP_SELECT } Action;
+               ACT_SEARCH_KB, ACT_SEARCH_QR, ACT_SEARCH_KEY, ACT_SEARCH_BACKSPACE, ACT_SEARCH_CLEAR, ACT_SEARCH_YOUTUBE, ACT_SEARCH_SETTING,
+               ACT_WP_MODE, ACT_WP_DIM, ACT_WP_PICK, ACT_WP_SELECT,
+               ACT_YT_STD_ICON, ACT_KB_LAYOUTS, ACT_KB_LAYOUT_TOGGLE, ACT_KB_KEY, ACT_KB_TEXT_SAVE, ACT_KB_TEXT_CLEAR,
+               ACT_INPUT_ICONS, ACT_INPUT_ICON_PICK, ACT_INPUT_ICON_SET,
+               ACT_APP_RENAME, ACT_APP_RESET_NAME, ACT_FOLDER_RENAME_CUSTOM, ACT_CHOICE_PICK } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -313,6 +317,8 @@ typedef struct {
     int norder;
     char hidden[MAX_APPS][ID_LEN];
     int nhidden;
+    char label_ids[MAX_APPS][ID_LEN], label_vals[MAX_APPS][ID_LEN];
+    int nlabels;
     char recs_hidden[MAX_APPS][ID_LEN]; /* apps whose own recommendations the owner hid (prefs hiddenRecommendations) */
     int nrecs_hidden;
     char recs_app[ID_LEN];              /* the app whose Hide (or Show) Recommendations is being saved */
@@ -372,7 +378,19 @@ typedef struct {
     char usb_name[64], bt_name[64];
     char search_q[96];
     int search_kb_col;
+    char kb_layouts[16][16];
+    int nkb_layouts, kb_cur, kb_shift, kb_sym;
+    char kb_title[96], kb_text[96], kb_done_id[ID_LEN];
+    Action kb_done_act;
+    int kb_done_arg;
+    struct { char id[ID_LEN], icon[24]; } input_icons[12];
+    int ninput_icons;
+    char edit_input_id[ID_LEN];
+    Action choice_act;
+    int choice_arg;
+    char choice_id[ID_LEN];
     int sounds_off, suppress_off, boot_first_off, trim_off, bg_airplay, bg_epg_off, bg_iot_off; /* focus sounds / root trim toggles */
+    int yt_std_icon;
     Uint32 idle_dim_ms, idle_off_ms; /* OLED idle stages (0 = default) */
     int noflash_active, noflash_available; /* available: LG's home page can be replaced, or the key filter can take Home */
     int settings_key, settings_key_available; /* the remote's Settings key opens the Control Center (key filter, LG Input Hook) */
@@ -527,7 +545,7 @@ typedef struct {
         float plus_s, plus_v, reset_s, reset_v; /* while editing: the + slot's and Reset's focus */
         struct { char id[24], title[96], group[64], sizes[4]; int available, placed, pinned, icon; } cat[MAX_CAT];
         int ncat;
-        struct { char app[ID_LEN], name[120]; int plugged, active; } inputs[12];
+        struct { char app[ID_LEN], name[120], icon[24]; int plugged, active; } inputs[12];
         struct { char id[32], name[96]; } modes[24]; /* the picture modes this input offers now */
         int nmodes, mode, marquee;   /* mode: the one on (-1 unknown); marquee: a long value is scrolling */
         Uint32 focus_at;             /* when the focused control got focus: its long value scrolls from then */
@@ -813,7 +831,8 @@ void launch_recommendation(const char *id, const char *recommendation_id, const 
 void launch(const char *id, const char *hint);
 void resume_title(const App *a, const char *id, int from_start);
 void close_apps(const char *id);
-App *app_by_id(const char *id);
+void app_set_custom_title(const char *id, const char *name);
+void apps_invalidate_icons(const char *only_id);
 void open_app_sheet(void);
 void draw_item_opts_panel(float x, float y, float w, Uint8 ca);
 #define APP_CARD_H 82
@@ -845,10 +864,20 @@ void keys_close(void);
 int source_installed(int src);
 int stremio_installed(void);
 
+/* cc.c + cc_list.c (helpers for custom input icons) */
+Tex *input_icon_tex(const char *icon, int *is_color);
+const char *input_icon_for(const char *app_id);
+const char *input_icon_label(const char *icon);
+void input_icons_sheet(void);
+void input_icon_picker(const char *app_id);
+void input_icon_set(const char *app_id, const char *icon);
+
 /* settings.c */
 void settings_page(int page, int index);
 void settings_row(const char *label, const char *value, Action act, int arg, int chevron, int destructive);
 int settings_steps(Action act);
+void settings_open_choice(Action act, int arg, const char *id);
+int settings_open_page_row(const char *page_id, const char *row_id);
 int settings_keydown(SDL_Keycode k);
 void settings_enter(void);
 void settings_leave(void);
@@ -1043,5 +1072,13 @@ void draw_search_kb(float bx, float y, float bw, int row, int focused, Uint8 a);
 void draw_search_panel(float x, float y, float w, Uint8 ca);
 int search_kb_at(int row, float bx, float bw, float mx);
 void search_kb_activate(int row);
+void search_open_setting(const char *id);
+void kb_open_text(const char *title, const char *initial, Action done_act, int done_arg, const char *done_id);
+void kb_layouts_sheet(void);
+void kb_layout_toggle(const char *tag);
+void kb_layouts_parse(cJSON *prefs);
+void kb_layouts_default(void);
+const char *kb_layouts_summary(char *buf, size_t cap);
+void draw_kb_input_panel(float x, float y, float w, Uint8 ca);
 
 #endif

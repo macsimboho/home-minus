@@ -158,11 +158,19 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       luna('luna://com.webos.applicationManager/getForegroundAppInfo', {})
     ]);
     const frontApp = (fg && fg.appId) || '';
+    const prefs = readConfig().prefs || {};
+    const iconsMap = (prefs.inputIcons && typeof prefs.inputIcons === 'object') ? prefs.inputIcons : {};
     const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
       appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn,
-      active: d.appId === frontApp
+      active: d.appId === frontApp, icon: typeof iconsMap[d.appId] === 'string' && iconsMap[d.appId] ? iconsMap[d.appId] : 'default'
     }));
-    if (live) list.push({ appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true, active: frontApp === 'com.webos.app.livetv' });
+    if (live) {
+      list.push({
+        appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true,
+        active: frontApp === 'com.webos.app.livetv',
+        icon: typeof iconsMap['com.webos.app.livetv'] === 'string' && iconsMap['com.webos.app.livetv'] ? iconsMap['com.webos.app.livetv'] : 'default'
+      });
+    }
     return { list };
   }
 

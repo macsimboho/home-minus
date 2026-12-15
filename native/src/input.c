@@ -112,8 +112,9 @@ static void activate(void)
             char hint[300];
             const RailItem *item = &S.rail[S.rail_index];
             const char *name = item->name;
-            if (S.rail_source == SRC_FEATURED && (!strncmp(item->id, "rec:", 4) || !strncmp(item->id, "yt:", 3))) { /* the title itself */
-                text_fmt(hint, sizeof hint, T("Search for \xE2\x80\x9C%s\xE2\x80\x9D in %s"), name, a->title);
+            if (S.rail_source == SRC_FEATURED && (!strncmp(item->id, "rec:", 4) || !strncmp(item->id, "yt:", 3) || !strncmp(item->id, "web:", 4))) { /* the title itself */
+                if (!strncmp(item->id, "web:", 4)) text_fmt(hint, sizeof hint, T("Opening site in %s"), a->title);
+                else text_fmt(hint, sizeof hint, T("Search for \xE2\x80\x9C%s\xE2\x80\x9D in %s"), name, a->title);
                 launch_recommendation(a->id, item->id, hint);
                 return;
             }
@@ -468,9 +469,9 @@ void ok_release(void)
         S.at_page = S.sheet.page; /* a Settings action rebuilds its page in place */
         S.at_index = S.sheet.index;
         S.at_parent_index = S.sheet.parent_index;
-        if (!S.at_page || S.at_page == PAGE_APP_OPTS || S.at_page == PAGE_FOLDER_OPTS || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID) {
+        if (!S.at_page || S.at_page == PAGE_APP_OPTS || S.at_page == PAGE_FOLDER_OPTS || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID || it.act == ACT_SEARCH_SETTING) {
             if (S.at_page == PAGE_SEARCH || S.at_page == PAGE_SEARCH_KB) search_close();
-            sheet_dismiss(); /* else its page is rebuilt */
+            if (it.act != ACT_SEARCH_SETTING && it.act != ACT_APP_RENAME && it.act != ACT_FOLDER_RENAME) sheet_dismiss(); /* else its page is rebuilt */
         }
         if (it.act == ACT_LAUNCH_ID) launch(it.id, NULL);
         else run_action(it.act, it.arg, it.id);

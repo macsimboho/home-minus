@@ -122,6 +122,7 @@ void parse_control(const char *json)
         const char *dev = jstr(v, "device");
         if (dev[0]) text_fmt(in->name, sizeof in->name, "%s \xC2\xB7 %s", jstr(v, "label"), dev); /* "Soundbar · PS5" */
         else text_fmt(in->name, sizeof in->name, "%s", jstr(v, "label"));
+        snprintf(in->icon, sizeof in->icon, "%s", jstr(v, "icon"));
         in->plugged = cJSON_IsTrue(cJSON_GetObjectItem(v, "plugged"));
         in->active = cJSON_IsTrue(cJSON_GetObjectItem(v, "active"));
     }

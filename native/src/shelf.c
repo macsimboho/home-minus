@@ -255,11 +255,22 @@ enum { OPENS_APP, OPENS_TITLE, OPENS_VIDEO, OPENS_SITE };
  * popular titles app's, under a heading. OK opens the app called opens, or what's on show in it. */
 static void rail_fill(cJSON *arr, int src, const char *app, const char *heading, const char *opens, int what, int cards)
 {
+    if (!arr || cJSON_GetArraySize(arr) == 0) {
+        if (S.nrail) rail_clear();
+        S.rail_source = src;
+        snprintf(S.rail_app, sizeof S.rail_app, "%s", app);
+        S.rail_says[0] = 0;
+        S.rail_sig[0] = 0;
+        S.rail_index = S.rail_next = 0;
+        if (S.zone == ZONE_RAIL) S.zone = ZONE_GRID;
+        return;
+    }
     char says[sizeof S.rail_says];
     snprintf(says, sizeof says, "%s\n%s\n%d", heading, opens, what);
+    int reset = (src != S.rail_source || strcmp(app, S.rail_app) || strcmp(says, S.rail_says));
     /* another carousel, or another kind for the same app (its own recommendations hidden, TMDB's instead): its
      * heading, from its first title */
-    if (src != S.rail_source || strcmp(app, S.rail_app) || strcmp(says, S.rail_says)) {
+    if (reset) {
         char hint[ID_LEN + 240];
         snprintf(S.rail_says, sizeof S.rail_says, "%s", says);
         tex_free(&S.heading_tex);
@@ -303,7 +314,7 @@ static void rail_fill(cJSON *arr, int src, const char *app, const char *heading,
                  (int)jnum(v, "season"), (int)jnum(v, "episode"), (int)jnum(v, "remainingMin"), (int)jnum(v, "year"), hash);
         append(sig, sizeof sig, part);
     }
-    if (!strcmp(sig, S.rail_sig) && S.nrail) return;
+    if (!reset && !strcmp(sig, S.rail_sig) && S.nrail) return;
     int same = S.rail_sig[0] != 0; /* a refresh of the same carousel: stay on the same title */
     snprintf(S.rail_sig, sizeof S.rail_sig, "%s", sig);
 

@@ -276,7 +276,9 @@ module.exports = function createBrowser({
   async function launch(appId, id) {
     const t = typeof id === 'string' ? targets.get(id) : null;
     if (!t || t.appId !== appId || !luna) return null;
-    return luna(`${APPMGR}/launch`, { id: appId, params: { target: t.url } });
+    const r = await luna(`${APPMGR}/launch`, { id: appId, params: { target: t.url } });
+    if (r && r.returnValue !== false) return r;
+    return luna('luna://com.webos.applicationManager/launch', { id: appId, params: { target: t.url } });
   }
 
   function icon(key) {

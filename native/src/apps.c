@@ -58,6 +58,10 @@ void save_layout(void)
     cJSON *o = cJSON_CreateObject(), *ord = cJSON_AddArrayToObject(o, "order"), *hid = cJSON_AddArrayToObject(o, "hidden");
     for (int i = 0; i < S.norder; i++) cJSON_AddItemToArray(ord, cJSON_CreateString(S.order[i]));
     for (int i = 0; i < S.nhidden; i++) cJSON_AddItemToArray(hid, cJSON_CreateString(S.hidden[i]));
+    cJSON *lbls = cJSON_AddObjectToObject(o, "labels");
+    for (int i = 0; i < S.nlabels; i++)
+        if (S.label_ids[i][0] && S.label_vals[i][0])
+            cJSON_AddStringToObject(lbls, S.label_ids[i], S.label_vals[i]);
     folders_serialize(o);
     char *body = cJSON_PrintUnformatted(o);
     net_post("/api/layout", body, 0);
@@ -65,20 +69,83 @@ void save_layout(void)
     cJSON_Delete(o);
 }
 
+static void apply_custom_labels(void)
+{
+    for (int i = 0; i < S.napps; i++) {
+        App *a = &S.apps[i];
+        const char *ov = NULL;
+        for (int k = 0; k < S.nlabels; k++) {
+            if (!strcmp(S.label_ids[k], a->id) && S.label_vals[k][0]) { ov = S.label_vals[k]; break; }
+        }
+        char want_custom[ID_LEN], want_title[ID_LEN];
+        snprintf(want_custom, sizeof want_custom, "%s", ov ? ov : "");
+        snprintf(want_title, sizeof want_title, "%s", ov ? ov : a->raw_title);
+        if (strcmp(a->custom_title, want_custom) || strcmp(a->title, want_title)) {
+            snprintf(a->custom_title, sizeof a->custom_title, "%s", want_custom);
+            snprintf(a->title, sizeof a->title, "%s", want_title);
+            tex_free(&a->label);
+            tex_free(&a->big);
+        }
+    }
+}
+
+void app_set_custom_title(const char *id, const char *name)
+{
+    if (!id || !*id) return;
+    char clean[ID_LEN] = "";
+    if (name && *name) {
+        while (*name == ' ') name++;
+        snprintf(clean, sizeof clean, "%s", name);
+        size_t len = strlen(clean);
+        while (len > 0 && clean[len - 1] == ' ') clean[--len] = 0;
+    }
+    int at = -1;
+    for (int i = 0; i < S.nlabels; i++) if (!strcmp(S.label_ids[i], id)) { at = i; break; }
+    if (!clean[0]) {
+        if (at >= 0) {
+            for (int j = at; j + 1 < S.nlabels; j++) {
+                copy_id(S.label_ids[j], S.label_ids[j + 1]);
+                copy_id(S.label_vals[j], S.label_vals[j + 1]);
+            }
+            S.nlabels--;
+        }
+    } else if (at >= 0) {
+        copy_id(S.label_vals[at], clean);
+    } else if (S.nlabels < MAX_APPS) {
+        copy_id(S.label_ids[S.nlabels], id);
+        copy_id(S.label_vals[S.nlabels], clean);
+        S.nlabels++;
+    }
+    apply_custom_labels();
+    save_layout();
+}
+
 void parse_layout(const char *json)
 {
     cJSON *o = cJSON_Parse(json);
     if (!o) return;
     cJSON *v;
-    S.norder = S.nhidden = 0;
+    S.norder = S.nhidden = S.nlabels = 0;
     cJSON_ArrayForEach(v, cJSON_GetObjectItem(o, "order"))
         if (cJSON_IsString(v) && S.norder < MAX_APPS) snprintf(S.order[S.norder++], ID_LEN, "%s", v->valuestring);
     cJSON_ArrayForEach(v, cJSON_GetObjectItem(o, "hidden"))
         if (cJSON_IsString(v) && S.nhidden < MAX_APPS) snprintf(S.hidden[S.nhidden++], ID_LEN, "%s", v->valuestring);
+    cJSON *lbls = cJSON_GetObjectItem(o, "labels");
+    if (cJSON_IsObject(lbls)) {
+        cJSON *it;
+        cJSON_ArrayForEach(it, lbls) {
+            if (S.nlabels < MAX_APPS && it->string && cJSON_IsString(it) && it->valuestring[0]) {
+                copy_id(S.label_ids[S.nlabels], it->string);
+                copy_id(S.label_vals[S.nlabels], it->valuestring);
+                S.nlabels++;
+            }
+        }
+    }
     folders_parse(o);
     cJSON_Delete(o);
     S.layout_loaded = 1;
     if (S.napps) { /* the apps arrived first (the requests race): put them in this order now */
+        apply_custom_labels();
         rebuild_items();
         S.shelf_cur = S.page_app = S.prev_app = -1;
     }
@@ -108,6 +175,8 @@ int parse_apps(const char *json)
     char sig[4096] = "";
     cJSON_ArrayForEach(v, arr) {
         append(sig, sizeof sig, jstr(v, "id"));
+        append(sig, sizeof sig, ":");
+        append(sig, sizeof sig, jstr(v, "icon"));
         append(sig, sizeof sig, ",");
     }
     if (S.napps && !strcmp(sig, S.apps_sig)) {
@@ -137,6 +206,8 @@ int parse_apps(const char *json)
         if (S.napps >= MAX_APPS) break;
         App *a = &S.apps[S.napps++];
         snprintf(a->id, sizeof a->id, "%s", jstr(v, "id"));
+        const char *rt = jstr(v, "rawTitle");
+        text_fmt(a->raw_title, sizeof a->raw_title, "%s", rt[0] ? rt : jstr(v, "title"));
         text_fmt(a->title, sizeof a->title, "%s", jstr(v, "title"));
         snprintf(a->icon, sizeof a->icon, "%s", jstr(v, "icon"));
         snprintf(a->art, sizeof a->art, "%s", jstr(v, "art"));
@@ -144,6 +215,7 @@ int parse_apps(const char *json)
         a->removable = cJSON_IsTrue(cJSON_GetObjectItem(v, "removable"));
     }
     cJSON_Delete(o);
+    apply_custom_labels();
 
     rebuild_items();
     for (int i = 0; i < S.nitems; i++) {
@@ -271,6 +343,10 @@ void open_app_sheet(void)
     S.sheet.page = PAGE_APP_OPTS;
     sheet_add(T("Move"), ACT_MOVE, 0, 0);
     sheet_add_app(T("Add to Folder"), ACT_ADD_TO_FOLDER, a->id, 0);
+    sheet_add_app(T("Rename App"), ACT_APP_RENAME, a->id, 0);
+    if (a->custom_title[0]) sheet_add_app(T("Reset App Name"), ACT_APP_RESET_NAME, a->id, 0);
+    if (!strcmp(a->id, YOUTUBE_APP))
+        sheet_add(S.yt_std_icon ? T("Use Original App Icon") : T("Use Standard YouTube Icon"), ACT_YT_STD_ICON, 0, 0);
     int src = media_source(a);
     if (src && !(src == SRC_STREMIO ? S.rail_stremio : S.src_connected[src])) {
         char t[96];

@@ -112,17 +112,11 @@ static int cat_of(int page)
     return -1;
 }
 
-/* Settings rows Left and Right change in place: a switch either way, a choice of times one step along */
+/* Left/Right swatches use input.c; all other rows use OK for toggles or dropdown choice menus so Left always returns to categories. */
 int settings_steps(Action act)
 {
-    switch (act) {
-    case ACT_HOME_TOGGLE: case ACT_DEFAULT_HOME: case ACT_SETTINGS_KEY: case ACT_INPUT_KEY:
-    case ACT_DIM: case ACT_OFF: case ACT_SHELF: case ACT_SHELF_DETAILS: case ACT_SCREENSAVER:
-    case ACT_CLOCK: case ACT_WP_MODE: case ACT_WP_DIM: case ACT_CC_ORDER: case ACT_CC_LAYOUT_SIZE:
-        return 1;
-    default:
-        return 0;
-    }
+    (void)act;
+    return 0;
 }
 
 /* a line on what the last row does, under its name */
@@ -187,12 +181,12 @@ void settings_page(int page, int index)
     }
     switch (page) {
     case PAGE_HOME:
-        if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home Max (no Left and Right) */
+        if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home Max */
             row(T("Home Button"), "Home Chooser", ACT_HOME_CHOOSER, 0, 0, T("Home Chooser sets what it opens. OK asks it to use Home Max."));
         } else {
-            row(T("Home Button"), home_on ? T("Opens Home Max") : T("Opens LG Home"), ACT_HOME_TOGGLE, 0, 0,
+            row(T("Home Button"), home_on ? T("Opens Home Max") : T("Opens LG Home"), ACT_HOME_TOGGLE, 0, 1,
                 T("Home Max in place of LG\xE2\x80\x99s home screen, after apps too."));
-            row(T("Default Home App"), S.default_home_enabled ? "Home Max" : T("LG Home"), ACT_DEFAULT_HOME, 0, 0,
+            row(T("Default Home App"), S.default_home_enabled ? "Home Max" : T("LG Home"), ACT_DEFAULT_HOME, 0, 1,
                 !S.default_home_available ? (S.default_home_reason[0] ? S.default_home_reason :
                 T("Default Home Max isn\xE2\x80\x99t available on this TV.")) :
                 T("Home Max as the TV\xE2\x80\x99s default Home app. LG Home stays available."));
@@ -203,9 +197,9 @@ void settings_page(int page, int index)
                     T("LG\xE2\x80\x99s home screen never shows, not even for a moment."));
         }
         if (S.settings_key_available) { /* Home Max's key filter or LG Input Hook catches the keys */
-            row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 0,
+            row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 1,
                 T("The Control Center, over other apps too."));
-            row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0,
+            row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 1,
                 T("The Control Center\xE2\x80\x99s inputs, over other apps too."));
         }
         if (chooser && !S.settings_key_available) /* (on webOS 6 to 9 Home Max's key filter stays out of Home Chooser's list) */
@@ -218,19 +212,19 @@ void settings_page(int page, int index)
     case PAGE_DISPLAY: {
         char wpd[16];
         text_fmt(wpd, sizeof wpd, T("%d%%"), S.wp_dim);
-        row(T("Home Wallpaper"), wp_label(S.wp_mode), ACT_WP_MODE, 0, 0,
+        row(T("Home Wallpaper"), wp_label(S.wp_mode), ACT_WP_MODE, 0, 1,
             T("Background behind tiles: dark, colour gradient or custom photo."));
         row(T("Choose Wallpaper Photo"), S.wp_file, ACT_WP_PICK, 0, 1,
             T("Pick an uploaded photo for the home screen background."));
-        row(T("Wallpaper Dim"), wpd, ACT_WP_DIM, 0, 0,
+        row(T("Wallpaper Dim"), wpd, ACT_WP_DIM, 0, 1,
             T("Darkens the wallpaper so tiles and text stay legible."));
-        row(T("Screensaver"), saver_label(S.saver_mode), ACT_SCREENSAVER, 0, 0,
+        row(T("Screensaver"), saver_label(S.saver_mode), ACT_SCREENSAVER, 0, 1,
             T("Shown when idle: geometric visuals, custom photos or black."));
         row(T("Screensaver Photos"), "", ACT_SCREENSAVER_QR, 0, 1,
             T("Upload your own photos from a phone using a QR code."));
-        row(T("Dim After"), minutes(S.idle_dim_ms, IDLE_DIM_MS, v, sizeof v), ACT_DIM, 0, 0,
+        row(T("Dim After"), minutes(S.idle_dim_ms, IDLE_DIM_MS, v, sizeof v), ACT_DIM, 0, 1,
             T("With no key pressed, all but the focused tile dims."));
-        row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 0,
+        row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 1,
             T("Starts the screensaver, or turns the screen black. A key wakes it."));
         if (S.is_oled) toggle_row(T("Pixel Shift"), !S.orbit_off, ACT_ORBIT, 0, T("The picture moves a pixel every minute."));
         break;
@@ -250,6 +244,8 @@ void settings_page(int page, int index)
             S.sheet.it[S.sheet.n - 1].swatches = 1;
             settings_desc(T("Left and Right pick another colour."));
         }
+        toggle_row(T("Standard YouTube Icon"), S.yt_std_icon, ACT_YT_STD_ICON, 0,
+            T("Use the standard red YouTube icon for YouTube AdFree."));
         break;
     }
     case PAGE_CC:
@@ -272,7 +268,7 @@ void settings_page(int page, int index)
                 const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
                 text_fmt(lbl, sizeof lbl, T("Order: %s"), cname);
                 snprintf(pos, sizeof pos, "#%d", i + 1);
-                row(lbl, pos, ACT_CC_ORDER, 0, 0, T("Left or Right moves it earlier or later in the Control Center."));
+                row(lbl, pos, ACT_CC_ORDER, 0, 1, T("Choose position in Control Center."));
                 copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
             }
         }
@@ -284,12 +280,14 @@ void settings_page(int page, int index)
             char lbl[160];
             const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
             text_fmt(lbl, sizeof lbl, T("Size: %s"), cname);
-            row(lbl, T(SNAME[S.cc.it[i].units]), ACT_CC_LAYOUT_SIZE, 0, 0, T("Change how much space this control takes."));
+            row(lbl, T(SNAME[S.cc.it[i].units]), ACT_CC_LAYOUT_SIZE, 0, 1, T("Change how much space this control takes."));
             copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
         }
+        row(T("Input Icons"), "", ACT_INPUT_ICONS, 0, 1, T("Assign console or TV icons to each input."));
         row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
-    case PAGE_GENERAL:
+    case PAGE_GENERAL: {
+        char kbsum[96];
         if (languages) { /* Automatic and what it gives, or the one picked: OK opens the list (language.c) */
             char now[256];
             int automatic = !strcmp(S.language_picked, "auto") || !S.language_picked[0];
@@ -297,16 +295,18 @@ void settings_page(int page, int index)
             row(T("Language"), automatic ? T("Automatic") : language_name(S.language_picked), ACT_LANGUAGES, 0, 1,
                 automatic ? now : T("Home Max stays in this language, whatever the TV\xE2\x80\x99s is."));
         }
+        row(T("Keyboard Layouts"), kb_layouts_summary(kbsum, sizeof kbsum), ACT_KB_LAYOUTS, 0, 1,
+            T("Choose which layouts appear in the on-screen keyboard."));
         toggle_row(T("Sounds"), !S.sounds_off, ACT_SOUNDS, 0, T("A soft tick when focus moves."));
-        row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 0, T("The clock at the top right."));
+        row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 1, T("The clock at the top right."));
         toggle_row(T("Weather Widget"), !S.weather_off, ACT_WEATHER_PREF, 0,
             T("Show current temperature next to the clock."));
         row(T("Weather Location"), S.weather_city, ACT_WEATHER_QR, 0, 1,
             T("Search and choose your city for the forecast."));
-        row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 0,
+        row(T("Top Shelf"), S.shelf_still ? T("Stays Still") : T("Turns Pages"), ACT_SHELF, 0, 1,
             T("A new title every 10 seconds, or only when you ask."));
         row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
-            S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 0,
+            S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 1,
             T("Off: open hint. Compact: genre and rating. Full: synopsis."));
         toggle_row(T("High-Quality Previews (720p)"), !S.yt_hd_off, ACT_YT_HD, 0,
             T("Load sharper 720p thumbnails for YouTube when available."));
@@ -316,6 +316,7 @@ void settings_page(int page, int index)
             row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
         }
         break;
+    }
     case PAGE_SYSTEM:
         row(T("System Status"), "", ACT_SYSINFO, 0, 1, T("Free RAM, storage, IP address and TV uptime."));
         if (S.svc_elevated)
@@ -325,12 +326,12 @@ void settings_page(int page, int index)
             T("Closes hidden LG Home in background while Home Max is active."));
         toggle_row(T("System Trim"), !S.trim_off, ACT_TRIM_SYSTEM, 0,
             T("Stops LG preloader, telemetry and tunes swap (root)."));
-        toggle_row(T("Background AirPlay"), S.bg_airplay, ACT_BG_AIRPLAY, 0,
-            T("Keeps AirPlay and HomeKit loaded in background (root)."));
-        toggle_row(T("Live TV Guide (EPG)"), !S.bg_epg_off, ACT_BG_EPG, 0,
-            T("DVB channel guide and background tuner data (root)."));
-        toggle_row(T("ThinQ IoT Client"), !S.bg_iot_off, ACT_BG_IOT, 0,
-            T("LG ThinQ smart home background client (root)."));
+        toggle_row(T("Disable AirPlay"), !S.bg_airplay, ACT_BG_AIRPLAY, 0,
+            T("Stops background AirPlay and HomeKit daemons to free RAM (root)."));
+        toggle_row(T("Disable Live TV Guide (EPG)"), S.bg_epg_off, ACT_BG_EPG, 0,
+            T("Stops DVB channel guide and background tuner services to free RAM (root)."));
+        toggle_row(T("Disable ThinQ IoT Client"), S.bg_iot_off, ACT_BG_IOT, 0,
+            T("Stops LG ThinQ smart home background service to free RAM (root)."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
         row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home Max service."));
@@ -428,19 +429,6 @@ void settings_leave(void)
     S.sheet.parent_index = S.sheet.cat;
 }
 
-/* Left or Right on a row that steps: as OK would, a step back for Left */
-static void settings_step(int dir)
-{
-    SheetItem it = S.sheet.it[S.sheet.index];
-    S.at_page = S.sheet.page;
-    S.at_index = S.sheet.index;
-    S.at_parent_index = S.sheet.parent_index;
-    snd_play(focus_tick(), focus_x());
-    run_action(it.act, dir < 0 ? -1 : it.arg, it.id);
-}
-
-/* Settings' own keys (1: handled). Up and Down in the list show each page; Right or OK goes into it.
- * In a page, Left and Right change steppers in place; on toggles and other rows Left returns to the list. */
 int settings_keydown(SDL_Keycode k)
 {
     if (!S.sheet.split) return 0;
@@ -454,8 +442,190 @@ int settings_keydown(SDL_Keycode k)
     if (k != SDLK_LEFT && k != SDLK_RIGHT) return 0;
     SheetItem *it = &S.sheet.it[S.sheet.index];
     if (it->swatches) return 0; /* Tinted's colours: input.c */
-    if (settings_steps(it->act)) settings_step(k == SDLK_RIGHT ? 1 : -1);
-    else if (k == SDLK_LEFT) settings_leave();
+    if (k == SDLK_LEFT) settings_leave();
+    return 1;
+}
+
+void settings_open_choice(Action act, int arg, const char *id)
+{
+    (void)arg;
+    const char *title = (S.sheet.open && S.sheet.index < S.sheet.n) ? "" : T("Choose");
+    (void)title;
+    S.choice_act = act;
+    copy_id(S.choice_id, id ? id : "");
+    int parent = S.at_page ? S.at_page : S.sheet.page;
+    int pidx = S.at_index;
+    const char *lbl = T("Settings");
+    switch (act) {
+    case ACT_HOME_TOGGLE: lbl = T("Home Button"); break;
+    case ACT_DEFAULT_HOME: lbl = T("Default Home App"); break;
+    case ACT_SETTINGS_KEY: lbl = T("Settings Button"); break;
+    case ACT_INPUT_KEY: lbl = T("Input Button"); break;
+    case ACT_WP_MODE: lbl = T("Home Wallpaper"); break;
+    case ACT_WP_DIM: lbl = T("Wallpaper Dim"); break;
+    case ACT_SCREENSAVER: lbl = T("Screensaver"); break;
+    case ACT_DIM: lbl = T("Dim After"); break;
+    case ACT_OFF: lbl = T("Turn Off After"); break;
+    case ACT_CLOCK: lbl = T("Clock"); break;
+    case ACT_SHELF: lbl = T("Top Shelf"); break;
+    case ACT_SHELF_DETAILS: lbl = T("Top Shelf Details"); break;
+    case ACT_CC_ORDER: lbl = T("Control Center"); break;
+    case ACT_CC_LAYOUT_SIZE: lbl = T("Control Center"); break;
+    default: break;
+    }
+    sheet_open(lbl);
+    S.sheet.wide = 1;
+    S.sheet.page = PAGE_CHOICE;
+    S.sheet.parent = parent;
+    S.sheet.parent_index = pidx;
+    int pick_idx = -1;
+    switch (act) {
+    case ACT_HOME_TOGGLE: {
+        int on = S.home_mode[0] && strcmp(S.home_mode, "off");
+        sheet_add_choice(T("Opens Home Max"), ACT_CHOICE_PICK, 1, NULL, on);
+        sheet_add_choice(T("Opens LG Home"), ACT_CHOICE_PICK, 0, NULL, !on);
+        pick_idx = on ? 0 : 1;
+        break;
+    }
+    case ACT_DEFAULT_HOME:
+        sheet_add_choice("Home Max", ACT_CHOICE_PICK, 1, NULL, S.default_home_enabled);
+        sheet_add_choice(T("LG Home"), ACT_CHOICE_PICK, 0, NULL, !S.default_home_enabled);
+        pick_idx = S.default_home_enabled ? 0 : 1;
+        break;
+    case ACT_SETTINGS_KEY:
+        sheet_add_choice(T("Control Center"), ACT_CHOICE_PICK, 1, NULL, S.settings_key);
+        sheet_add_choice(T("LG Quick Settings"), ACT_CHOICE_PICK, 0, NULL, !S.settings_key);
+        pick_idx = S.settings_key ? 0 : 1;
+        break;
+    case ACT_INPUT_KEY:
+        sheet_add_choice(T("Home Max Inputs"), ACT_CHOICE_PICK, 1, NULL, S.input_key);
+        sheet_add_choice(T("LG Input Picker"), ACT_CHOICE_PICK, 0, NULL, !S.input_key);
+        pick_idx = S.input_key ? 0 : 1;
+        break;
+    case ACT_WP_MODE: {
+        static const int modes[] = { WP_DEFAULT, WP_AURORA, WP_MIDNIGHT, WP_SUNSET, WP_PHOTO };
+        for (int i = 0; i < 5; i++) {
+            int on = S.wp_mode == modes[i];
+            sheet_add_choice(wp_label(modes[i]), ACT_CHOICE_PICK, i, NULL, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_WP_DIM: {
+        static const int dims[] = { 0, 25, 45, 65 };
+        for (int i = 0; i < 4; i++) {
+            char b[16];
+            text_fmt(b, sizeof b, T("%d%%"), dims[i]);
+            int on = S.wp_dim == dims[i];
+            sheet_add_choice(b, ACT_CHOICE_PICK, dims[i], NULL, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_SCREENSAVER: {
+        static const int modes[] = { SAVER_MYSTIFY, SAVER_AURORA, SAVER_GEOMETRY, SAVER_CUSTOM, SAVER_BLACK, SAVER_OFF };
+        for (int i = 0; i < 6; i++) {
+            int on = S.saver_mode == modes[i];
+            sheet_add_choice(saver_label(modes[i]), ACT_CHOICE_PICK, i, NULL, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_DIM:
+    case ACT_OFF: {
+        static const int dim[] = { 1, 2, 5, 10, -1 }, off[] = { 5, 10, 20, 30, 60, -1 };
+        int is_dim = act == ACT_DIM, n = is_dim ? 5 : 6;
+        const int *opt = is_dim ? dim : off;
+        Uint32 cur = is_dim ? S.idle_dim_ms : S.idle_off_ms, dflt = is_dim ? IDLE_DIM_MS : IDLE_OFF_MS;
+        int now = cur == IDLE_NEVER ? -1 : (int)((cur ? cur : dflt) / 60000);
+        for (int i = 0; i < n; i++) {
+            char b[32];
+            int on = opt[i] == now;
+            if (opt[i] < 0) snprintf(b, sizeof b, "%s", T("Never"));
+            else text_fmt(b, sizeof b, T("%d min"), opt[i]);
+            sheet_add_choice(b, ACT_CHOICE_PICK, opt[i], NULL, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_CLOCK:
+        sheet_add_choice(T("24-Hour"), ACT_CHOICE_PICK, 1, NULL, S.clock24);
+        sheet_add_choice(T("12-Hour"), ACT_CHOICE_PICK, 0, NULL, !S.clock24);
+        pick_idx = S.clock24 ? 0 : 1;
+        break;
+    case ACT_SHELF:
+        sheet_add_choice(T("Turns Pages"), ACT_CHOICE_PICK, 0, NULL, !S.shelf_still);
+        sheet_add_choice(T("Stays Still"), ACT_CHOICE_PICK, 1, NULL, S.shelf_still);
+        pick_idx = S.shelf_still ? 1 : 0;
+        break;
+    case ACT_SHELF_DETAILS: {
+        static const char *const names[3] = { TN("Off"), TN("Compact"), TN("Full") };
+        for (int i = 0; i < 3; i++) {
+            int on = S.shelf_details == i;
+            sheet_add_choice(T(names[i]), ACT_CHOICE_PICK, i, NULL, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_CC_ORDER: {
+        int cur = id && id[0] ? cc_find(id) : -1;
+        for (int i = 0; i < S.cc.n && i < MAX_CC; i++) {
+            char b[16];
+            snprintf(b, sizeof b, "#%d", i + 1);
+            int on = i == cur;
+            sheet_add_choice(b, ACT_CHOICE_PICK, i, id, on);
+            if (on) pick_idx = i;
+        }
+        break;
+    }
+    case ACT_CC_LAYOUT_SIZE: {
+        static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
+        int idx = id && id[0] ? cc_find(id) : -1, cat = -1;
+        for (int c = 0; idx >= 0 && c < S.cc.ncat; c++)
+            if (!strcmp(S.cc.cat[c].id, id)) { cat = c; break; }
+        if (idx >= 0 && cat >= 0) {
+            const char *sz = S.cc.cat[cat].sizes;
+            for (int k = 0; sz[k]; k++) {
+                int u = (unsigned char)sz[k];
+                int on = S.cc.it[idx].units == u;
+                sheet_add_choice(T(SNAME[u]), ACT_CHOICE_PICK, u, id, on);
+                if (on) pick_idx = k;
+            }
+        }
+        break;
+    }
+    default: break;
+    }
+    sheet_add(T("Cancel"), ACT_UP, 0, 0);
+    if (pick_idx >= 0 && pick_idx < S.sheet.n) S.sheet.index = pick_idx;
+}
+
+int settings_open_page_row(const char *page_id, const char *row_id)
+{
+    static const struct { const char *str; int page; } MAP[] = {
+        { "remote", PAGE_HOME }, { "display", PAGE_DISPLAY }, { "tiles", PAGE_ICONS },
+        { "controlCenter", PAGE_CC }, { "general", PAGE_GENERAL }, { "accessibility", PAGE_ACCESS },
+        { "accounts", PAGE_ACCOUNTS }, { "system", PAGE_SYSTEM }, { "tv", PAGE_TV }, { "about", PAGE_ABOUT }
+    };
+    if (!page_id) return 0;
+    char pid[48];
+    const char *colon = strchr(page_id, ':');
+    int row_idx = 0;
+    if (colon) {
+        size_t len = (size_t)(colon - page_id);
+        if (len >= sizeof pid) len = sizeof pid - 1;
+        memcpy(pid, page_id, len);
+        pid[len] = 0;
+        row_idx = atoi(colon + 1);
+    } else {
+        snprintf(pid, sizeof pid, "%s", page_id);
+        if (row_id && *row_id) row_idx = atoi(row_id);
+    }
+    int page = 0;
+    for (size_t i = 0; i < sizeof MAP / sizeof MAP[0]; i++)
+        if (!strcmp(MAP[i].str, pid)) { page = MAP[i].page; break; }
+    if (!page) return 0;
+    settings_page(page, row_idx);
     return 1;
 }
 

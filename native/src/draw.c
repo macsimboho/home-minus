@@ -361,7 +361,7 @@ float hold_progress(void)
     if (!S.ok_down || S.ok_long || S.sheet.open || S.recents.open) return 0;
     if (S.folder_view.open) {
         if (S.folder_view.moving || S.folder_view.zone != 0) return 0;
-    } else if (S.moving || S.zone != ZONE_GRID) {
+    } else if (S.moving || S.zone != ZONE_GRID || (!item_app(S.focus) && !item_folder(S.focus))) {
         return 0;
     }
     Sint32 held = (Sint32)(SDL_GetTicks() - S.ok_down) - 250;
@@ -430,6 +430,7 @@ static void draw_tile(int i, int backdrop)
     float by = GRID_TOP + (i / COLS) * ROW_H + S.scroll;
     if (!tile_on_screen(i)) return;
     int focused = i == S.focus && S.zone == ZONE_GRID;
+    int rail_sel = i == S.focus && S.zone == ZONE_RAIL;
     float k = a ? a->s : fld ? fld->s : S.special_s;
     float sc = 1 + (FOCUS_SCALE - 1) * k;
     int launching = S.launching && i == S.launch_item;
@@ -450,6 +451,7 @@ static void draw_tile(int i, int backdrop)
         y += dy * k;
     }
     if (k > 0.01f && !backdrop && !a) r_shadow(x, y, w, h, rad, 28, 16, 0.5f * k);
+    if (rail_sel && !backdrop) r_shadow(x, y, w, h, rad, 24, 10, 0.45f);
     if (!a && !fld) {
         static Tex *ht;
         static int hw, hh;
@@ -461,8 +463,9 @@ static void draw_tile(int i, int backdrop)
     } else if (fld) {
         folder_draw_tile(i, -(S.items[i] + 2), x, y, w, h, rad, k, backdrop);
     } else {
-        draw_app_tile_face(a, x, y, w, h, rad, sc, k, 255, backdrop, S.scrolled);
+        draw_app_tile_face(a, x, y, w, h, rad, sc, rail_sel ? fmaxf(k, 0.65f) : k, 255, backdrop, S.scrolled);
     }
+    if (rail_sel && !backdrop) r_shape(x, y, w, h, rad, 255, 255, 255, 235, 3.0f, 1, 1); /* browsing this tile's Top Shelf */
     if (S.moving && focused) r_shape(x, y, w, h, rad, 255, 255, 255, 220, 2.5f, 1, 1); /* the tile you're moving */
     if (S.moving && focused && !backdrop) { /* directional arrows showing free movement */
         draw_move_badges(x, y, w, h, i > 0, i + 1 < S.nitems && S.items[i + 1] != -1,

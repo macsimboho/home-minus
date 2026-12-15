@@ -245,6 +245,21 @@ int handle_result(Result *r)
             S.shelf_still = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "shelfTurns"));
             int was_yt_hd = S.yt_hd_off;
             S.yt_hd_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "ytHdThumb"));
+            int was_yt_std = S.yt_std_icon;
+            S.yt_std_icon = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "youtubeStandardIcon"));
+            kb_layouts_parse(o);
+            S.ninput_icons = 0;
+            cJSON *iicons = o ? cJSON_GetObjectItem(o, "inputIcons") : NULL;
+            if (cJSON_IsObject(iicons)) {
+                cJSON *it;
+                cJSON_ArrayForEach(it, iicons) {
+                    if (S.ninput_icons < 12 && it->string && cJSON_IsString(it) && it->valuestring[0]) {
+                        copy_id(S.input_icons[S.ninput_icons].id, it->string);
+                        snprintf(S.input_icons[S.ninput_icons].icon, sizeof S.input_icons[0].icon, "%s", it->valuestring);
+                        S.ninput_icons++;
+                    }
+                }
+            }
             const char *details = o ? jstr(o, "topShelfDetails") : "";
             int was_details = S.shelf_details;
             shelf_set_details(!strcmp(details, "off") ? SHELF_DETAILS_OFF :
@@ -257,6 +272,7 @@ int handle_result(Result *r)
                 if (!strcasecmp(tint, TINTS[i].name)) S.icon_tint = i;
             recs_parse(o);
             cJSON_Delete(o);
+            if (was_yt_std != S.yt_std_icon) net_get_json("/api/apps", TAG_APPS, 0, 0);
             if (was_yt_hd != S.yt_hd_off) {
                 App *yt = app_by_id(YOUTUBE_APP);
                 if (yt) yt->feat_refresh = 1;

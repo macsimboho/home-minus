@@ -295,11 +295,8 @@ function words(texts) {
   return out;
 }
 
-const CLOCK12_REGIONS = /^(US|CA|AU|NZ|PH|IN|CO|MX|EG|SA|PK|BD|MY)$/;
-function defaultClock24(tvTag = '', activeTag = tag) {
-  const m = /^[a-z]{2,3}-([A-Z]{2})\b/.exec(String(tvTag || ''));
-  if (m) return !CLOCK12_REGIONS.test(m[1]);
-  return String(activeTag || 'en').split('-')[0].toLowerCase() !== 'en';
+function defaultClock24() {
+  return true;
 }
 
 module.exports = {

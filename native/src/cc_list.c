@@ -4,6 +4,140 @@
 #include <string.h>
 
 #include "home.h"
+#include "stb_image.h"
+
+static const struct { const char *key, *label, *file; int color; } INPUT_ICON_DEFS[] = {
+    { "default",  TN("Default (HDMI / TV)"), NULL,                0 },
+    { "xbox",     TN("Xbox"),               "in-xbox.png",       0 },
+    { "ps-white", TN("PlayStation (White)"),"in-ps-white.png",   0 },
+    { "ps-color", TN("PlayStation (Color)"),"in-ps-color.png",   1 },
+    { "ps3",      TN("PlayStation 3"),      "in-ps3.png",        0 },
+    { "ps4",      TN("PlayStation 4"),      "in-ps4.png",        0 },
+    { "ps5",      TN("PlayStation 5"),      "in-ps5.png",        0 },
+    { "switch",   TN("Nintendo Switch"),    "in-switch.png",     0 },
+    { "wii",      TN("Wii"),                "in-wii.png",        0 },
+    { "wiiu",     TN("Wii U"),              "in-wiiu.png",       0 },
+    { "consoles", TN("Multi-Console"),      "in-consoles.png",   0 },
+};
+#define N_INPUT_ICONS ((int)(sizeof INPUT_ICON_DEFS / sizeof INPUT_ICON_DEFS[0]))
+
+Tex *input_icon_tex(const char *icon, int *is_color)
+{
+    static Tex *cache[16];
+    static int tried[16];
+    if (is_color) *is_color = 0;
+    if (!icon || !*icon) return NULL;
+    int idx = -1;
+    for (int i = 0; i < N_INPUT_ICONS; i++) {
+        if (!strcmp(INPUT_ICON_DEFS[i].key, icon)) { idx = i; break; }
+    }
+    if (idx <= 0 || !INPUT_ICON_DEFS[idx].file) return NULL;
+    if (is_color) *is_color = INPUT_ICON_DEFS[idx].color;
+    if (tried[idx]) return cache[idx];
+    tried[idx] = 1;
+    char *base = SDL_GetBasePath();
+    const char *b = base ? base : "./";
+    static const char *const FMTS[] = { "%sqml/glyphs/%s", "%s../../qml/glyphs/%s" };
+    for (int f = 0; f < 2 && !cache[idx]; f++) {
+        char path[1024];
+        snprintf(path, sizeof path, FMTS[f], b, INPUT_ICON_DEFS[idx].file);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        if (px) {
+            cache[idx] = r_tex(px, w, h);
+            stbi_image_free(px);
+        }
+    }
+    if (base) SDL_free(base);
+    return cache[idx];
+}
+
+const char *input_icon_for(const char *app_id)
+{
+    if (!app_id) return "default";
+    for (int i = 0; i < S.ninput_icons; i++)
+        if (!strcmp(S.input_icons[i].id, app_id) && S.input_icons[i].icon[0]) return S.input_icons[i].icon;
+    for (int i = 0; i < S.cc.ninputs; i++)
+        if (!strcmp(S.cc.inputs[i].app, app_id) && S.cc.inputs[i].icon[0]) return S.cc.inputs[i].icon;
+    return "default";
+}
+
+const char *input_icon_label(const char *icon)
+{
+    if (icon) {
+        for (int i = 0; i < N_INPUT_ICONS; i++)
+            if (!strcmp(INPUT_ICON_DEFS[i].key, icon)) return T(INPUT_ICON_DEFS[i].label);
+    }
+    return T(INPUT_ICON_DEFS[0].label);
+}
+
+void input_icons_sheet(void)
+{
+    if (!S.cc.ninputs) net_get_json("/api/control", TAG_CONTROL, 1, 0);
+    sheet_open(T("Input Icons"));
+    S.sheet.wide = 1;
+    S.sheet.page = PAGE_INPUT_ICONS;
+    S.sheet.parent = PAGE_CC;
+    S.sheet.parent_index = 0;
+    sheet_body(T("Assign console or TV icons to each input."));
+    for (int i = 0; i < S.cc.ninputs && S.sheet.n < MAX_SHEET - 1; i++) {
+        const char *ik = input_icon_for(S.cc.inputs[i].app);
+        settings_row(S.cc.inputs[i].name, input_icon_label(ik), ACT_INPUT_ICON_PICK, i, 1, 0);
+        copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.inputs[i].app);
+    }
+    if (!S.cc.ninputs) sheet_body(T("No external inputs detected yet."));
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+}
+
+void input_icon_picker(const char *app_id)
+{
+    if (!app_id || !*app_id) return;
+    copy_id(S.edit_input_id, app_id);
+    const char *title = app_id;
+    for (int i = 0; i < S.cc.ninputs; i++)
+        if (!strcmp(S.cc.inputs[i].app, app_id)) { title = S.cc.inputs[i].name; break; }
+    const char *cur = input_icon_for(app_id);
+    sheet_open(title);
+    S.sheet.wide = 1;
+    S.sheet.page = PAGE_CHOICE;
+    S.sheet.parent = PAGE_INPUT_ICONS;
+    S.sheet.parent_index = S.at_index;
+    for (int i = 0; i < N_INPUT_ICONS && S.sheet.n < MAX_SHEET - 1; i++) {
+        sheet_add_choice(T(INPUT_ICON_DEFS[i].label), ACT_INPUT_ICON_SET, i, INPUT_ICON_DEFS[i].key, !strcmp(cur, INPUT_ICON_DEFS[i].key));
+    }
+    sheet_add(T("Cancel"), ACT_UP, 0, 0);
+}
+
+void input_icon_set(const char *app_id, const char *icon)
+{
+    if (!app_id || !*app_id) return;
+    const char *val = (icon && *icon) ? icon : "default";
+    int at = -1;
+    for (int i = 0; i < S.ninput_icons; i++)
+        if (!strcmp(S.input_icons[i].id, app_id)) { at = i; break; }
+    if (!strcmp(val, "default")) {
+        if (at >= 0) {
+            for (int j = at; j + 1 < S.ninput_icons; j++) S.input_icons[j] = S.input_icons[j + 1];
+            S.ninput_icons--;
+        }
+    } else if (at >= 0) {
+        snprintf(S.input_icons[at].icon, sizeof S.input_icons[0].icon, "%s", val);
+    } else if (S.ninput_icons < 12) {
+        copy_id(S.input_icons[S.ninput_icons].id, app_id);
+        snprintf(S.input_icons[S.ninput_icons].icon, sizeof S.input_icons[0].icon, "%s", val);
+        S.ninput_icons++;
+    }
+    for (int i = 0; i < S.cc.ninputs; i++)
+        if (!strcmp(S.cc.inputs[i].app, app_id)) snprintf(S.cc.inputs[i].icon, sizeof S.cc.inputs[0].icon, "%s", val);
+    cJSON *o = cJSON_CreateObject(), *m = cJSON_AddObjectToObject(o, "inputIcons");
+    for (int i = 0; i < S.ninput_icons; i++) cJSON_AddStringToObject(m, S.input_icons[i].id, S.input_icons[i].icon);
+    char *body = cJSON_PrintUnformatted(o);
+    net_post("/api/prefs", body, 0);
+    free(body);
+    cJSON_Delete(o);
+    net_get_json("/api/control", TAG_CONTROL, 1, 0);
+    input_icons_sheet();
+}
 
 /* A list control's list (Picture's modes, the inputs) opens in the Control Center's place, like
  * tvOS's: a picture mode applies there and then (and the tick moves); Back goes back. */
@@ -202,11 +336,19 @@ void draw_cc_list(float a, float in)
         Uint8 c = f ? 28 : 255, ra = (Uint8)(f ? al : TEXT_STATIC * al / 255);
         float text_x = rx + 24;
         if (inputs) {
-            int ic = !strcmp(S.cc.inputs[i].app, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT;
-            Tex *gx = cc_glyph(ic, 0);
+            const char *ikey = S.cc.inputs[i].icon[0] ? S.cc.inputs[i].icon : input_icon_for(S.cc.inputs[i].app);
+            int is_color = 0;
+            Tex *gx = input_icon_tex(ikey, &is_color);
+            if (!gx) {
+                int ic = !strcmp(S.cc.inputs[i].app, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT;
+                gx = cc_glyph(ic, 0);
+            }
             float is = 28.0f;
-            if (gx) r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, c, c, c,
-                            (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
+            if (gx) {
+                if (is_color) r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, 255, 255, 255, al, 0);
+                else r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, c, c, c,
+                             (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
+            }
             text_x = rx + 62;
         }
         r_image(S.cc.list_row[i], text_x, ry + (rh - S.cc.lrh[i]) / 2, S.cc.lrw[i], S.cc.lrh[i], c, c, c, ra, 0);

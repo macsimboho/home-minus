@@ -571,7 +571,9 @@ FocusScope {
             var inputs = cc.inputs || [];
             for (i = 0; i < inputs.length; i++) // named as Home+ names them: "Soundbar · PS5"
                 items.push({ id: inputs[i].appId, label: inputs[i].device ? inputs[i].label + " · " + inputs[i].device : inputs[i].label,
-                             icon: inputs[i].appId === "com.webos.app.livetv" ? "tv" : "input", plugged: !!inputs[i].plugged,
+                             icon: (inputs[i].icon && inputs[i].icon !== "default") ? ("in-" + inputs[i].icon) : (inputs[i].appId === "com.webos.app.livetv" ? "tv" : "input"),
+                             iconColor: inputs[i].icon === "ps-color",
+                             plugged: !!inputs[i].plugged,
                              detail: inputs[i].plugged ? "" : tr("Nothing Connected"), ticked: !!inputs[i].active });
         }
         listItems = items;
@@ -1265,11 +1267,11 @@ FocusScope {
                     width: 28; height: 28
                     source: "glyphs/" + (parent.it.icon || "input") + ".png"
                     sourceSize: Qt.size(64, 64)
-                    opacity: parent.f ? 0 : (parent.it.plugged ? view.textStatic / 255 : view.textSecondary / 255)
+                    opacity: (parent.f && !parent.it.iconColor) ? 0 : (parent.it.iconColor ? 1 : (parent.it.plugged ? view.textStatic / 255 : view.textSecondary / 255))
                 }
                 Tint {
                     anchors.fill: rowIcon
-                    visible: list.isInputs && parent.f
+                    visible: list.isInputs && parent.f && !parent.it.iconColor
                     src: rowIcon
                     color: view.ink
                 }

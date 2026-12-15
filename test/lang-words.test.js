@@ -23,7 +23,7 @@ const { freshRequire, sleep } = require('./helpers');
 const SERVICE = path.join(__dirname, '..', 'service');
 /* never texts: what's another's name, and what the stand-in TV below calls its own things */
 const NAMES = ['Home Max', 'HDMI ARC', 'Stremio', 'Trakt', 'TMDB', 'Jellyfin', 'Plex', 'Emby', 'YouTube'];
-const elsewhere = (s) => s === '' || NAMES.indexOf(s) >= 0 || /^(tv:|Home Max \d)/.test(s) || /^\d+$/.test(s);
+const elsewhere = (s) => s === '' || NAMES.indexOf(s) >= 0 || /^(tv:|Home Max \d)/.test(s) || /^\d+$/.test(s) || /^[A-Z]{2}(, [A-Z]{2})*$/.test(s);
 const SHOWN = ['title', 'name', 'value', 'group', 'label', 'about', 'body', 'desc', 'summary', 'message'];
 
 /* every word of an answer that a screen shows: [where, the word] */
@@ -195,10 +195,10 @@ test('words: the phone\'s keys page is in the language in use, with nothing of a
     'its placeholders take the page\'s own links, in the translation\'s order');
 });
 
-test('words: defaultClock24 follows 24h vs 12h regions and active non-English language', () => {
+test('words: defaultClock24 defaults to 24-hour clock everywhere per user preference', () => {
   assert.equal(lang.defaultClock24('uk-UA', 'uk'), true);
   assert.equal(lang.defaultClock24('de-DE', 'en'), true);
-  assert.equal(lang.defaultClock24('en-US', 'en'), false);
+  assert.equal(lang.defaultClock24('en-US', 'en'), true);
   assert.equal(lang.defaultClock24('', 'uk'), true);
-  assert.equal(lang.defaultClock24('', 'en'), false);
+  assert.equal(lang.defaultClock24('', 'en'), true);
 });

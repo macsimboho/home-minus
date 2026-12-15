@@ -245,7 +245,8 @@ static int load_assets(void)
     char *base = SDL_GetBasePath();
     char path[1024];
     lang_start(base ? base : "./"); /* the language the service last said, before the first text is made */
-    S.clock24 = strcmp(lang_tag(), "en") != 0; /* 24-hour default for non-English locales until /api/status answers */
+    S.clock24 = 1; /* 24-hour default until /api/status or /api/prefs overrides */
+    kb_layouts_default();
     snprintf(path, sizeof path, "%sassets/fonts/Inter-Medium.ttf", base ? base : "./");
     S.f_medium = font_load(path);
     snprintf(path, sizeof path, "%sassets/fonts/Inter-SemiBold.ttf", base ? base : "./");
@@ -479,7 +480,7 @@ int main(int argc, char **argv)
                     snd_play(SND_SELECT, focus_x());
                     folder_view_long_ok();
                 }
-            } else if (!S.sheet.open && !S.recents.open && !S.moving && S.zone == 0) {
+            } else if (!S.sheet.open && !S.recents.open && !S.moving && S.zone == 0 && (item_app(S.focus) || item_folder(S.focus))) {
                 snd_play(SND_SELECT, focus_x());
                 open_app_sheet();
             } else if (S.cc.open && !S.sheet.open) {

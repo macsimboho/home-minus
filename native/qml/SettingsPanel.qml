@@ -16,6 +16,10 @@ Item {
     property bool side: true       // the focus is on the list of pages; else on row `index` of the page
     property int index: 0
     property int first: 0          // the row at the top of the list
+    property bool choiceOpen: false
+    property int choiceIndex: 0
+    property var choiceOptions: []
+    property var choiceRow: null
     property var changes: []       // what's been pressed and not yet answered: the first is on its way
     property string problem: ""    // a change that didn't work says so in the hint's place
     property alias rowItems: rowRepeater
@@ -45,7 +49,6 @@ Item {
     readonly property var rows: page.rows
     readonly property var row: rows[index] || ({})
     readonly property string hint: side ? view.tr("OK or → opens  ·  Back closes Settings")
-        : row.kind === "step" ? view.tr("← → change  ·  Back returns to the list")
         : row.kind === "home" ? view.tr("OK opens Home Max  ·  Back returns to the list") : view.tr("OK selects  ·  Back returns to the list")
 
     // as many rows as fit above the hint (sheet.c: split_rows)
@@ -108,13 +111,17 @@ Item {
             r.on = !r.on;
             pages = pages.slice();
         }
-        changes.push({ row: r.id, dir: dir, closes: r.closes === true, isToggle: r.kind === "toggle", wasOn: !r.on });
+        changes.push({ row: r.id, dir: (dir && typeof dir === "object") ? undefined : dir, pick: (dir && typeof dir === "object") ? dir.pick : undefined,
+            closes: r.closes === true, isToggle: r.kind === "toggle", wasOn: !r.on });
         if (changes.length === 1) sendChange();
     }
 
     function sendChange() {
         var c = changes[0];
-        view.host.call("settings", { row: c.row, dir: c.dir }, function (a) {
+        var req = { row: c.row };
+        if (c.pick !== undefined) req.pick = c.pick;
+        else req.dir = c.dir;
+        view.host.call("settings", req, function (a) {
             changes.shift();
             if (a.returnValue === false) {
                 problem = view.tr("The TV didn’t do that"); // (as it was: nothing has changed)
@@ -155,8 +162,27 @@ Item {
         keep();
     }
 
+    function openChoice(r) {
+        var opts = r.options || [];
+        if (!opts.length) return change(r, 1);
+        choiceRow = r;
+        choiceOptions = opts;
+        choiceIndex = 0;
+        for (var i = 0; i < opts.length; i++) if (opts[i].label === r.value) choiceIndex = i;
+        choiceOpen = true;
+    }
+
     function move(dx, dy) {
         problem = "";
+        if (choiceOpen) {
+            if (dy) {
+                var cn = choiceOptions.length;
+                var ct = Math.max(0, Math.min(cn - 1, choiceIndex + dy));
+                if (ct !== choiceIndex) view.tick();
+                choiceIndex = ct;
+            }
+            return;
+        }
         if (side) {
             if (dy && cat + dy >= 0 && cat + dy < pages.length) {
                 showPage(cat + dy);
@@ -169,7 +195,7 @@ Item {
             if (to !== index) view.tick();
             index = to;
             keep();
-        } else if (row.kind === "step" || row.kind === "tint") {
+        } else if (row.kind === "tint" && dx) {
             view.tick();
             change(row, dx);
         } else if (dx < 0) {
@@ -178,8 +204,17 @@ Item {
     }
 
     function ok() {
+        if (choiceOpen) {
+            var opt = choiceOptions[choiceIndex];
+            var r = choiceRow;
+            choiceOpen = false;
+            if (opt && r) change(r, { pick: opt.opt });
+            return;
+        }
         if (side) {
             enter();
+        } else if (row.kind === "choice") {
+            openChoice(row);
         } else if (row.kind === "home") { // what can't be done over an app: Home+, on this page
             view.overlay({ event: "open", target: row.page });
             view.close();
@@ -192,7 +227,8 @@ Item {
     }
 
     function back() {
-        if (side) view.listKind = 0;
+        if (choiceOpen) choiceOpen = false;
+        else if (side) view.listKind = 0;
         else side = true;
     }
 
@@ -355,8 +391,8 @@ Item {
                     id: rowItem
                     property var r: panel.rows[index] || ({})
                     property bool f: !panel.side && index === panel.index
-                    property bool stepper: r.kind === "step" && !!r.value
-                    property bool chevron: r.kind === "home" || r.kind === "app"
+                    property bool stepper: false
+                    property bool chevron: r.kind === "home" || r.kind === "app" || r.kind === "choice"
                     property real ry: (index - panel.scroll) * panel.step
                     // rows sliding out of the list fade out; the rows at its edges dim while more lie beyond them
                     // (not the row in focus: with four rows or fewer on show it can be the one at an edge)
@@ -543,6 +579,59 @@ Item {
             font.family: panel.view.fontMedium
             font.weight: Font.Medium
             font.pixelSize: panel.splitHintPx
+        }
+        Rectangle {
+            visible: panel.choiceOpen
+            anchors.fill: parent
+            radius: panel.rad
+            color: Qt.rgba(10 / 255, 10 / 255, 14 / 255, 0.72)
+            MouseArea { anchors.fill: parent; onClicked: panel.choiceOpen = false }
+            Rectangle {
+                width: 640
+                height: Math.min(panel.height - 80, 96 + (panel.choiceOptions.length + 1) * 76)
+                anchors.centerIn: parent
+                radius: 34
+                color: Qt.rgba(28 / 255, 30 / 255, 38 / 255, 0.96)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.16)
+                Text {
+                    x: 32; y: 26
+                    text: panel.choiceRow ? (panel.choiceRow.label || "") : ""
+                    color: "white"
+                    font.family: panel.view.fontSemi; font.weight: Font.DemiBold; font.pixelSize: 28
+                }
+                Column {
+                    x: 24; y: 80; width: parent.width - 48; spacing: 8
+                    Repeater {
+                        model: panel.choiceOptions.length
+                        delegate: Rectangle {
+                            property bool f: index === panel.choiceIndex
+                            property var opt: panel.choiceOptions[index] || ({})
+                            property bool on: panel.choiceRow && opt.label === panel.choiceRow.value
+                            width: parent.width; height: 68; radius: 20
+                            color: f ? panel.view.white : Qt.rgba(1, 1, 1, 0.07)
+                            Text {
+                                x: 24; anchors.verticalCenter: parent.verticalCenter
+                                text: opt.label || ""
+                                color: f ? panel.view.ink : "white"
+                                font.family: panel.view.fontMedium; font.weight: Font.Medium; font.pixelSize: 26
+                            }
+                            Text {
+                                visible: on
+                                anchors.right: parent.right; anchors.rightMargin: 24; anchors.verticalCenter: parent.verticalCenter
+                                text: "✓"
+                                color: f ? panel.view.ink : "white"
+                                font.family: panel.view.fontSemi; font.pixelSize: 26
+                            }
+                            MouseArea {
+                                anchors.fill: parent; hoverEnabled: true
+                                onEntered: panel.choiceIndex = index
+                                onClicked: { panel.choiceIndex = index; panel.ok(); }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

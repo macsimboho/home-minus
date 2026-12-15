@@ -166,7 +166,7 @@ static float sheet_panel_h(void)
     if (S.sheet.page == PAGE_SYSINFO && sysinfo_ready()) return SYSINFO_CARD_H;
     if (S.sheet.page == PAGE_TVSTATUS) return TVSTATUS_CARD_H;
     if (S.sheet.page == PAGE_UPDATES) return UPDATES_CARD_H;
-    if (S.sheet.page == PAGE_SEARCH_KB) return SEARCH_CARD_H;
+    if (S.sheet.page == PAGE_SEARCH_KB || S.sheet.page == PAGE_KB_INPUT) return SEARCH_CARD_H;
     if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) return APP_CARD_H;
     return 0;
 }
@@ -299,17 +299,16 @@ float split_list_top(void)
 
 static Tex *split_hint(int *w, int *h)
 {
-    static Tex *t[3];
-    static int tw[3], th[3];
+    static Tex *t[2];
+    static int tw[2], th[2];
     static unsigned seen; /* (made again in another language) */
-    static const char *const text[3] = {
+    static const char *const text[2] = {
         TN("OK or \xE2\x86\x92 opens  \xC2\xB7  Back closes Settings"),
-        TN("\xE2\x86\x90 \xE2\x86\x92 change  \xC2\xB7  Back returns to the list"),
         TN("OK selects  \xC2\xB7  Back returns to the list"),
     };
-    int k = S.sheet.side ? 0 : S.sheet.n && settings_steps(S.sheet.it[S.sheet.index].act) ? 1 : 2;
+    int k = S.sheet.side ? 0 : 1;
     if (lang_stale(&seen))
-        for (int i = 0; i < 3; i++) tex_free(&t[i]);
+        for (int i = 0; i < 2; i++) tex_free(&t[i]);
     if (!t[k]) t[k] = text_render(S.f_medium, SPLIT_HINT_PX, T(text[k]), SPLIT_W - SPLIT_SIDE - 2 * PAD, &tw[k], &th[k]);
     *w = tw[k], *h = th[k];
     return t[k];
@@ -450,6 +449,9 @@ void draw_sheet(void)
         y += TVSTATUS_CARD_H;
     } else if (S.sheet.page == PAGE_SEARCH_KB) {
         draw_search_panel(px + PAD, y, pw - 2 * PAD, ca);
+        y += SEARCH_CARD_H;
+    } else if (S.sheet.page == PAGE_KB_INPUT) {
+        draw_kb_input_panel(px + PAD, y, pw - 2 * PAD, ca);
         y += SEARCH_CARD_H;
     } else if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) {
         draw_item_opts_panel(px + PAD, y, pw - 2 * PAD, ca);

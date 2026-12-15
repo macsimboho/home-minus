@@ -21,7 +21,7 @@ const WALLPAPERS = [['default', tn('Default')], ['aurora', tn('Aurora')], ['midn
   ['sunset', tn('Sunset')], ['photo', tn('Custom Photo')]];
 const WP_DIMS = [0, 25, 45, 65];
 const LOOKS = [['default', tn('Default'), tn('Each app’s own colours.')], ['dark', tn('Dark'), tn('Each logo on a dark tile.')],
-  ['clear', tn('Clear'), tn('Frosted glass, with white logos.')], ['tinted', tn('Tinted'), tn('Glass in a colour, with the logo in a pale tint of it.')]];
+  ['clear', tn('Clear Glass'), tn('Frosted glass, with white logos.')], ['tinted', tn('Tinted'), tn('Glass in a colour, with the logo in a pale tint of it.')]];
 const TINTS = [[tn('Red'), '#ff453a'], [tn('Orange'), '#ff9f0a'], [tn('Yellow'), '#ffd60a'], [tn('Green'), '#30d158'], [tn('Teal'), '#40c8e0'],
   [tn('Blue'), '#0a84ff'], [tn('Indigo'), '#5e5ce6'], [tn('Purple'), '#bf5af2'], [tn('Pink'), '#ff375f'], [tn('Graphite'), '#8e8e93']];
 const TINT_DEFAULT = 'Indigo';
@@ -49,9 +49,32 @@ function along(list, cur, dir) {
 
 const minutes = (v, dflt) => (v < 0 ? tr('Never') : tr('%d min', v > 0 ? v : dflt));
 
+const KB_ALL_TAGS = ['en', 'uk', 'azerty', 'qwertz', 'pl', 'es', 'it', 'pt-BR', 'cs', 'hu', 'nl', 'sv', 'ca', 'vi', 'ru'];
+const KB_SHORT = { en: 'EN', uk: 'UK', azerty: 'AZ', qwertz: 'DE', pl: 'PL', es: 'ES', it: 'IT', 'pt-BR': 'PT', cs: 'CS', hu: 'HU', nl: 'NL', sv: 'SV', ca: 'CA', vi: 'VI', ru: 'RU' };
+function activeKbLayouts(p) {
+  if (p && Array.isArray(p.kbLayouts) && p.kbLayouts.length) {
+    return p.kbLayouts.filter((t) => KB_ALL_TAGS.includes(t));
+  }
+  const t = String(tag() || 'en');
+  if (t !== 'en' && KB_ALL_TAGS.includes(t)) return ['en', t];
+  if (t.startsWith('de')) return ['en', 'qwertz'];
+  if (t.startsWith('fr')) return ['en', 'azerty'];
+  return ['en'];
+}
+
+// Resolves a picker action: dir 1/-1 steps along `values` (for tests/legacy callers),
+// while `{ pick }` selects an explicit option value from a dropdown menu.
+function pickFrom(values, cur, arg) {
+  if (arg && typeof arg === 'object' && arg.pick !== undefined) {
+    const found = values.find((x) => String(x) === String(arg.pick));
+    if (found !== undefined) return found;
+  }
+  return along(values, cur, arg);
+}
+
 module.exports = function createSettings({ log, readConfig, setPrefs, home, setHome, apps, tvApps, accounts, version, elevated, updates,
-  language = () => ({ languages: [] }), isOled = () => true, isClock24 = () => false, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
-  const step = (id, label, value, desc, set) => ({ id, kind: 'step', label, value, desc, set });
+  language = () => ({ languages: [] }), isOled = () => true, isClock24 = () => true, syncTime, control, restartService } = {}) { /* (/api/language's answer: English alone, without) */
+  const step = (id, label, value, desc, set, options = []) => ({ id, kind: 'choice', label, value, options, desc, set });
   const toggle = (id, label, on, desc, set) => ({ id, kind: 'toggle', label, value: '', desc, on: !!on, set });
   const action = (id, label, desc, set) => ({ id, kind: 'action', label, value: '', desc, set });
   const inHome = (id, label, value, desc, page) => ({ id, kind: 'home', label, value, desc, page });
@@ -65,13 +88,19 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         on: false, closes: true, set: () => setHome({ chooser: true }) });
     } else {
       rows.push(step('homeButton', tr('Home Button'), on ? tr('Opens Home Max') : tr('Opens LG Home'), tr('Home Max in place of LG’s home screen, after apps too.'),
-        () => setHome({ mode: on ? 'off' : h.noFlashAvailable ? 'redirect' : 'watch', asked: true })));
+        (arg) => {
+          const wantOn = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'on' : !on;
+          return setHome({ mode: wantOn ? (h.noFlashAvailable ? 'redirect' : 'watch') : 'off', asked: true });
+        },
+        [{ opt: 'on', label: tr('Opens Home Max') }, { opt: 'off', label: tr('Opens LG Home') }]));
       rows.push(step('defaultHome', tr('Default Home App'), h.defaultHomeEnabled ? 'Home Max' : tr('LG Home'),
         h.defaultHomeAvailable ? tr('Home Max as the TV’s default Home app. LG Home stays available.') : h.defaultHomeReason || tr('Default Home Max isn’t available on this TV.'),
-        () => {
-          if (!h.defaultHomeEnabled && !h.defaultHomeAvailable) throw new Error(h.defaultHomeReason || tn('Default Home Max isn’t available on this TV.'));
-          return setHome({ defaultHome: !h.defaultHomeEnabled });
-        }));
+        (arg) => {
+          const wantOn = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'on' : !h.defaultHomeEnabled;
+          if (wantOn && !h.defaultHomeAvailable) throw new Error(h.defaultHomeReason || tn('Default Home Max isn’t available on this TV.'));
+          return setHome({ defaultHome: wantOn });
+        },
+        [{ opt: 'on', label: 'Home Max' }, { opt: 'off', label: tr('LG Home') }]));
       rows.push(toggle('startupHome', tr('Open Home Max at Startup'), h.startupEnabled,
         tr('Open Home Max after the TV starts. Off leaves startup to the TV.'),
         () => setHome({ startupEnabled: !h.startupEnabled })));
@@ -82,9 +111,17 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     }
     if (h.settingsKey.available) { /* Home Max's key filter or LG Input Hook catches the keys */
       rows.push(step('settingsButton', tr('Settings Button'), h.settingsKey.on ? tr('Control Center') : tr('LG Quick Settings'), tr('The Control Center, over other apps too.'),
-        () => setHome({ settingsKey: !h.settingsKey.on })));
+        (arg) => {
+          const wantOn = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'on' : !h.settingsKey.on;
+          return setHome({ settingsKey: wantOn });
+        },
+        [{ opt: 'on', label: tr('Control Center') }, { opt: 'off', label: tr('LG Quick Settings') }]));
       rows.push(step('inputButton', tr('Input Button'), h.inputKey.on ? tr('Home Max Inputs') : tr('LG Input Picker'), tr('The Control Center’s inputs, over other apps too.'),
-        () => setHome({ inputKey: !h.inputKey.on })));
+        (arg) => {
+          const wantOn = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'on' : !h.inputKey.on;
+          return setHome({ inputKey: wantOn });
+        },
+        [{ opt: 'on', label: tr('Home Max Inputs') }, { opt: 'off', label: tr('LG Input Picker') }]));
     }
     const body = h.settingsKey.available ? ''
       : chooser ? tr('LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home Max’s Control Center (see the README).')
@@ -99,17 +136,22 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     const wpDim = WP_DIMS.indexOf(Number(p.wallpaperDim)) >= 0 ? Number(p.wallpaperDim) : 45;
     const rows = [
       step('wallpaper', tr('Home Wallpaper'), tr(wp[1]), tr('Background behind tiles: dark, colour gradient or custom photo.'),
-        (dir) => setPrefs({ wallpaper: along(WALLPAPERS.map(([id]) => id), wp[0], dir) })),
+        (arg) => setPrefs({ wallpaper: pickFrom(WALLPAPERS.map(([id]) => id), wp[0], arg) }),
+        WALLPAPERS.map(([id, lbl]) => ({ opt: id, label: tr(lbl) }))),
       inHome('wallpaperPhoto', tr('Choose Wallpaper Photo'), String(p.wallpaperFile || ''), tr('Pick an uploaded photo for the home screen background.'), 'display'),
       step('wallpaperDim', tr('Wallpaper Dim'), tr('%d%%', wpDim), tr('Darkens the wallpaper so tiles and text stay legible.'),
-        (dir) => setPrefs({ wallpaperDim: along(WP_DIMS, wpDim, dir) })),
+        (arg) => setPrefs({ wallpaperDim: Number(pickFrom(WP_DIMS, wpDim, arg)) }),
+        WP_DIMS.map((v) => ({ opt: String(v), label: tr('%d%%', v) }))),
       step('screensaver', tr('Screensaver'), tr(saver[1]), tr('Shown when idle: geometric visuals, custom photos or black.'),
-        (dir) => setPrefs({ screensaver: along(SCREENSAVERS.map(([id]) => id), saver[0], dir) })),
+        (arg) => setPrefs({ screensaver: pickFrom(SCREENSAVERS.map(([id]) => id), saver[0], arg) }),
+        SCREENSAVERS.map(([id, lbl]) => ({ opt: id, label: tr(lbl) }))),
       inHome('screensaverPhotos', tr('Screensaver Photos'), '', tr('Upload your own photos from a phone using a QR code.'), 'display'),
       step('dimAfter', tr('Dim After'), minutes(p.dimMinutes, DIM_DEFAULT), tr('With no key pressed, all but the focused tile dims.'),
-        (dir) => setPrefs({ dimMinutes: along(DIM, dim, dir) })),
+        (arg) => setPrefs({ dimMinutes: Number(pickFrom(DIM, dim, arg)) }),
+        DIM.map((v) => ({ opt: String(v), label: minutes(v, DIM_DEFAULT) }))),
       step('offAfter', tr('Turn Off After'), minutes(p.offMinutes, OFF_DEFAULT), tr('Starts the screensaver, or turns the screen black. A key wakes it.'),
-        (dir) => setPrefs({ offMinutes: along(OFF, off, dir) }))
+        (arg) => setPrefs({ offMinutes: Number(pickFrom(OFF, off, arg)) }),
+        OFF.map((v) => ({ opt: String(v), label: minutes(v, OFF_DEFAULT) })))
     ];
     if (oled) {
       rows.push(onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'));
@@ -130,6 +172,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           return setPrefs({ iconTint: to[0] });
         } });
     }
+    rows.push(onOff('ytStdIcon', tr('Standard YouTube Icon'), !!p.youtubeStandardIcon,
+      tr('Use the standard red YouTube icon for YouTube AdFree.'), 'youtubeStandardIcon'));
     return { rows };
   }
 
@@ -146,16 +190,28 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
   function general(p, hidden, lang) {
     const details = DETAILS.find(([id]) => id === p.topShelfDetails) || DETAILS[2];
     const c24 = typeof p.clock24 === 'boolean' ? p.clock24 : isClock24();
+    const kbCodes = activeKbLayouts(p).map((t) => KB_SHORT[t] || t.toUpperCase()).join(', ');
     const rows = (lang ? [lang] : []).concat([
+      inHome('kbLayouts', tr('Keyboard Layouts'), kbCodes, tr('Choose which layouts appear in the on-screen keyboard.'), 'general'),
       toggle('sounds', tr('Sounds'), p.sounds !== false, tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
-      step('clock', tr('Clock'), c24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'), () => setPrefs({ clock24: !c24 })),
+      step('clock', tr('Clock'), c24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'),
+        (arg) => {
+          const want24 = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === '24' : !c24;
+          return setPrefs({ clock24: want24 });
+        },
+        [{ opt: '24', label: tr('24-Hour') }, { opt: '12', label: tr('12-Hour') }]),
       toggle('weatherWidget', tr('Weather Widget'), p.weather !== false, tr('Show current temperature next to the clock.'),
         () => setPrefs({ weather: p.weather === false })),
       inHome('weatherLocation', tr('Weather Location'), '', tr('Search and choose your city for the forecast.'), 'general'),
       step('topShelf', tr('Top Shelf'), p.shelfTurns === false ? tr('Stays Still') : tr('Turns Pages'), tr('A new title every 10 seconds, or only when you ask.'),
-        () => setPrefs({ shelfTurns: p.shelfTurns === false })),
+        (arg) => {
+          const wantTurns = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'turns' : p.shelfTurns === false;
+          return setPrefs({ shelfTurns: wantTurns });
+        },
+        [{ opt: 'turns', label: tr('Turns Pages') }, { opt: 'still', label: tr('Stays Still') }]),
       step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
-        (dir) => setPrefs({ topShelfDetails: along(DETAILS.map(([id]) => id), details[0], dir) })),
+        (arg) => setPrefs({ topShelfDetails: pickFrom(DETAILS.map(([id]) => id), details[0], arg) }),
+        DETAILS.map(([id, lbl]) => ({ opt: id, label: tr(lbl) }))),
       onOff('ytHdThumb', tr('High-Quality Previews (720p)'), p.ytHdThumb !== false,
         tr('Load sharper 720p thumbnails for YouTube when available.'), 'ytHdThumb'),
       onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours')
@@ -175,9 +231,9 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     rows.push(
       onOff('suppressStockHome', tr('Free Stock Home RAM'), p.suppressStockHome !== false, tr('Closes hidden LG Home in background while Home Max is active.'), 'suppressStockHome'),
       onOff('trimSystem', tr('System Trim'), p.trimSystem !== false, tr('Stops LG preloader, telemetry and tunes swap (root).'), 'trimSystem'),
-      onOff('bgAirplay', tr('Background AirPlay'), !!p.bgAirplay, tr('Keeps AirPlay and HomeKit loaded in background (root).'), 'bgAirplay'),
-      onOff('bgEpg', tr('Live TV Guide (EPG)'), p.bgEpg !== false, tr('DVB channel guide and background tuner data (root).'), 'bgEpg'),
-      onOff('bgIot', tr('ThinQ IoT Client'), p.bgIot !== false, tr('LG ThinQ smart home background client (root).'), 'bgIot'),
+      toggle('bgAirplay', tr('Disable AirPlay'), !p.bgAirplay, tr('Stops background AirPlay and HomeKit daemons to free RAM (root).'), () => setPrefs({ bgAirplay: !p.bgAirplay })),
+      toggle('bgEpg', tr('Disable Live TV Guide (EPG)'), p.bgEpg === false, tr('Stops DVB channel guide and background tuner services to free RAM (root).'), () => setPrefs({ bgEpg: p.bgEpg === false })),
+      toggle('bgIot', tr('Disable ThinQ IoT Client'), p.bgIot === false, tr('Stops LG ThinQ smart home background service to free RAM (root).'), () => setPrefs({ bgIot: p.bgIot === false })),
       action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
         () => (syncTime ? syncTime(true) : Promise.resolve())),
       action('restartService', tr('Restart Service'), tr('Restarts the background Home Max service.'), () => (restartService ? restartService() : Promise.resolve()))
@@ -274,15 +330,17 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         placedList.forEach((c, idx) => {
           const name = c.name || c.title || c.id;
           ccRows.push(step(`ccpos-${c.id}`, tr('Order: %s', name), `#${idx + 1}`,
-            tr('Left or Right moves it earlier or later in the Control Center.'), async (dir) => {
+            tr('Choose position in Control Center.'), async (arg) => {
               const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
               const i = cur.findIndex((x) => x.id === c.id);
-              const to = i + (dir < 0 ? -1 : 1);
-              if (i < 0 || to < 0 || to >= cur.length) return;
+              const to = arg && typeof arg === 'object' && arg.pick !== undefined
+                ? Number(arg.pick) : i + (arg < 0 ? -1 : 1);
+              if (i < 0 || Number.isNaN(to) || to < 0 || to >= cur.length) return;
               const moved = cur.splice(i, 1)[0];
               cur.splice(to, 0, moved);
               await control.act('layout', undefined, { controls: cur });
-            }));
+            },
+            placedList.map((_, pos) => ({ opt: String(pos), label: `#${pos + 1}` }))));
         });
       }
       for (const c of placedList) {
@@ -290,14 +348,16 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         if (!e || !Array.isArray(e.sizes) || e.sizes.length < 2) continue;
         const name = c.name || c.title || c.id;
         ccRows.push(step(`ccsize-${c.id}`, tr('Size: %s', name), tr(SIZE_NAMES[c.size] || c.size),
-          tr('Change how much space this control takes.'), async (dir) => {
+          tr('Change how much space this control takes.'), async (arg) => {
             const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
             const item = cur.find((x) => x.id === c.id);
             if (!item) return;
-            item.size = along(e.sizes, item.size, dir);
+            item.size = pickFrom(e.sizes, item.size, arg);
             await control.act('layout', undefined, { controls: cur });
-          }));
+          },
+          e.sizes.map((s) => ({ opt: s, label: tr(SIZE_NAMES[s] || s) }))));
       }
+      ccRows.push(inHome('inputIcons', tr('Input Icons'), '', tr('Assign console or TV icons to each input.'), 'controlCenter'));
       ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }
     list.push({

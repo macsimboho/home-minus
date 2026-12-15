@@ -62,7 +62,7 @@ document.getElementById('clr').onclick = () => { qEl.value = ''; runSearch(true)
 </script></body></html>`;
 }
 
-module.exports = function createSearch({ apps, tmdb, log, lan = lanAddress, emit = () => {}, openApp } = {}) {
+module.exports = function createSearch({ apps, tmdb, settingsPages, log, lan = lanAddress, emit = () => {}, openApp } = {}) {
   const sockets = new Set();
   let server = null;
   let secret = '';
@@ -73,7 +73,7 @@ module.exports = function createSearch({ apps, tmdb, log, lan = lanAddress, emit
   async function runQuery(raw) {
     const q = String(raw || '').trim().slice(0, 80);
     lastQuery = q;
-    if (!q) return { returnValue: true, query: '', apps: [], titles: [] };
+    if (!q) return { returnValue: true, query: '', apps: [], settings: [], titles: [] };
     const needle = q.toLowerCase();
     const all = (await (apps ? apps() : Promise.resolve([]))) || [];
     const matchedApps = all.map((a) => {
@@ -88,11 +88,39 @@ module.exports = function createSearch({ apps, tmdb, log, lan = lanAddress, emit
     }).filter(Boolean).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 10)
       .map(({ id, title }) => ({ id, title }));
 
+    let matchedSettings = [];
+    if (typeof settingsPages === 'function') {
+      try {
+        const pages = (await settingsPages()) || [];
+        const cand = [];
+        for (const p of pages) {
+          const pname = String(p.name || p.id || '');
+          const rows = Array.isArray(p.rows) ? p.rows : [];
+          rows.forEach((r, rowIndex) => {
+            const lbl = String(r.label || '');
+            const desc = String(r.desc || '');
+            const ll = lbl.toLowerCase(), pl = pname.toLowerCase(), dl = desc.toLowerCase();
+            let score = -1;
+            if (ll.indexOf(needle) === 0) score = 4;
+            else if (ll.indexOf(' ' + needle) >= 0) score = 3;
+            else if (ll.indexOf(needle) >= 0) score = 2;
+            else if (pl.indexOf(needle) >= 0) score = 1;
+            else if (dl.indexOf(needle) >= 0) score = 0;
+            if (score >= 0) cand.push({ pageId: p.id, rowId: r.id, rowIndex, title: lbl, subtitle: pname, score });
+          });
+        }
+        cand.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+        matchedSettings = cand.slice(0, 6).map(({ pageId, rowId, rowIndex, title, subtitle }) => ({
+          pageId, rowId, rowIndex, title, subtitle
+        }));
+      } catch (e) { /* settings search optional */ }
+    }
+
     let titles = [];
     if (tmdb && typeof tmdb.search === 'function' && q.length >= 2) {
       titles = await tmdb.search(q).catch(() => []);
     }
-    return { returnValue: true, query: q, apps: matchedApps, titles };
+    return { returnValue: true, query: q, apps: matchedApps, settings: matchedSettings, titles };
   }
 
   function close() {
@@ -129,7 +157,7 @@ module.exports = function createSearch({ apps, tmdb, log, lan = lanAddress, emit
           subtitle: tr('Type on your phone to search TV apps and titles.'),
           placeholder: tr('Search apps, movies, shows…'),
           sendLabel: tr('Search'),
-          clearLabel: tr('Clear'),
+          clearLabel: tr('Clear Search'),
           appsHeading: tr('Apps'),
           titlesHeading: tr('Movies & Shows'),
           emptyLabel: tr('Nothing found.')

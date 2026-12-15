@@ -90,8 +90,10 @@ test('settings: what\'s on by default says so, and turns off', async () => {
   await settings.act('topShelf', 1);
   assert.equal(store.get().prefs.shelfTurns, false);
   assert.equal((await row('general', 'topShelf')).value, 'Stays Still');
-  assert.equal((await row('general', 'clock')).value, '12-Hour');
+  assert.equal((await row('general', 'clock')).value, '24-Hour');
   await settings.act('clock', 1);
+  assert.equal((await row('general', 'clock')).value, '12-Hour');
+  await settings.act('clock', { pick: '24' });
   assert.equal((await row('general', 'clock')).value, '24-Hour');
   for (const id of ['reduceMotion', 'reduceTransparency']) {
     const r0 = await row('accessibility', id);
@@ -171,7 +173,7 @@ test('settings: default Home and startup use separate confirmed actions', async 
 
 test('settings: App Tiles ticks its look, and Tinted brings its colours', async () => {
   const { settings, store, page, row } = setup();
-  assert.deepEqual((await page('tiles')).rows.map((r) => [r.label, r.on]), [['Default', true], ['Dark', false], ['Clear', false], ['Tinted', false]]);
+  assert.deepEqual((await page('tiles')).rows.map((r) => [r.label, r.on]), [['Default', true], ['Dark', false], ['Clear Glass', false], ['Tinted', false], ['Standard YouTube Icon', false]]);
   await settings.act('look-tinted');
   assert.equal(store.get().prefs.iconLook, 'tinted');
   const tint = await row('tiles', 'tint');
@@ -295,6 +297,9 @@ test('settings: System & Memory and About pages contain the right tools and work
     ['restartService', 'action', undefined]
   ]);
   assert.equal(sys.rows.find((r) => r.id === 'bootFirst').on, true, 'bootFirst defaults to ON when rooted');
+  assert.equal(sys.rows.find((r) => r.id === 'bgAirplay').on, true, 'Disable AirPlay defaults to ON');
+  assert.equal(sys.rows.find((r) => r.id === 'bgEpg').on, false, 'Disable Live TV Guide defaults to OFF');
+  assert.equal(sys.rows.find((r) => r.id === 'bgIot').on, false, 'Disable ThinQ IoT Client defaults to OFF');
   for (const id of ['bootFirst', 'suppressStockHome', 'trimSystem', 'bgAirplay', 'bgEpg', 'bgIot', 'syncTime', 'restartService']) {
     await s.act(id, 1);
   }

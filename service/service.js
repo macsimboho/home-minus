@@ -308,6 +308,13 @@ function guessIcon(folder) {
 }
 
 async function imageFile(kind, id) {
+  if (kind === 'icon' && id === 'youtube.leanback.v4') {
+    const prefs = readConfig().prefs || {};
+    if (prefs.youtubeStandardIcon) {
+      const stdPath = path.join(APP_DIR, 'assets', 'youtube-standard.png');
+      if (fs.existsSync(stdPath)) return stdPath;
+    }
+  }
   if (!images[id]) await listApps();
   const entry = images[id];
   if (!entry) { log('image: unknown app', id); return null; }
@@ -2083,14 +2090,21 @@ async function deleteApp(id) {
 async function apiApps() {
   const r = await listApps();
   if (!r || !Array.isArray(r.apps)) throw new Error(`the TV didn't list its apps: ${(r && r.errorText) || 'no answer'}`); /* (not an empty list) */
+  const cfg = readConfig();
+  const labels = (cfg.layout && cfg.layout.labels && typeof cfg.layout.labels === 'object') ? cfg.layout.labels : {};
+  const ytStd = !!(cfg.prefs && cfg.prefs.youtubeStandardIcon);
   return r.apps
     .filter((a) => a.visible !== false && !HIDDEN_APPS.includes(a.id) && !a.id.startsWith('com.atvlauncher.')) // and the pre-1.0 Home+ packages
     .map((a) => {
       const e = images[a.id] || {};
+      const custom = typeof labels[a.id] === 'string' && labels[a.id].trim() ? labels[a.id].trim() : '';
+      const rawTitle = a.title || a.id;
+      const iconSuffix = (a.id === 'youtube.leanback.v4' && ytStd) ? '?std=1' : '';
       return {
         id: a.id,
-        title: a.title || a.id,
-        icon: e.icon && e.icon.length ? `/icon/${encodeURIComponent(a.id)}` : '',
+        title: custom || rawTitle,
+        rawTitle,
+        icon: e.icon && e.icon.length ? `/icon/${encodeURIComponent(a.id)}${iconSuffix}` : '',
         art: e.art && e.art.length ? `/art/${encodeURIComponent(a.id)}` : '',
         color: hexColor(a.iconColor) || hexColor(a.bgColor),
         removable: deletable(a)
@@ -2162,7 +2176,10 @@ const sysTrim = require('./systrim')({ luna, log, readConfig, isRoot, foreground
 sysTrim.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
 const tvStatus = require('./tvstatus')({ luna, log });
-const search = require('./search')({ apps: apiApps, tmdb, log, emit: () => emit('search'), openApp });
+const search = require('./search')({
+  apps: apiApps, tmdb, settingsPages: () => settings.state().then((s) => s.pages),
+  log, emit: () => emit('search'), openApp
+});
 const browser = require('./browser')({ luna, log });
 const screensaver = require('./screensaver')({ dir: () => path.dirname(findConfigPath()), log, emit });
 
@@ -2486,10 +2503,11 @@ async function handleApi(req, res) {
       if (b) await setHome(b, cfg);
       return sendJSON(res, 200, await homeState());
     }
-    if (url.pathname === '/api/settings' && req.method === 'POST') { /* Settings over other apps: its pages, {row, dir} changes one first */
+    if (url.pathname === '/api/settings' && req.method === 'POST') { /* Settings over other apps: its pages, {row, dir|pick} changes one first */
       const b = await readBody(req);
       if (b.row) {
-        await settings.act(String(b.row), b.dir === -1 || b.dir === 'next' ? b.dir : 1);
+        const arg = b.pick !== undefined ? { pick: b.pick } : (b.dir === -1 || b.dir === 'next' ? b.dir : 1);
+        await settings.act(String(b.row), arg);
         emit('prefs');
       }
       return sendJSON(res, 200, Object.assign(await settings.state(), { frame: overlayOpen ? frameFile(overlayFrames) : '' }));
@@ -2647,10 +2665,18 @@ async function handleApi(req, res) {
           name: String((f && f.name) || '').slice(0, 64),
           apps: (f && Array.isArray(f.apps) ? f.apps : []).slice(0, 32).map(String)
         })).filter((f) => f.id) : [];
+        const labels = {};
+        if (l.labels && typeof l.labels === 'object') {
+          Object.keys(l.labels).forEach((id) => {
+            const v = String(l.labels[id] || '').trim().slice(0, 80);
+            if (id && v) labels[String(id)] = v;
+          });
+        }
         cfg.layout = {
           order: Array.isArray(l.order) ? l.order.map(String) : [],
           hidden: Array.isArray(l.hidden) ? l.hidden.map(String) : [],
-          folders
+          folders,
+          labels
         };
         writeConfig(cfg);
       }
@@ -2658,7 +2684,8 @@ async function handleApi(req, res) {
       return sendJSON(res, 200, {
         order: Array.isArray(cur.order) ? cur.order : [],
         hidden: Array.isArray(cur.hidden) ? cur.hidden : [],
-        folders: Array.isArray(cur.folders) ? cur.folders : []
+        folders: Array.isArray(cur.folders) ? cur.folders : [],
+        labels: (cur.labels && typeof cur.labels === 'object') ? cur.labels : {}
       });
     }
     if (url.pathname === '/api/language') { /* (the config is read once the body is in, as /api/home's) */

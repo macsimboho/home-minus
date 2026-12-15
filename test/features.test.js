@@ -389,6 +389,11 @@ test('search: matches installed apps + tmdb titles and serves phone keyboard QR'
       { id: 'org.jellyfin.webos', title: 'Jellyfin' }
     ],
     tmdb: { search: async (q) => (q === 'you' ? [{ id: '42', title: 'You', kind: 'TV', meta: 'TV · 2018' }] : []) },
+    settingsPages: async () => [{
+      id: 'system', name: 'System & Memory', rows: [
+        { id: 'bgAirplay', label: 'Disable AirPlay', desc: 'Stops background AirPlay' }
+      ]
+    }],
     openApp: async (id, params) => { launched.push({ id, params }); return { returnValue: true }; },
     log: () => {},
     lan: () => '127.0.0.1'
@@ -396,6 +401,10 @@ test('search: matches installed apps + tmdb titles and serves phone keyboard QR'
   const res = await sr.runQuery('you');
   assert.equal(res.apps[0].id, 'youtube.leanback.v4');
   assert.equal(res.titles[0].title, 'You');
+  const setRes = await sr.runQuery('airplay');
+  assert.equal(setRes.settings[0].pageId, 'system');
+  assert.equal(setRes.settings[0].rowIndex, 0);
+  assert.equal(setRes.settings[0].title, 'Disable AirPlay');
 
   const qrInfo = await sr.open();
   t.after(() => sr.close());
