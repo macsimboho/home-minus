@@ -833,6 +833,7 @@ void resume_title(const App *a, const char *id, int from_start);
 void close_apps(const char *id);
 void app_set_custom_title(const char *id, const char *name);
 void apps_invalidate_icons(const char *only_id);
+App *app_by_id(const char *id);
 void open_app_sheet(void);
 void draw_item_opts_panel(float x, float y, float w, Uint8 ca);
 #define APP_CARD_H 82

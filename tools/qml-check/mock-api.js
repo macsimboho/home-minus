@@ -20,10 +20,11 @@ const CATALOG = [ /* as check.qml's sample */
 const GLYPH = `file://${path.join(__dirname, '../../native/qml/glyphs/settings.png')}`; /* an app's icon, as a file */
 const prefs = { dimMinutes: 5, reduceMotion: false, reduceTransparency: false, sounds: false, clock24: false };
 let look = 'default';
-const step = (id, label, value) => ({ id, kind: 'step', label, value, desc: `What ${label} does.` });
+const step = (id, label, value, options = []) => ({ id, kind: 'choice', label, value, options, desc: `What ${label} does.` });
+const DIM_OPTS = [4, 5, 6].map((m) => ({ opt: String(m), label: `${m} min` }));
 const pages = () => [
   { id: 'display', name: 'Display & OLED', about: 'Looking after the screen while Home Max is on it.', icon: 'brightness',
-    rows: [step('dimAfter', 'Dim After', `${prefs.dimMinutes} min`)].concat(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => step(n, `Row ${n}`, 'On'))) },
+    rows: [step('dimAfter', 'Dim After', `${prefs.dimMinutes} min`, DIM_OPTS)].concat(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => step(n, `Row ${n}`, 'On'))) },
   { id: 'tiles', name: 'App Tiles', about: 'How every app’s tile looks.', icon: 'tiles', rows: [
     { id: 'look-default', kind: 'check', label: 'Default', desc: 'Each app’s own colours.', on: look === 'default' },
     { id: 'look-tinted', kind: 'check', label: 'Tinted', desc: 'Glass in a colour.', on: look === 'tinted' }
@@ -44,8 +45,11 @@ const pages = () => [
     { id: 'homeButton', kind: 'check', label: 'Home Button', value: 'Home Chooser', desc: 'OK asks it to use Home Max.', on: false, closes: true }
   ] }
 ];
-function changeSetting(row, dir) {
-  if (row === 'dimAfter') prefs.dimMinutes += dir === -1 ? -1 : 1;
+function changeSetting(row, dir, pick) {
+  if (row === 'dimAfter') {
+    if (pick !== undefined) prefs.dimMinutes = Number(pick);
+    else prefs.dimMinutes += dir === -1 ? -1 : 1;
+  }
   if (row === 'reduceMotion' || row === 'reduceTransparency' || row === 'clock24') prefs[row] = !prefs[row];
   if (row.startsWith('look-')) look = row.slice(5);
 }
@@ -70,7 +74,7 @@ http.createServer((req, res) => {
     if (req.url === '/api/overlay' && b.event === 'recents') return res.end(JSON.stringify(RECENTS));
     if (req.url === '/api/settings') {
       if (b.row === 'refused') { res.statusCode = 500; return res.end('{"returnValue":false,"errorText":"refused"}'); }
-      if (b.row) changeSetting(b.row, b.dir);
+      if (b.row) changeSetting(b.row, b.dir, b.pick);
       const frame = b.row === 'reduceTransparency' && !prefs.reduceTransparency ? GLYPH : ''; /* (frames start, as the service's do) */
       return res.end(JSON.stringify({ returnValue: true, pages: pages(), prefs, frame }));
     }

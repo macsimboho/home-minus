@@ -239,29 +239,30 @@ Item {
             s.move(1, 0); expect(!s.side && s.index === 0, "Right goes into the page");
             var first = s.rowItems.itemAt(0);
             expect(!!first && first.width > 900 && first.visible && first.opacity === 1, "its rows are drawn: " + (first ? first.width + " wide, opacity " + first.opacity : "none"));
-            expect(s.hint.indexOf("change") >= 0, "the hint says Left and Right change it: " + s.hint);
-            s.move(1, 0); // Right: a step on
+            expect(s.hint.indexOf("OK selects") >= 0, "the hint says OK selects: " + s.hint);
+            s.ok(); // opens choice dropdown on dimAfter (default 5 min, index 1)
+            expect(s.choiceOpen && s.choiceIndex === 1, "choice modal opens on current value");
+            s.move(0, 1); s.ok(); // picks 6 min
             break;
         case 36:
-            expect(s.row.value === "6 min", "Right changes the row: " + s.row.value);
-            s.move(-1, 0); s.ok(); // Left, then OK: back and on again
+            expect(!s.choiceOpen && s.row.value === "6 min", "choice modal changes the row: " + s.row.value);
+            s.ok(); s.move(0, -1); s.ok(); // picks 5 min
             break;
         case 37:
-            expect(!s.side, "changing a row stays on it");
+            expect(!s.side && s.row.value === "5 min", "changing a row stays on it: " + s.row.value);
             log(function (got) {
-                var rows = got.filter(function (g) { return g.url === "/api/settings" && g.body.row; }).map(function (g) { return g.body.row + ":" + g.body.dir; });
-                expect(rows.join() === "dimAfter:1,dimAfter:-1,dimAfter:1", "the panel asks for the row by its id: " + rows.join());
+                var rows = got.filter(function (g) { return g.url === "/api/settings" && g.body.row; }).map(function (g) { return g.body.row + ":" + g.body.pick; });
+                expect(rows.join() === "dimAfter:6,dimAfter:5", "the panel asks for the row by its id and pick: " + rows.join());
             });
             for (var i = 0; i < 7; i++) s.move(0, 1);
             expect(s.index === 7 && s.first > 0, "a long page scrolls: row " + s.index + ", first " + s.first);
             s.move(0, 1); expect(s.index === 7, "Down on the last row: nothing");
             break;
         case 38:
-            s.move(-1, 0); // (it's a stepper: this changes it, and doesn't leave the page)
-            expect(!s.side, "Left on a row that steps stays in the page");
-            v.back(); expect(s.side, "Back: the list of pages");
+            s.move(-1, 0); // Left always returns to the category list
+            expect(s.side, "Left on any row returns to the list of pages");
             s.showPage(1); s.ok(); expect(!s.side && s.row.kind === "check", "App Tiles: into its looks");
-            s.move(-1, 0); expect(s.side, "Left on a row that doesn't step: the list");
+            s.move(-1, 0); expect(s.side, "Left on a check row: the list");
             s.ok(); s.move(0, 1); s.ok(); // Tinted
             break;
         case 39:

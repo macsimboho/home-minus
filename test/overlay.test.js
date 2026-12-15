@@ -124,11 +124,13 @@ test('overlay: Settings: its pages over the API, and a row changed where the lau
   assert.ok(json.pages.some((p) => p.id === 'accessibility'), 'the pages');
   try {
     const r = await call('POST', '/api/settings', { body: { row: 'clock', dir: 1 } });
-    assert.equal(r.json.prefs.clock24, true, 'the answer has the prefs, for the panel to follow');
-    assert.equal(r.json.pages.find((p) => p.id === 'general').rows.find((c) => c.id === 'clock').value, '24-Hour', 'and the pages as they are now');
-    assert.equal((await call('GET', '/api/prefs')).json.clock24, true, 'kept where the launcher reads it');
+    assert.equal(r.json.prefs.clock24, false, 'the answer has the prefs, for the panel to follow');
+    assert.equal(r.json.pages.find((p) => p.id === 'general').rows.find((c) => c.id === 'clock').value, '12-Hour', 'and the pages as they are now');
+    assert.equal((await call('GET', '/api/prefs')).json.clock24, false, 'kept where the launcher reads it');
+    const r2 = await call('POST', '/api/settings', { body: { row: 'clock', pick: '24' } });
+    assert.equal(r2.json.prefs.clock24, true, 'choice dropdown pick restores 24-hour clock');
   } finally {
-    await call('POST', '/api/prefs', { body: { clock24: false } });
+    await call('POST', '/api/prefs', { body: { clock24: true } });
   }
   const bad = await call('POST', '/api/settings', { body: { row: 'nothing' } });
   assert.equal(bad.status, 500);
