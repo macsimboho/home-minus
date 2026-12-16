@@ -404,7 +404,7 @@ FocusScope {
             close();
             return;
         case "recents": openRecents(); return;
-        case "accessibility": openSettings("display"); return;
+        case "accessibility": openSettings("accessibility"); return;
         case "settings": openSettings(""); return;
         }
         if (t.kind === "stepper" || t.kind === "switch") {

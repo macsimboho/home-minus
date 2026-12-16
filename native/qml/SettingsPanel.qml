@@ -121,8 +121,10 @@ Item {
             pages = a.pages;
             view.follow(a.prefs, a.frame);
             problem = "";
-            showPage(Math.max(0, pageOf(to)));
-            if (pageOf(to) >= 0) enter();
+            var targetIdx = pageOf(to);
+            if (targetIdx < 0 && to === "accessibility") targetIdx = pageOf("display");
+            showPage(Math.max(0, targetIdx));
+            if (targetIdx >= 0) enter();
             view.listKind = 4;
         });
     }
