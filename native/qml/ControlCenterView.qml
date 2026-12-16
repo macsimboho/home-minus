@@ -576,7 +576,7 @@ FocusScope {
                 items.push({ id: modes[i].id, label: modes[i].label, detail: "", ticked: modes[i].id === p.mode });
         } else {
             var inputs = cc.inputs || [], maxIc = 1, j;
-            var known = { "xbox": 1, "xbox-series": 1, "ps-white": 0, "ps-color": 1, "ps3": 1, "ps4": 1, "ps5": 1, "switch": 1, "wii": 1, "wiiu": 1, "consoles": 1 };
+            var known = { "xbox-white": 0, "xbox": 1, "xbox-og": 1, "xbox-series": 1, "ps-white": 0, "ps-color": 1, "ps3": 1, "ps4": 1, "ps5": 1, "switch": 1, "wii": 1, "wiiu": 1, "consoles": 1 };
             for (i = 0; i < inputs.length; i++) { // named as Home+ names them: "Soundbar · PS5"
                 var raw = (inputs[i].icon && inputs[i].icon !== "default") ? String(inputs[i].icon).split(",") : [];
                 var rowIcons = [], seen = {};
@@ -1305,7 +1305,8 @@ FocusScope {
                         property var rowItem: parent
                         property var ic: (rowItem.it.icons || [])[index] || ({ file: "input", color: false })
                         property int cnt: (rowItem.it.icons || []).length
-                        x: (list.inLabelX - list.textGap) - (cnt - index) * list.iconSz - (cnt - 1 - index) * list.iconGap
+                        property real rowW: cnt * list.iconSz + (cnt - 1) * list.iconGap
+                        x: 22 + (list.iconColW - rowW) / 2 + index * (list.iconSz + list.iconGap)
                         anchors.verticalCenter: parent.verticalCenter
                         width: list.iconSz; height: list.iconSz
                         Image {

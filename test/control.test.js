@@ -228,7 +228,7 @@ test('control: custom input labels and multi-icons pass through cleanly', async 
     readConfig: () => ({
       prefs: {
         inputLabels: { 'com.webos.app.hdmi2': 'PlayStation 5', 'com.webos.app.livetv': 'Antenna' },
-        inputIcons: { 'com.webos.app.hdmi2': 'xbox-series,ps5,switch' }
+        inputIcons: { 'com.webos.app.hdmi2': 'xbox-white,xbox-og,xbox-series,ps5' }
       }
     })
   });
@@ -236,7 +236,7 @@ test('control: custom input labels and multi-icons pass through cleanly', async 
   const h2 = list.find((i) => i.appId === 'com.webos.app.hdmi2');
   const tv = list.find((i) => i.appId === 'com.webos.app.livetv');
   assert.equal(h2.label, 'PlayStation 5');
-  assert.equal(h2.icon, 'xbox-series,ps5,switch');
+  assert.equal(h2.icon, 'xbox-white,xbox-og,xbox-series,ps5');
   assert.equal(tv.label, 'Antenna');
   assert.equal(tv.icon, 'default');
 });

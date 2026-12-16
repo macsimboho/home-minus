@@ -8,7 +8,9 @@
 
 static const struct { const char *key, *label, *file; int color; } INPUT_ICON_DEFS[] = {
     { "default",     TN("Default (HDMI / TV)"), NULL,                 0 },
-    { "xbox",        TN("Xbox"),                "in-xbox.png",        1 },
+    { "xbox-white",  TN("Xbox (White)"),        "in-xbox-white.png",  0 },
+    { "xbox",        TN("Xbox (Green)"),        "in-xbox.png",        1 },
+    { "xbox-og",     TN("Xbox (Original)"),     "in-xbox-og.png",     1 },
     { "xbox-series", TN("Xbox Series"),         "in-xbox-series.png", 1 },
     { "ps-white",    TN("PlayStation (White)"), "in-ps-white.png",    0 },
     { "ps-color",    TN("PlayStation (Color)"), "in-ps-color.png",    1 },
@@ -74,8 +76,8 @@ static int cc_inputs_max_icons(void)
 
 Tex *input_icon_tex(const char *icon, int *is_color)
 {
-    static Tex *cache[16];
-    static int tried[16];
+    static Tex *cache[24];
+    static int tried[24];
     if (is_color) *is_color = 0;
     if (!icon || !*icon) return NULL;
     int idx = -1;
@@ -547,9 +549,10 @@ void draw_cc_list(float a, float in)
             char keys[MAX_ROW_ICONS][24];
             int nk = input_icon_split(ikey, keys);
             text_x = in_text_x;
-            float icons_end = text_x - text_gap;
+            float icons_start = rx + 22.0f;
+            float row_w = (nk > 0 ? nk : 1) * icon_sz + ((nk > 0 ? nk : 1) - 1) * icon_gap;
+            float ix = icons_start + (icon_col_w - row_w) / 2.0f;
             if (nk > 0) {
-                float ix = icons_end - nk * icon_sz - (nk - 1) * icon_gap;
                 for (int k = 0; k < nk; k++) {
                     int is_color = 0;
                     Tex *gx = input_icon_tex(keys[k], &is_color);
@@ -563,7 +566,7 @@ void draw_cc_list(float a, float in)
             } else {
                 int ic = !strcmp(S.cc.inputs[i].app, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT;
                 Tex *gx = cc_glyph(ic, 0);
-                if (gx) r_image(gx, icons_end - icon_sz, ry + (rh - icon_sz) / 2.0f, icon_sz, icon_sz, c, c, c,
+                if (gx) r_image(gx, ix, ry + (rh - icon_sz) / 2.0f, icon_sz, icon_sz, c, c, c,
                                 (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
             }
         }
