@@ -223,13 +223,22 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
     [{ id: 'sound', size: 'tall' }, { id: 'settings', size: 'small' }], '1x2 tall tile size is preserved');
 });
 
-test('control: custom input labels override HDMI and Live TV names', async () => {
-  const { control } = fakeTv({ readConfig: () => ({ prefs: { inputLabels: { 'com.webos.app.hdmi2': 'PlayStation 5', 'com.webos.app.livetv': 'Antenna' } } }) });
+test('control: custom input labels and multi-icons pass through cleanly', async () => {
+  const { control } = fakeTv({
+    readConfig: () => ({
+      prefs: {
+        inputLabels: { 'com.webos.app.hdmi2': 'PlayStation 5', 'com.webos.app.livetv': 'Antenna' },
+        inputIcons: { 'com.webos.app.hdmi2': 'xbox-series,ps5,switch' }
+      }
+    })
+  });
   const list = (await control.state()).inputs;
   const h2 = list.find((i) => i.appId === 'com.webos.app.hdmi2');
   const tv = list.find((i) => i.appId === 'com.webos.app.livetv');
   assert.equal(h2.label, 'PlayStation 5');
+  assert.equal(h2.icon, 'xbox-series,ps5,switch');
   assert.equal(tv.label, 'Antenna');
+  assert.equal(tv.icon, 'default');
 });
 
 test('control: the list is saved, read back, and reset', async () => {

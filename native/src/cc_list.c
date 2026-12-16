@@ -7,19 +7,70 @@
 #include "stb_image.h"
 
 static const struct { const char *key, *label, *file; int color; } INPUT_ICON_DEFS[] = {
-    { "default",  TN("Default (HDMI / TV)"), NULL,                0 },
-    { "xbox",     TN("Xbox"),               "in-xbox.png",       0 },
-    { "ps-white", TN("PlayStation (White)"),"in-ps-white.png",   0 },
-    { "ps-color", TN("PlayStation (Color)"),"in-ps-color.png",   1 },
-    { "ps3",      TN("PlayStation 3"),      "in-ps3.png",        0 },
-    { "ps4",      TN("PlayStation 4"),      "in-ps4.png",        0 },
-    { "ps5",      TN("PlayStation 5"),      "in-ps5.png",        0 },
-    { "switch",   TN("Nintendo Switch"),    "in-switch.png",     0 },
-    { "wii",      TN("Wii"),                "in-wii.png",        0 },
-    { "wiiu",     TN("Wii U"),              "in-wiiu.png",       0 },
-    { "consoles", TN("Multi-Console"),      "in-consoles.png",   0 },
+    { "default",     TN("Default (HDMI / TV)"), NULL,                 0 },
+    { "xbox",        TN("Xbox"),                "in-xbox.png",        1 },
+    { "xbox-series", TN("Xbox Series"),         "in-xbox-series.png", 1 },
+    { "ps-white",    TN("PlayStation (White)"), "in-ps-white.png",    0 },
+    { "ps-color",    TN("PlayStation (Color)"), "in-ps-color.png",    1 },
+    { "ps3",         TN("PlayStation 3"),       "in-ps3.png",         1 },
+    { "ps4",         TN("PlayStation 4"),       "in-ps4.png",         1 },
+    { "ps5",         TN("PlayStation 5"),       "in-ps5.png",         1 },
+    { "switch",      TN("Nintendo Switch"),     "in-switch.png",      1 },
+    { "wii",         TN("Wii"),                 "in-wii.png",         1 },
+    { "wiiu",        TN("Wii U"),               "in-wiiu.png",        1 },
+    { "consoles",    TN("Multi-Console"),       "in-consoles.png",    1 },
 };
 #define N_INPUT_ICONS ((int)(sizeof INPUT_ICON_DEFS / sizeof INPUT_ICON_DEFS[0]))
+#define MAX_ROW_ICONS 4
+
+static int input_icon_split(const char *str, char keys[MAX_ROW_ICONS][24])
+{
+    if (!str || !*str || !strcmp(str, "default")) return 0;
+    int n = 0;
+    const char *p = str;
+    while (*p && n < MAX_ROW_ICONS) {
+        const char *c = strchr(p, ',');
+        size_t len = c ? (size_t)(c - p) : strlen(p);
+        if (len > 0 && len < 24) {
+            char tmp[24];
+            memcpy(tmp, p, len);
+            tmp[len] = 0;
+            int valid = 0;
+            for (int i = 1; i < N_INPUT_ICONS; i++) {
+                if (!strcmp(INPUT_ICON_DEFS[i].key, tmp)) { valid = 1; break; }
+            }
+            if (valid) {
+                int dup = 0;
+                for (int j = 0; j < n; j++) if (!strcmp(keys[j], tmp)) { dup = 1; break; }
+                if (!dup) memcpy(keys[n++], tmp, len + 1);
+            }
+        }
+        if (!c) break;
+        p = c + 1;
+    }
+    return n;
+}
+
+static int input_icon_has(const char *str, const char *key)
+{
+    char keys[MAX_ROW_ICONS][24];
+    int n = input_icon_split(str, keys);
+    if (!key || !strcmp(key, "default")) return n == 0;
+    for (int i = 0; i < n; i++) if (!strcmp(keys[i], key)) return 1;
+    return 0;
+}
+
+static int cc_inputs_max_icons(void)
+{
+    int m = 1;
+    char keys[MAX_ROW_ICONS][24];
+    for (int i = 0; i < S.cc.ninputs; i++) {
+        const char *ikey = S.cc.inputs[i].icon[0] ? S.cc.inputs[i].icon : input_icon_for(S.cc.inputs[i].app);
+        int c = input_icon_split(ikey, keys);
+        if (c > m) m = c;
+    }
+    return m;
+}
 
 Tex *input_icon_tex(const char *icon, int *is_color)
 {
@@ -64,21 +115,33 @@ const char *input_icon_for(const char *app_id)
 
 const char *input_icon_label(const char *icon)
 {
-    if (icon) {
-        for (int i = 0; i < N_INPUT_ICONS; i++)
-            if (!strcmp(INPUT_ICON_DEFS[i].key, icon)) return T(INPUT_ICON_DEFS[i].label);
+    static char buf[160];
+    char keys[MAX_ROW_ICONS][24];
+    int n = input_icon_split(icon, keys);
+    if (n <= 0) return T(INPUT_ICON_DEFS[0].label);
+    buf[0] = 0;
+    size_t pos = 0;
+    for (int i = 0; i < n; i++) {
+        const char *lbl = keys[i];
+        for (int d = 1; d < N_INPUT_ICONS; d++)
+            if (!strcmp(INPUT_ICON_DEFS[d].key, keys[i])) { lbl = T(INPUT_ICON_DEFS[d].label); break; }
+        int w = snprintf(buf + pos, sizeof buf - pos, "%s%s", i ? ", " : "", lbl);
+        if (w > 0) pos += (size_t)w < sizeof buf - pos ? (size_t)w : sizeof buf - pos - 1;
     }
-    return T(INPUT_ICON_DEFS[0].label);
+    return buf;
 }
+
+static int input_icons_cc_index = 0;
 
 void input_icons_sheet(void)
 {
     if (!S.cc.ninputs) net_get_json("/api/control", TAG_CONTROL, 1, 0);
+    if (S.sheet.open && S.sheet.page == PAGE_CC) input_icons_cc_index = S.sheet.index;
     sheet_open(T("Input Icons"));
     S.sheet.wide = 1;
     S.sheet.page = PAGE_INPUT_ICONS;
     S.sheet.parent = PAGE_CC;
-    S.sheet.parent_index = 0;
+    S.sheet.parent_index = input_icons_cc_index;
     sheet_body(T("Assign console or TV icons to each input."));
     for (int i = 0; i < S.cc.ninputs && S.sheet.n < MAX_SHEET - 1; i++) {
         const char *ik = input_icon_for(S.cc.inputs[i].app);
@@ -89,24 +152,47 @@ void input_icons_sheet(void)
     sheet_add(T("Done"), ACT_UP, 0, 0);
 }
 
+static int icon_picker_parent = PAGE_INPUT_ICONS;
+static int icon_picker_pidx = 0;
+
 void input_icon_picker(const char *app_id)
 {
     if (!app_id || !*app_id) return;
-    int from_opts = S.sheet.open && S.sheet.page == PAGE_INPUT_OPTS;
+    int rebuild = S.sheet.open && S.sheet.page == PAGE_CHOICE && S.choice_act == ACT_INPUT_ICON_SET && !strcmp(S.edit_input_id, app_id);
+    int keep_idx = S.sheet.index;
+    int keep_first = S.sheet.first;
+    float keep_scroll = S.sheet.scroll;
+    if (!rebuild) {
+        int from_opts = S.sheet.open && S.sheet.page == PAGE_INPUT_OPTS;
+        icon_picker_parent = from_opts ? PAGE_INPUT_OPTS : PAGE_INPUT_ICONS;
+        icon_picker_pidx = from_opts ? 0 : S.at_index;
+    }
     copy_id(S.edit_input_id, app_id);
     const char *title = app_id;
     for (int i = 0; i < S.cc.ninputs; i++)
         if (!strcmp(S.cc.inputs[i].app, app_id)) { title = S.cc.inputs[i].name; break; }
-    const char *cur = input_icon_for(app_id);
+    char cur[64];
+    snprintf(cur, sizeof cur, "%s", input_icon_for(app_id));
+    S.choice_act = ACT_INPUT_ICON_SET;
     sheet_open(title);
     S.sheet.wide = 1;
     S.sheet.page = PAGE_CHOICE;
-    S.sheet.parent = from_opts ? PAGE_INPUT_OPTS : PAGE_INPUT_ICONS;
-    S.sheet.parent_index = from_opts ? 0 : S.at_index;
+    S.sheet.parent = icon_picker_parent;
+    S.sheet.parent_index = icon_picker_pidx;
+    sheet_body(T("Select one or more icons for this input."));
     for (int i = 0; i < N_INPUT_ICONS && S.sheet.n < MAX_SHEET - 1; i++) {
-        sheet_add_choice(T(INPUT_ICON_DEFS[i].label), ACT_INPUT_ICON_SET, i, INPUT_ICON_DEFS[i].key, !strcmp(cur, INPUT_ICON_DEFS[i].key));
+        int row = S.sheet.n;
+        sheet_add_choice(T(INPUT_ICON_DEFS[i].label), ACT_INPUT_ICON_SET, i, INPUT_ICON_DEFS[i].key,
+                         input_icon_has(cur, INPUT_ICON_DEFS[i].key));
+        if (S.sheet.n > row)
+            snprintf(S.sheet.it[row].preview_icon, sizeof S.sheet.it[row].preview_icon, "%s", INPUT_ICON_DEFS[i].key);
     }
-    sheet_add(T("Cancel"), ACT_UP, 0, 0);
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+    if (rebuild && keep_idx >= 0 && keep_idx < S.sheet.n) {
+        S.sheet.index = keep_idx;
+        S.sheet.first = keep_first;
+        S.sheet.scroll = keep_scroll;
+    }
 }
 
 static const char *input_label_for(const char *app_id)
@@ -169,28 +255,26 @@ void input_label_set(const char *app_id, const char *name)
     net_get_json("/api/control", TAG_CONTROL, 1, 0);
 }
 
-void input_icon_set(const char *app_id, const char *icon)
+static void input_icon_save(const char *app_id, const char *val)
 {
-    if (!app_id || !*app_id) return;
-    int from_opts = S.sheet.open && S.sheet.parent == PAGE_INPUT_OPTS;
-    const char *val = (icon && *icon) ? icon : "default";
+    const char *use = (val && *val) ? val : "default";
     int at = -1;
     for (int i = 0; i < S.ninput_icons; i++)
         if (!strcmp(S.input_icons[i].id, app_id)) { at = i; break; }
-    if (!strcmp(val, "default")) {
+    if (!strcmp(use, "default")) {
         if (at >= 0) {
             for (int j = at; j + 1 < S.ninput_icons; j++) S.input_icons[j] = S.input_icons[j + 1];
             S.ninput_icons--;
         }
     } else if (at >= 0) {
-        snprintf(S.input_icons[at].icon, sizeof S.input_icons[0].icon, "%s", val);
+        snprintf(S.input_icons[at].icon, sizeof S.input_icons[0].icon, "%s", use);
     } else if (S.ninput_icons < 12) {
         copy_id(S.input_icons[S.ninput_icons].id, app_id);
-        snprintf(S.input_icons[S.ninput_icons].icon, sizeof S.input_icons[0].icon, "%s", val);
+        snprintf(S.input_icons[S.ninput_icons].icon, sizeof S.input_icons[0].icon, "%s", use);
         S.ninput_icons++;
     }
     for (int i = 0; i < S.cc.ninputs; i++)
-        if (!strcmp(S.cc.inputs[i].app, app_id)) snprintf(S.cc.inputs[i].icon, sizeof S.cc.inputs[0].icon, "%s", val);
+        if (!strcmp(S.cc.inputs[i].app, app_id)) snprintf(S.cc.inputs[i].icon, sizeof S.cc.inputs[0].icon, "%s", use);
     cJSON *o = cJSON_CreateObject(), *m = cJSON_AddObjectToObject(o, "inputIcons");
     for (int i = 0; i < S.ninput_icons; i++) cJSON_AddStringToObject(m, S.input_icons[i].id, S.input_icons[i].icon);
     char *body = cJSON_PrintUnformatted(o);
@@ -199,8 +283,55 @@ void input_icon_set(const char *app_id, const char *icon)
     cJSON_Delete(o);
     if (S.cc.open && S.cc.list == 2) cc_list_texts();
     net_get_json("/api/control", TAG_CONTROL, 1, 0);
+}
+
+void input_icon_set(const char *app_id, const char *icon)
+{
+    if (!app_id || !*app_id) return;
+    int from_opts = S.sheet.open && S.sheet.parent == PAGE_INPUT_OPTS;
+    input_icon_save(app_id, icon);
     if (from_opts) sheet_dismiss();
     else input_icons_sheet();
+}
+
+void input_icon_toggle(const char *app_id, const char *key)
+{
+    if (!app_id || !*app_id || !key || !*key) return;
+    if (!strcmp(key, "default")) {
+        input_icon_save(app_id, "default");
+        input_icon_picker(app_id);
+        return;
+    }
+    char keys[MAX_ROW_ICONS][24];
+    int n = input_icon_split(input_icon_for(app_id), keys);
+    int found = -1;
+    for (int i = 0; i < n; i++) if (!strcmp(keys[i], key)) { found = i; break; }
+    if (found >= 0) {
+        for (int j = found; j + 1 < n; j++) memcpy(keys[j], keys[j + 1], 24);
+        n--;
+    } else {
+        if (n >= MAX_ROW_ICONS) {
+            toast(T("Up to 4 icons per input"), 2500);
+            return;
+        }
+        int valid = 0;
+        for (int d = 1; d < N_INPUT_ICONS; d++)
+            if (!strcmp(INPUT_ICON_DEFS[d].key, key)) { valid = 1; break; }
+        if (!valid) return;
+        snprintf(keys[n++], 24, "%s", key);
+    }
+    char joined[64] = "";
+    if (n <= 0) {
+        snprintf(joined, sizeof joined, "default");
+    } else {
+        size_t pos = 0;
+        for (int i = 0; i < n; i++) {
+            int w = snprintf(joined + pos, sizeof joined - pos, "%s%s", i ? "," : "", keys[i]);
+            if (w > 0) pos += (size_t)w < sizeof joined - pos ? (size_t)w : sizeof joined - pos - 1;
+        }
+    }
+    input_icon_save(app_id, joined);
+    input_icon_picker(app_id);
 }
 
 /* A list control's list (Picture's modes, the inputs) opens in the Control Center's place, like
@@ -219,6 +350,9 @@ void cc_list_texts(void)
                                    &S.cc.lth); /* (in the grid's place, as far from its ends as a row's words) */
     S.cc.list_n = S.cc.list == 1 ? S.cc.nmodes : S.cc.ninputs;
     if (S.cc.list_n > 24) S.cc.list_n = 24;
+    int max_icons = inputs ? cc_inputs_max_icons() : 1;
+    int icon_w = max_icons > 1 ? max_icons * 26 + (max_icons - 1) * 6 : 28;
+    int icon_gap = max_icons > 1 ? 14 : 12;
     for (int i = 0; i < 24; i++) {
         tex_free(&S.cc.list_row[i]);
         tex_free(&S.cc.list_val[i]);
@@ -226,12 +360,12 @@ void cc_list_texts(void)
         const char *name = S.cc.list == 1 ? S.cc.modes[i].name : S.cc.inputs[i].name;
         int tick = S.cc.list == 1 ? i == S.cc.mode : S.cc.inputs[i].active;
         const char *val = tick ? "\xE2\x9C\x93" : S.cc.list == 1 || S.cc.inputs[i].plugged ? "" : T("Nothing Connected");
-        int room = lw - 28 - 2 * 24 - (inputs ? 44 : 0) - (inputs ? 22 : 0);
+        int room = lw - 28 - (inputs ? 22 + icon_w + icon_gap : 24) - 24 - (inputs ? 22 : 0);
         if (val[0]) {
             S.cc.list_val[i] = text_render(S.f_medium, tick ? row_px : det_px, val, 240, &S.cc.lvw[i], &S.cc.lvh[i]);
             room -= S.cc.lvw[i] + 16;
         }
-        int max_row = inputs ? lw - 120 : 300;
+        int max_row = inputs ? room : 300;
         S.cc.list_row[i] = text_render(S.f_medium, row_px, name, room < max_row ? room : max_row, &S.cc.lrw[i], &S.cc.lrh[i]);
     }
 }
@@ -390,6 +524,10 @@ void draw_cc_list(float a, float in)
     cc_panel(x, y, w, h, 34, 0, a);
     Uint8 al = (Uint8)(255 * a);
     draw_text(S.cc.list_title, S.cc.ltw, S.cc.lth, x + (w - S.cc.ltw) / 2, y + (head - S.cc.lth) / 2 + 3, al);
+    int max_icons = inputs ? cc_inputs_max_icons() : 1;
+    float icon_sz = max_icons > 1 ? 26.0f : 28.0f, icon_gap = 6.0f, text_gap = max_icons > 1 ? 14.0f : 12.0f;
+    float icon_col_w = max_icons > 1 ? max_icons * icon_sz + (max_icons - 1) * icon_gap : icon_sz;
+    float in_text_x = x + 14.0f + 22.0f + icon_col_w + text_gap;
     for (int r = 0; r < rows; r++) {
         int i = S.cc.list_first + r;
         if (i >= S.cc.list_n) break;
@@ -406,19 +544,28 @@ void draw_cc_list(float a, float in)
         float text_x = rx + 24;
         if (inputs) {
             const char *ikey = S.cc.inputs[i].icon[0] ? S.cc.inputs[i].icon : input_icon_for(S.cc.inputs[i].app);
-            int is_color = 0;
-            Tex *gx = input_icon_tex(ikey, &is_color);
-            if (!gx) {
+            char keys[MAX_ROW_ICONS][24];
+            int nk = input_icon_split(ikey, keys);
+            text_x = in_text_x;
+            float icons_end = text_x - text_gap;
+            if (nk > 0) {
+                float ix = icons_end - nk * icon_sz - (nk - 1) * icon_gap;
+                for (int k = 0; k < nk; k++) {
+                    int is_color = 0;
+                    Tex *gx = input_icon_tex(keys[k], &is_color);
+                    if (gx) {
+                        if (is_color) r_image(gx, ix, ry + (rh - icon_sz) / 2.0f, icon_sz, icon_sz, 255, 255, 255, al, 0);
+                        else r_image(gx, ix, ry + (rh - icon_sz) / 2.0f, icon_sz, icon_sz, c, c, c,
+                                     (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
+                    }
+                    ix += icon_sz + icon_gap;
+                }
+            } else {
                 int ic = !strcmp(S.cc.inputs[i].app, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT;
-                gx = cc_glyph(ic, 0);
+                Tex *gx = cc_glyph(ic, 0);
+                if (gx) r_image(gx, icons_end - icon_sz, ry + (rh - icon_sz) / 2.0f, icon_sz, icon_sz, c, c, c,
+                                (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
             }
-            float is = 28.0f;
-            if (gx) {
-                if (is_color) r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, 255, 255, 255, al, 0);
-                else r_image(gx, rx + 22, ry + (rh - is) / 2.0f, is, is, c, c, c,
-                             (Uint8)((f || S.cc.inputs[i].plugged ? ra : TEXT_SECONDARY * al / 255)), 0);
-            }
-            text_x = rx + 62;
         }
         r_image(S.cc.list_row[i], text_x, ry + (rh - S.cc.lrh[i]) / 2, S.cc.lrw[i], S.cc.lrh[i], c, c, c, ra, 0);
         float right_x = rx + rw - 24;

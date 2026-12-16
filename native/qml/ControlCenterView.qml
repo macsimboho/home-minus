@@ -90,6 +90,7 @@ FocusScope {
     property bool listOnly: false  // opened by the Input key on the inputs alone: Back closes it (cc.c: list_only)
     property int listIndex: 0
     property var listItems: []
+    property int listMaxIcons: 1
     property bool closing: false
     property bool opening: true    // its first second: controls are put in place, not moved there; ones placed later pop in
     property string problem: ""    // a control that didn't work, or one with no room, says why under the grid
@@ -574,13 +575,27 @@ FocusScope {
             for (i = 0; i < modes.length; i++)
                 items.push({ id: modes[i].id, label: modes[i].label, detail: "", ticked: modes[i].id === p.mode });
         } else {
-            var inputs = cc.inputs || [];
-            for (i = 0; i < inputs.length; i++) // named as Home+ names them: "Soundbar · PS5"
+            var inputs = cc.inputs || [], maxIc = 1, j;
+            var known = { "xbox": 1, "xbox-series": 1, "ps-white": 0, "ps-color": 1, "ps3": 1, "ps4": 1, "ps5": 1, "switch": 1, "wii": 1, "wiiu": 1, "consoles": 1 };
+            for (i = 0; i < inputs.length; i++) { // named as Home+ names them: "Soundbar · PS5"
+                var raw = (inputs[i].icon && inputs[i].icon !== "default") ? String(inputs[i].icon).split(",") : [];
+                var rowIcons = [], seen = {};
+                for (j = 0; j < raw.length && rowIcons.length < 4; j++) {
+                    var k = raw[j].replace(/^\s+|\s+$/g, "");
+                    if (k && known.hasOwnProperty(k) && !seen[k]) {
+                        seen[k] = true;
+                        rowIcons.push({ file: "in-" + k, color: !!known[k] });
+                    }
+                }
+                if (rowIcons.length > maxIc) maxIc = rowIcons.length;
+                if (!rowIcons.length)
+                    rowIcons.push({ file: inputs[i].appId === "com.webos.app.livetv" ? "tv" : "input", color: false });
                 items.push({ id: inputs[i].appId, label: inputs[i].device ? inputs[i].label + " · " + inputs[i].device : inputs[i].label,
-                             icon: (inputs[i].icon && inputs[i].icon !== "default") ? ("in-" + inputs[i].icon) : (inputs[i].appId === "com.webos.app.livetv" ? "tv" : "input"),
-                             iconColor: inputs[i].icon === "ps-color",
+                             icons: rowIcons,
                              plugged: !!inputs[i].plugged,
                              detail: inputs[i].plugged ? "" : tr("Nothing Connected"), ticked: !!inputs[i].active });
+            }
+            listMaxIcons = maxIc;
         }
         listItems = items;
         listIndex = 0;
@@ -1234,6 +1249,12 @@ FocusScope {
         readonly property int head: isInputs ? view.inListHead : view.listHead
         readonly property int rowPx: isInputs ? view.inListPx : view.listPx
         readonly property int detPx: isInputs ? view.inDetailPx : view.detailPx
+        readonly property int maxIcons: isInputs ? view.listMaxIcons : 1
+        readonly property real iconSz: maxIcons > 1 ? 26 : 28
+        readonly property real iconGap: 6
+        readonly property real textGap: maxIcons > 1 ? 14 : 12
+        readonly property real iconColW: maxIcons > 1 ? (maxIcons * iconSz + (maxIcons - 1) * iconGap) : iconSz
+        readonly property real inLabelX: 22 + iconColW + textGap
         readonly property int shown: Math.min(view.listItems.length, 8)
         readonly property int first: Math.max(0, Math.min(view.listIndex - 4, view.listItems.length - shown))
         readonly property real panelW: isInputs ? view.inListW : view.gridW
@@ -1278,26 +1299,34 @@ FocusScope {
                     radius: height / 2
                     color: parent.f ? view.white : (list.isInputs ? Qt.rgba(1, 1, 1, 14 / 255) : "transparent")
                 }
-                Image {
-                    id: rowIcon
-                    visible: list.isInputs
-                    x: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 28; height: 28
-                    source: "glyphs/" + (parent.it.icon || "input") + ".png"
-                    sourceSize: Qt.size(64, 64)
-                    opacity: (parent.f && !parent.it.iconColor) ? 0 : (parent.it.iconColor ? 1 : (parent.it.plugged ? view.textStatic / 255 : view.textSecondary / 255))
-                }
-                Tint {
-                    anchors.fill: rowIcon
-                    visible: list.isInputs && parent.f && !parent.it.iconColor
-                    src: rowIcon
-                    color: view.ink
+                Repeater {
+                    model: list.isInputs ? (parent.it.icons || []).length : 0
+                    delegate: Item {
+                        property var rowItem: parent
+                        property var ic: (rowItem.it.icons || [])[index] || ({ file: "input", color: false })
+                        property int cnt: (rowItem.it.icons || []).length
+                        x: (list.inLabelX - list.textGap) - (cnt - index) * list.iconSz - (cnt - 1 - index) * list.iconGap
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: list.iconSz; height: list.iconSz
+                        Image {
+                            id: rowIcon
+                            anchors.fill: parent
+                            source: "glyphs/" + parent.ic.file + ".png"
+                            sourceSize: Qt.size(64, 64)
+                            opacity: (rowItem.f && !parent.ic.color) ? 0 : (parent.ic.color ? 1 : (rowItem.it.plugged ? view.textStatic / 255 : view.textSecondary / 255))
+                        }
+                        Tint {
+                            anchors.fill: rowIcon
+                            visible: rowItem.f && !parent.ic.color
+                            src: rowIcon
+                            color: view.ink
+                        }
+                    }
                 }
                 Text {
-                    x: list.isInputs ? 62 : 24
+                    x: list.isInputs ? list.inLabelX : 24
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(list.isInputs ? list.width - 148 : 300, parent.width - x - (detail.visible ? detail.width + 16 : 24) - (signalDot.visible ? 22 : 0))
+                    width: Math.min(list.isInputs ? Math.max(80, parent.width - x - (detail.visible ? detail.width + 16 : 24) - (signalDot.visible ? 22 : 0)) : 300, parent.width - x - (detail.visible ? detail.width + 16 : 24) - (signalDot.visible ? 22 : 0))
                     text: parent.it.label || ""
                     color: parent.f ? view.ink : "white"
                     opacity: parent.f ? 1 : view.textStatic / 255

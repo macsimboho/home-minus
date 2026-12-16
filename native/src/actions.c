@@ -162,7 +162,7 @@ void run_action(Action act, int arg, const char *id)
         char body[48];
         snprintf(body, sizeof body, "{\"youtubeFeed\":\"%s\"}", FKEYS[nxt]);
         net_post("/api/prefs", body, TAG_PREFS);
-        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_YOUTUBE, S.sheet.parent_index);
+        settings_page(PAGE_YOUTUBE, S.sheet.parent_index);
         break;
     }
     case ACT_YT_FALLBACK:
@@ -413,10 +413,10 @@ void run_action(Action act, int arg, const char *id)
         net_post("/api/youtube/disconnect", "{}", 0);
         S.youtube_connected = 0;
         toast(T("YouTube disconnected"), 3000);
-        if (S.at_page == PAGE_CONFIRM) settings_page(PAGE_ACCOUNTS, S.at_parent_index);
+        if (S.at_page == PAGE_CONFIRM) settings_page(S.sheet.parent ? S.sheet.parent : PAGE_ACCOUNTS, S.at_parent_index);
         else settings_again();
         break;
-    case ACT_ACCOUNT_ASK: { /* signing out (unpairing) asks first; Cancel and Back go back to Accounts */
+    case ACT_ACCOUNT_ASK: { /* signing out (unpairing) asks first; Cancel and Back go back */
         char title[120];
         int origin = arg == ACCOUNT_STREMIO_ORIGIN;
         if (origin) text_fmt(title, sizeof title, T("Unpair Stremio Origin?"));
@@ -428,10 +428,11 @@ void run_action(Action act, int arg, const char *id)
         if (origin) sheet_add(T("Unpair"), ACT_SO_FORGET, arg, 1);
         else sheet_add(T("Sign Out"), arg == ACCOUNT_YOUTUBE ? ACT_YOUTUBE_UNLINK : arg == SRC_COUNT ? ACT_TRAKT_UNLINK : ACT_MEDIA_UNLINK, arg, 1);
         sheet_add(T("Cancel"), ACT_UP, 0, 0);
+        int from_yt = S.at_page == PAGE_YOUTUBE;
         S.sheet.index = 1; /* Cancel first, so a stray OK keeps the sign-in */
         S.sheet.page = PAGE_CONFIRM;
-        S.sheet.parent = PAGE_ACCOUNTS;
-        S.sheet.parent_index = S.at_index;
+        S.sheet.parent = from_yt ? PAGE_YOUTUBE : PAGE_ACCOUNTS;
+        S.sheet.parent_index = from_yt ? 0 : S.at_index;
         break;
     }
     case ACT_UP:
@@ -818,14 +819,12 @@ void run_action(Action act, int arg, const char *id)
         break;
     case ACT_INPUT_ICONS:
         input_icons_sheet();
-        S.sheet.parent = S.at_page ? S.at_page : PAGE_CC;
-        S.sheet.parent_index = S.at_index;
         break;
     case ACT_INPUT_ICON_PICK:
         input_icon_picker(id);
         break;
     case ACT_INPUT_ICON_SET:
-        input_icon_set(S.edit_input_id, id);
+        input_icon_toggle(S.edit_input_id, id);
         break;
     case ACT_APP_RENAME:
         if (id && id[0]) {

@@ -171,15 +171,19 @@ static const char *yt_feed_label(int feed)
     return T(F[(feed >= 0 && feed < 4) ? feed : 0]);
 }
 
+static int yt_accounts_index = 0;
+
 void youtube_sheet(int index)
 {
-    int p = S.sheet.split && !S.sheet.side ? PAGE_ACCOUNTS : (S.sheet.parent ? S.sheet.parent : PAGE_ACCOUNTS);
-    int pi = S.sheet.split && !S.sheet.side ? S.sheet.index : S.sheet.parent_index;
+    if (S.sheet.split && !S.sheet.side)
+        yt_accounts_index = S.sheet.index;
+    else if (S.sheet.page == PAGE_ACCOUNTS)
+        yt_accounts_index = S.sheet.index;
     sheet_open("YouTube");
     S.sheet.wide = 1;
     S.sheet.page = PAGE_YOUTUBE;
-    S.sheet.parent = p;
-    S.sheet.parent_index = pi;
+    S.sheet.parent = PAGE_ACCOUNTS;
+    S.sheet.parent_index = yt_accounts_index;
     if (S.youtube_connected)
         sheet_add(T("Sign Out"), ACT_ACCOUNT_ASK, ACCOUNT_YOUTUBE, 1);
     else
@@ -208,6 +212,11 @@ void settings_page(int page, int index)
     }
     if (page == PAGE_YOUTUBE) {
         youtube_sheet(index);
+        return;
+    }
+    if (page == PAGE_INPUT_ICONS) {
+        input_icons_sheet();
+        if (index >= 0 && index < S.sheet.n) S.sheet.index = index;
         return;
     }
     char v[96], v2[96];

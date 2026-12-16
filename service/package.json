@@ -1,6 +1,6 @@
 {
   "name": "com.github.macsimboho.homemax.service",
-  "version": "0.38.4",
+  "version": "0.38.5",
   "description": "Home Max helper service: app list/launch and Continue Watching",
   "license": "MIT",
   "main": "service.js"

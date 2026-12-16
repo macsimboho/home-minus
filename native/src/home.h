@@ -286,6 +286,7 @@ typedef struct {
     int keypad;  /* the code sheet's digits, a row of keys: Left and Right pick one, OK types it (origin.c) */
     int kb_row;  /* search on-screen keyboard row (1..3) */
     int disabled; /* locked until an account is connected */
+    char preview_icon[24]; /* optional icon preview drawn on the left of the row */
 } SheetItem;
 
 typedef struct {
@@ -389,7 +390,7 @@ typedef struct {
     char kb_title[96], kb_text[96], kb_done_id[ID_LEN];
     Action kb_done_act;
     int kb_done_arg;
-    struct { char id[ID_LEN], icon[24]; } input_icons[12];
+    struct { char id[ID_LEN], icon[64]; } input_icons[12];
     int ninput_icons;
     struct { char id[ID_LEN], name[ID_LEN]; } input_labels[12];
     int ninput_labels;
@@ -560,7 +561,7 @@ typedef struct {
         int ncat;
         int auto_close_s, auto_close_ready;  /* auto-close seconds: 0 off, >0 seconds (default 60) */
         Uint32 idle_at;                      /* last user input while Control Center is open */
-        struct { char app[ID_LEN], name[120], icon[24]; int plugged, active; } inputs[12];
+        struct { char app[ID_LEN], name[120], icon[64]; int plugged, active; } inputs[12];
         struct { char id[32], name[96]; } modes[24]; /* the picture modes this input offers now */
         int nmodes, mode, marquee;   /* mode: the one on (-1 unknown); marquee: a long value is scrolling */
         Uint32 focus_at;             /* when the focused control got focus: its long value scrolls from then */
@@ -893,6 +894,7 @@ const char *input_icon_label(const char *icon);
 void input_icons_sheet(void);
 void input_icon_picker(const char *app_id);
 void input_icon_set(const char *app_id, const char *icon);
+void input_icon_toggle(const char *app_id, const char *key);
 void input_opts_sheet(int idx);
 void input_label_set(const char *app_id, const char *name);
 

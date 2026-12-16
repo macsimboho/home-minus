@@ -25,6 +25,7 @@ void sheet_close(void)
         tex_free(&S.sheet.it[i].val);
         tex_free(&S.sheet.it[i].desc);
         S.sheet.it[i].chevron = S.sheet.it[i].check = S.sheet.it[i].toggle = S.sheet.it[i].on = S.sheet.it[i].swatches = S.sheet.it[i].keypad = S.sheet.it[i].kb_row = 0;
+        S.sheet.it[i].preview_icon[0] = 0;
     }
     S.sheet.open = 0;
     S.sheet.n = 0;
@@ -73,6 +74,7 @@ void sheet_add_w(const char *label, Action act, int arg, int destructive, int ma
     it->arg = arg;
     it->destructive = destructive;
     it->id[0] = 0; /* (sheet_add_app's, or none: not the last sheet's) */
+    it->preview_icon[0] = 0;
     it->tex = text_render(S.f_medium, SHEET_BUTTON_PX, label, max_w, &it->w, &it->h);
 }
 
@@ -148,7 +150,8 @@ int sheet_footer(void)
     int k = 0;
     while (k < S.sheet.n) {
         Action a = S.sheet.it[S.sheet.n - 1 - k].act;
-        if (a != ACT_CANCEL && a != ACT_UNHIDE_ALL && a != ACT_LANGUAGE_REPORT) break;
+        if (a != ACT_CANCEL && a != ACT_UNHIDE_ALL && a != ACT_LANGUAGE_REPORT &&
+            !(a == ACT_UP && S.sheet.page == PAGE_CHOICE)) break;
         k++;
     }
     return k;
@@ -203,7 +206,8 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
     }
     /* Settings rows (a value or a page): label on the left, value and › on the right */
     int row = it->val || it->chevron || it->swatches || it->desc || it->toggle;
-    float tx = row ? bx + 36 : bx + (bw - it->w) / 2, ty = y + (BH - it->h) / 2;
+    int has_preview = it->preview_icon[0] != 0;
+    float tx = (row || has_preview) ? bx + (has_preview ? 86.0f : 36.0f) : bx + (bw - it->w) / 2, ty = y + (BH - it->h) / 2;
     if (it->desc) ty = y + (BH - it->h - it->dh) / 2; /* the name, and its line under it */
     Uint8 lr, lg, lb, la;
     if (focused) { /* tvOS: the focused button turns opaque white with a dark label */
@@ -219,6 +223,17 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
     }
     if (it->destructive) lr = RED[!!focused][0], lg = RED[!!focused][1], lb = RED[!!focused][2];
     if (it->disabled) la = (Uint8)(la * 0.42f);
+    if (has_preview) {
+        int is_color = 0;
+        Tex *px = input_icon_tex(it->preview_icon, &is_color);
+        if (!px && !strcmp(it->preview_icon, "default"))
+            px = cc_glyph(!strcmp(S.edit_input_id, "com.webos.app.livetv") ? ICON_TV : ICON_INPUT, 0);
+        if (px) {
+            float ps = 32.0f;
+            if (is_color) r_image(px, bx + 36.0f, y + (BH - ps) / 2.0f, ps, ps, 255, 255, 255, la, 0);
+            else r_image(px, bx + 36.0f, y + (BH - ps) / 2.0f, ps, ps, lr, lg, lb, la, 0);
+        }
+    }
     r_image(it->tex, tx, ty, (float)it->w, (float)it->h, lr, lg, lb, la, 0);
     if (it->desc) {
         Uint8 c = focused ? 88 : 255;
