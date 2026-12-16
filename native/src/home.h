@@ -252,7 +252,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_INPUT_ICONS, ACT_INPUT_ICON_PICK, ACT_INPUT_ICON_SET,
                ACT_APP_RENAME, ACT_APP_RESET_NAME, ACT_FOLDER_RENAME_CUSTOM, ACT_CHOICE_PICK,
                ACT_YOUTUBE_SHEET, ACT_YT_FEED, ACT_YT_FALLBACK, ACT_CC_AUTOCLOSE,
-               ACT_DEPS_INSTALL, ACT_DEPS_PROMPT, ACT_INPUT_RENAME, ACT_INPUT_RENAME_RESET, ACT_KB_SHOW_VKB, ACT_LG_KEYBOARD } Action;
+               ACT_DEPS_INSTALL, ACT_DEPS_PROMPT, ACT_INPUT_RENAME, ACT_INPUT_RENAME_RESET, ACT_KB_SHOW_VKB, ACT_LG_KEYBOARD, ACT_INPUT_DEVICE_INFO } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
@@ -395,7 +395,7 @@ typedef struct {
     struct { char id[ID_LEN], name[ID_LEN]; } input_labels[12];
     int ninput_labels;
     char edit_input_id[ID_LEN];
-    int lg_keyboard;
+    int lg_keyboard, input_device_off;
     int dep_input_hook, dep_home_chooser, deps_installing;
     char deps_current[64], deps_error[160];
     Uint32 deps_poll;

@@ -347,6 +347,8 @@ void settings_page(int page, int index)
                 T("Close Control Center after inactivity."));
         }
         row(T("Input Icons"), "", ACT_INPUT_ICONS, 0, 1, T("Assign console or TV icons to each input."));
+        toggle_row(T("Show Input Device Info"), !S.input_device_off, ACT_INPUT_DEVICE_INFO, 0,
+            T("Show detected device name after a dot in Inputs."));
         row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
     case PAGE_GENERAL: {

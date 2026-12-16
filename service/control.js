@@ -161,12 +161,23 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     const prefs = readConfig().prefs || {};
     const iconsMap = (prefs.inputIcons && typeof prefs.inputIcons === 'object') ? prefs.inputIcons : {};
     const labelsMap = (prefs.inputLabels && typeof prefs.inputLabels === 'object') ? prefs.inputLabels : {};
+    const showDevice = prefs.inputDeviceInfo !== false;
     const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => {
       const rawLabel = d.label || d.id;
       const custom = typeof labelsMap[d.appId] === 'string' && labelsMap[d.appId].trim() ? labelsMap[d.appId].trim() : '';
+      const label = custom || rawLabel;
+      let device = '';
+      if (showDevice) {
+        const cand = d.spdProductDescription || (custom && rawLabel !== custom ? rawLabel : '');
+        const cl = label.trim().toLowerCase();
+        const cd = cand ? String(cand).trim().toLowerCase() : '';
+        if (cd && cd !== cl && !(custom && (cd.indexOf(cl) === 0 || cl.indexOf(cd) === 0))) {
+          device = String(cand).trim();
+        }
+      }
       return {
-        appId: d.appId, label: custom || rawLabel,
-        device: d.spdProductDescription || (custom && rawLabel !== custom ? rawLabel : ''),
+        appId: d.appId, label,
+        device,
         plugged: !!d.hdmiPlugIn,
         active: d.appId === frontApp,
         icon: typeof iconsMap[d.appId] === 'string' && iconsMap[d.appId] ? iconsMap[d.appId] : 'default'
@@ -176,9 +187,10 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       const liveRaw = tr('TV');
       const liveCustom = typeof labelsMap['com.webos.app.livetv'] === 'string' && labelsMap['com.webos.app.livetv'].trim()
         ? labelsMap['com.webos.app.livetv'].trim() : '';
+      const liveLabel = liveCustom || liveRaw;
       list.push({
-        appId: 'com.webos.app.livetv', label: liveCustom || liveRaw,
-        device: liveCustom && liveCustom !== liveRaw ? liveRaw : '',
+        appId: 'com.webos.app.livetv', label: liveLabel,
+        device: (showDevice && liveCustom && liveCustom.toLowerCase() !== liveRaw.toLowerCase()) ? liveRaw : '',
         plugged: true,
         active: frontApp === 'com.webos.app.livetv',
         icon: typeof iconsMap['com.webos.app.livetv'] === 'string' && iconsMap['com.webos.app.livetv'] ? iconsMap['com.webos.app.livetv'] : 'default'

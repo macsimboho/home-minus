@@ -817,6 +817,12 @@ void run_action(Action act, int arg, const char *id)
     case ACT_INPUT_RENAME_RESET:
         input_label_set(id, "");
         break;
+    case ACT_INPUT_DEVICE_INFO:
+        S.input_device_off = !S.input_device_off;
+        net_post("/api/prefs", S.input_device_off ? "{\"inputDeviceInfo\":false}" : "{\"inputDeviceInfo\":true}", TAG_PREFS);
+        net_get_json("/api/control", TAG_CONTROL, 1, 0);
+        toggle_row_set(!S.input_device_off);
+        break;
     case ACT_INPUT_ICONS:
         input_icons_sheet();
         break;

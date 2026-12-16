@@ -383,6 +383,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         },
         AUTO_CLOSE.map((sec) => ({ opt: String(sec), label: autoCloseLabel(sec) }))));
       ccRows.push(inHome('inputIcons', tr('Input Icons'), '', tr('Assign console or TV icons to each input.'), 'controlCenter'));
+      ccRows.push(onOff('inputDeviceInfo', tr('Show Input Device Info'), p.inputDeviceInfo !== false,
+        tr('Show detected device name after a dot in Inputs.'), 'inputDeviceInfo'));
       ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }
     list.push({

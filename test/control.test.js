@@ -237,8 +237,44 @@ test('control: custom input labels and multi-icons pass through cleanly', async 
   const tv = list.find((i) => i.appId === 'com.webos.app.livetv');
   assert.equal(h2.label, 'PlayStation 5');
   assert.equal(h2.icon, 'xbox-white,xbox-og,xbox-series,ps5');
+  assert.equal(h2.device, 'PS5');
   assert.equal(tv.label, 'Antenna');
   assert.equal(tv.icon, 'default');
+  assert.equal(tv.device, 'TV');
+});
+
+test('control: inputDeviceInfo hides device names and avoids Xbox.Xbox / PS4 duplicate suffixes', async () => {
+  const { control: offCtrl } = fakeTv({
+    readConfig: () => ({
+      prefs: {
+        inputDeviceInfo: false,
+        inputLabels: { 'com.webos.app.hdmi2': 'PS5', 'com.webos.app.livetv': 'Antenna' }
+      }
+    })
+  });
+  const offList = (await offCtrl.state()).inputs;
+  assert.equal(offList.find((i) => i.appId === 'com.webos.app.hdmi2').device, '');
+  assert.equal(offList.find((i) => i.appId === 'com.webos.app.livetv').device, '');
+
+  const dupCtrl = createControl({
+    log: () => {},
+    readConfig: () => ({ prefs: { inputLabels: { 'com.webos.app.hdmi1': 'Xbox', 'com.webos.app.hdmi2': 'PS5' } } }),
+    luna: async (uri) => {
+      if (uri.endsWith('/getAllInputStatus')) {
+        return {
+          returnValue: true,
+          devices: [
+            { id: 'HDMI_1', appId: 'com.webos.app.hdmi1', label: 'Xbox', spdProductDescription: 'Xbox', hdmiPlugIn: true },
+            { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', label: 'PS5 ігрова консоль', spdProductDescription: '', hdmiPlugIn: true }
+          ]
+        };
+      }
+      return { returnValue: true };
+    }
+  });
+  const dupList = (await dupCtrl.state()).inputs;
+  assert.equal(dupList.find((i) => i.appId === 'com.webos.app.hdmi1').device, '');
+  assert.equal(dupList.find((i) => i.appId === 'com.webos.app.hdmi2').device, '');
 });
 
 test('control: the list is saved, read back, and reset', async () => {

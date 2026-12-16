@@ -244,6 +244,7 @@ int handle_result(Result *r)
             S.bg_epg_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgEpg"));
             S.bg_iot_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgIot"));
             S.lg_keyboard = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "lgKeyboard"));
+            S.input_device_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "inputDeviceInfo"));
             int vivid = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "calmColours"));
             if (vivid != S.vivid_covers) { /* (changed in Settings over another app: covers are made from the icons) */
                 S.vivid_covers = vivid;
