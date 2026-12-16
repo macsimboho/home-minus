@@ -757,14 +757,13 @@ void cc_draw_preview(float x, float y, float w, const char *hl_id, int hl_size, 
     if (S.cc.n <= 0 || ca < 2) return;
     unsigned char used[CC_ROWS][4];
     memset(used, 0, sizeof used);
-    int units[MAX_CC], wc[MAX_CC], hc[MAX_CC], row[MAX_CC], col[MAX_CC], icon[MAX_CC], on[MAX_CC], avail[MAX_CC], hl[MAX_CC];
+    int wc[MAX_CC], hc[MAX_CC], row[MAX_CC], col[MAX_CC], icon[MAX_CC], on[MAX_CC], avail[MAX_CC], hl[MAX_CC];
     int overflow = 0, max_r = 1;
     int n = S.cc.n < MAX_CC ? S.cc.n : MAX_CC;
     for (int i = 0; i < n; i++) {
         const CCItem *c = &S.cc.it[i];
         int match = hl_id && hl_id[0] && !strcmp(c->id, hl_id);
         int sz = match && hl_size > 0 ? hl_size : c->units;
-        units[i] = sz;
         wc[i] = (sz == CCSZ_WIDE || sz == CCSZ_LARGE) ? 2 : 1;
         hc[i] = (sz == CCSZ_TALL || sz == CCSZ_LARGE) ? 2 : 1;
         icon[i] = c->icon;

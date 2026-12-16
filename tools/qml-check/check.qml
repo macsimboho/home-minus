@@ -74,13 +74,12 @@ Item {
             v.move(0, 1); v.move(0, 1); v.move(-1, 0);
             break;
         case 2:
-            v.longPress(); expect(v.editing && v.picked === 1, "holding OK enters edit mode and picks focused tile");
-            v.back(); v.back(); expect(!v.editing, "Back puts down and exits editing");
             v.openList(1); expect(v.listKind === 1 && v.listItems.length === 2, "the Picture list");
             v.back(); expect(v.listKind === 0, "Back closes the list");
             break;
         case 3:
-            v.longPress(); expect(v.editing && v.picked === 1, "editing and Wi-Fi picked");
+            v.focusIndex = 1;
+            v.longPress(); expect(v.editing && v.picked === 1, "holding OK enters edit mode and picks Wi-Fi");
             v.move(0, 1); expect(v.picked === 2, "Down moves it");
             v.ok(); expect(v.picked === -1, "OK puts it down, and saves");
             // before that save is answered (the mock takes 600 ms), it's picked up and moved again
@@ -440,7 +439,7 @@ Item {
         case 78:
             expect(w.exited, "closed");
             // another language: the service sends the panel its own words with the launch (service.js: overlayWords)
-            relaunch({ words: { "Control Center": "Kontrollzentrum", "Edit Controls": "Steuerelemente bearbeiten", "Cancel": "Abbrechen",
+            relaunch({ words: { "Remove": "Entfernen", "Cancel": "Abbrechen",
                                 "No room for %s": "Für %1$s ist kein Platz", "%s is off": "%1$s ist zu 100 %% aus, %1$s!", "AM": "vorm.", "PM": "nachm.",
                                 "OK or → opens  ·  Back closes Settings": "OK oder → öffnet  ·  Zurück schließt die Einstellungen" } });
             break;
@@ -450,10 +449,10 @@ Item {
             expect(v.tr("No room for %s", "Sound $& Mode") === "Für Sound $& Mode ist kein Platz", "a name fills the placeholder, as it is: " + v.tr("No room for %s", "Sound $& Mode"));
             expect(v.tr("%s is off", "HDMI 1") === "HDMI 1 ist zu 100 % aus, HDMI 1!", "each time the translation has it, and a %% is a percent sign: " + v.tr("%s is off", "HDMI 1"));
             expect(/^\d{1,2}:\d\d (vorm\.|nachm\.)$/.test(v.clockText()), "the clock says AM and PM in the language: " + v.clockText());
-            v.longPress();
-            expect(!!v.sheet && v.sheet.title === "Kontrollzentrum" && v.sheet.items.map(function (i) { return i.label; }).join() === "Steuerelemente bearbeiten,Abbrechen",
+            v.longPress(); v.ok(); v.longPress();
+            expect(!!v.sheet && v.sheet.items.map(function (i) { return i.label; }).join() === "Entfernen,Abbrechen",
                    "a sheet is in the language: " + (v.sheet ? v.sheet.title : "none"));
-            v.back();
+            v.back(); v.back(); v.back();
             v.openSettings("");
             break;
         case 80:

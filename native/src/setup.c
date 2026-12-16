@@ -1,5 +1,6 @@
 /* Home+ native: first run: the service has to be running and elevated (root) before Home+ can list apps. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "home.h"

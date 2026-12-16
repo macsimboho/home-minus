@@ -1592,6 +1592,8 @@ void kb_open_text(const char *title, const char *initial, Action done_act, int d
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
 }
 
+static char *kb_active_buf(size_t *cap);
+
 void kb_text_append(const char *utf8)
 {
     if (!utf8 || !utf8[0] || !S.sheet.open || (S.sheet.page != PAGE_SEARCH_KB && S.sheet.page != PAGE_KB_INPUT)) return;
