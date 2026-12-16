@@ -9,6 +9,8 @@ const os = require('os');
 const path = require('path');
 
 const createDeps = require('../service/deps');
+const { mkdirSync } = require('../service/mkdir');
+const { rmSync } = require('../service/remove');
 
 test('deps: reports missing vs installed packages from appsDir', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homemax-deps-'));
@@ -18,19 +20,19 @@ test('deps: reports missing vs installed packages from appsDir', () => {
     assert.deepEqual({ inputHook: st.inputHook, homeChooser: st.homeChooser, missing: st.missing },
       { inputHook: false, homeChooser: false, missing: true });
 
-    fs.mkdirSync(path.join(dir, 'org.webosbrew.homechooser'), { recursive: true });
+    mkdirSync(path.join(dir, 'org.webosbrew.homechooser'));
     fs.writeFileSync(path.join(dir, 'org.webosbrew.homechooser', 'appinfo.json'), '{}');
     st = deps.status();
     assert.deepEqual({ inputHook: st.inputHook, homeChooser: st.homeChooser, missing: st.missing },
       { inputHook: false, homeChooser: true, missing: true });
 
-    fs.mkdirSync(path.join(dir, 'org.webosbrew.inputhook'), { recursive: true });
+    mkdirSync(path.join(dir, 'org.webosbrew.inputhook'));
     fs.writeFileSync(path.join(dir, 'org.webosbrew.inputhook', 'appinfo.json'), '{}');
     st = deps.status();
     assert.deepEqual({ inputHook: st.inputHook, homeChooser: st.homeChooser, missing: st.missing },
       { inputHook: true, homeChooser: true, missing: false });
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -59,7 +61,7 @@ test('deps: installs missing add-ons from Homebrew Channel repository feed', asy
       luna: async (uri, params) => {
         calls.push({ uri, params });
         const id = params.ipkUrl.includes('hc.ipk') ? 'org.webosbrew.homechooser' : 'org.webosbrew.inputhook';
-        fs.mkdirSync(path.join(dir, id), { recursive: true });
+        mkdirSync(path.join(dir, id));
         fs.writeFileSync(path.join(dir, id, 'appinfo.json'), '{}');
         return { returnValue: true };
       }
@@ -81,6 +83,6 @@ test('deps: installs missing add-ons from Homebrew Channel repository feed', asy
     srv.close();
     if (prevRepo === undefined) delete process.env.HOMEPLUS_REPO_URL;
     else process.env.HOMEPLUS_REPO_URL = prevRepo;
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
