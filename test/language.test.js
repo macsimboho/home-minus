@@ -96,7 +96,7 @@ test('language: one with a file, and what the service says is in it', async (t) 
 test('language: the panel over other apps is sent its own words', { skip: windows }, async (t) => {
   const svc = await start('de', t);
   const p = await svc.panel();
-  assert.deepEqual(p.words, { 'Control Center': 'Kontrollzentrum', Cancel: 'Abbrechen', Settings: 'Einstellungen', 'No room for %s': 'Für %1$s ist kein Platz' },
+  assert.deepEqual(p.words, { Cancel: 'Abbrechen', Settings: 'Einstellungen', 'No room for %s': 'Für %1$s ist kein Platz' },
     'the texts its QML looks up, and no others: a control\'s name comes in its state');
   assert.equal(p.state.catalog.find((c) => c.id === 'power').title, 'Ausschalten');
 });
