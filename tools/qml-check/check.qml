@@ -230,7 +230,7 @@ Item {
             if (!s) return finish();
             expect(v.listKind === 4 && v.menu() === s, "it takes the controls' place");
             expect(s.side && s.cat === 0 && s.pages.length === 7, "on its list of pages: " + s.pages.length);
-            expect(s.hint.indexOf("Back closes Settings") >= 0, "the hint says what Back does: " + s.hint);
+            expect(s.hint.indexOf("Close") >= 0 && s.hint.indexOf("Open") >= 0, "the hint says Close and Open: " + s.hint);
             s.move(0, 1); expect(s.cat === 1 && s.side, "Down shows the next page");
             s.move(0, -1); expect(s.cat === 0, "Up the one before");
             s.move(0, -1); expect(s.cat === 0, "Up at the top: nothing that way");
@@ -238,7 +238,7 @@ Item {
             s.move(1, 0); expect(!s.side && s.index === 0, "Right goes into the page");
             var first = s.rowItems.itemAt(0);
             expect(!!first && first.width > 900 && first.visible && first.opacity === 1, "its rows are drawn: " + (first ? first.width + " wide, opacity " + first.opacity : "none"));
-            expect(s.hint.indexOf("OK selects") >= 0, "the hint says OK selects: " + s.hint);
+            expect(s.hint.indexOf("Select") >= 0 && s.hint.indexOf("Back") >= 0, "the hint says Select and Back: " + s.hint);
             s.ok(); // opens choice dropdown on dimAfter (default 5 min, index 1)
             expect(s.choiceOpen && s.choiceIndex === 1, "choice modal opens on current value");
             s.move(0, 1); s.ok(); // picks 6 min
@@ -315,7 +315,7 @@ Item {
             expect(s.index === edge && s.first === 0, "the focus reaches it before the list moves: row " + s.index + ", first " + s.first);
             expect(s.rowItems.itemAt(edge).opacity === 1, "and the row in focus is drawn in full there too: " + s.rowItems.itemAt(edge).opacity);
             s.showPage(3); s.ok();
-            expect(s.row.kind === "home" && s.hint.indexOf("OK opens Home Max") >= 0, "a row that leaves the video says so: " + s.hint);
+            expect(s.row.kind === "home" && s.hint.indexOf("Open") >= 0, "a row that leaves the video says so: " + s.hint);
             expect(s.page.body.split("\n").length === 2, "the page's words");
             s.ok();
             expect(v.closing, "it closes");
@@ -441,7 +441,7 @@ Item {
             // another language: the service sends the panel its own words with the launch (service.js: overlayWords)
             relaunch({ words: { "Remove": "Entfernen", "Cancel": "Abbrechen",
                                 "No room for %s": "Für %1$s ist kein Platz", "%s is off": "%1$s ist zu 100 %% aus, %1$s!", "AM": "vorm.", "PM": "nachm.",
-                                "OK or → opens  ·  Back closes Settings": "OK oder → öffnet  ·  Zurück schließt die Einstellungen" } });
+                                "Close": "Schließen", "Open": "Öffnen" } });
             break;
         case 79:
             expect(v.tr("Cancel") === "Abbrechen", "a text is said in the language: " + v.tr("Cancel"));
@@ -456,7 +456,7 @@ Item {
             v.openSettings("");
             break;
         case 80:
-            expect(!!s && s.hint === "OK oder → öffnet  ·  Zurück schließt die Einstellungen", "Settings' hint too: " + (s ? s.hint : "no panel"));
+            expect(!!s && s.hint === "Schließen · Öffnen", "Settings' hint too: " + (s ? s.hint : "no panel"));
             v.back(); v.back(); expect(v.closing, "Back closes it");
             break;
         case 81:

@@ -129,8 +129,10 @@ FocusScope {
 
     FontLoader { id: medium; source: "../assets/fonts/Inter-Medium.ttf" }
     FontLoader { id: semi; source: "../assets/fonts/Inter-SemiBold.ttf" }
+    FontLoader { id: bold; source: "../assets/fonts/Inter-Bold.ttf" }
     readonly property string fontMedium: medium.name // (for the panels of their own)
     readonly property string fontSemi: semi.name
+    readonly property string fontBold: bold.name
 
     // ---- the picture behind, for the glass: the service's frames of the video while this is open
     // (see the service: three a second at most, and only a picture that changed), loaded in

@@ -49,6 +49,10 @@ Item {
     readonly property var page: pages[cat] || ({ id: "", name: "", about: "", body: "", rows: [] })
     readonly property var rows: page.rows
     readonly property var row: rows[index] || ({})
+    readonly property string hint: panel.side
+        ? (view.tr("Close") + " · " + view.tr("Open"))
+        : (row.kind === "home" ? (view.tr("Open") + " · " + view.tr("Back"))
+            : ((rowCanHold ? view.tr("Resize") + " · " : "") + view.tr("Select") + " · " + view.tr("Back")))
 
     readonly property bool ccPreviewPage: page.id === "controlCenter"
     readonly property bool rowCanHold: !side && ccPreviewPage && row && row.id && row.id.indexOf("cc-") === 0 && !!row.on && Array.isArray(row.sizes) && row.sizes.length > 1

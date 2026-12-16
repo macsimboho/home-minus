@@ -121,7 +121,7 @@ test('overlay: Settings: its pages over the API, and a row changed where the lau
   assert.equal((await call('POST', '/api/settings', { body: {}, auth: false })).status, 403, 'the token');
   assert.equal((await call('GET', '/api/settings')).status, 404, 'it asks with POST, as it asks for everything');
   const { json } = await call('POST', '/api/settings', { body: {} });
-  assert.ok(json.pages.some((p) => p.id === 'accessibility'), 'the pages');
+  assert.ok(json.pages.some((p) => p.id === 'inputs'), 'the pages');
   try {
     const r = await call('POST', '/api/settings', { body: { row: 'clock', dir: 1 } });
     assert.equal(r.json.prefs.clock24, false, 'the answer has the prefs, for the panel to follow');
