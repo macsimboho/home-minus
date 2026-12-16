@@ -218,7 +218,18 @@ test('control: a saved list is cleaned up: unknown, repeated, wrong sizes, Setti
   assert.equal(control.clean('not a list').length, 13);
   const many = ['power', 'network', 'screenOff', 'sound', 'sleepTimer', 'pictureMode', 'eyeComfort', 'soundMode', 'brightness', 'energySaving',
     'gameOptimizer', 'toneMapping', 'recents', 'accessibility', 'settings'].map((id) => ({ id, size: id === 'power' ? 'large' : 'wide' }));
-  assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');
+  assert.ok(control.clean(many).reduce((n, c) => n + { small: 1, wide: 2, tall: 2, large: 4 }[c.size], 0) <= 28, 'capped at 28 units');
+  assert.deepEqual(control.clean([{ id: 'sound', size: 'tall' }, { id: 'settings', size: 'small' }]),
+    [{ id: 'sound', size: 'tall' }, { id: 'settings', size: 'small' }], '1x2 tall tile size is preserved');
+});
+
+test('control: custom input labels override HDMI and Live TV names', async () => {
+  const { control } = fakeTv({ readConfig: () => ({ prefs: { inputLabels: { 'com.webos.app.hdmi2': 'PlayStation 5', 'com.webos.app.livetv': 'Antenna' } } }) });
+  const list = (await control.state()).inputs;
+  const h2 = list.find((i) => i.appId === 'com.webos.app.hdmi2');
+  const tv = list.find((i) => i.appId === 'com.webos.app.livetv');
+  assert.equal(h2.label, 'PlayStation 5');
+  assert.equal(tv.label, 'Antenna');
 });
 
 test('control: the list is saved, read back, and reset', async () => {

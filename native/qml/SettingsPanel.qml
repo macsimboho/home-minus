@@ -51,6 +51,46 @@ Item {
     readonly property string hint: side ? view.tr("OK or → opens  ·  Back closes Settings")
         : row.kind === "home" ? view.tr("OK opens Home Max  ·  Back returns to the list") : view.tr("OK selects  ·  Back returns to the list")
 
+    readonly property bool ccPreviewPage: page.id === "controlCenter"
+    readonly property bool ccPreviewChoice: choiceOpen && choiceRow && choiceRow.id && choiceRow.id.indexOf("ccsize-") === 0
+    readonly property string ccPreviewCid: {
+        if (ccPreviewChoice) return choiceRow.id.slice(7);
+        if (ccPreviewPage && !side && row && row.id) {
+            if (row.id.indexOf("cc-") === 0) return row.id.slice(3);
+            if (row.id.indexOf("ccsize-") === 0) return row.id.slice(7);
+        }
+        return "";
+    }
+    readonly property var ccPreviewLayout: {
+        var list = (view && view.cc && view.cc.controls) || [];
+        var overCid = ccPreviewChoice ? choiceRow.id.slice(7) : "";
+        var overOpt = ccPreviewChoice && choiceOptions[choiceIndex] ? choiceOptions[choiceIndex].opt : "";
+        var maxR = 10, used = [], items = [], over = false, r, c, yy, xx;
+        for (r = 0; r < maxR; r++) used.push([0, 0, 0, 0]);
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i], sz = (overCid && it.id === overCid && overOpt) ? overOpt : it.size;
+            var w = (sz === "wide" || sz === "large") ? 2 : 1, h = (sz === "tall" || sz === "large") ? 2 : 1;
+            var pr = -1, pc = -1;
+            for (r = 0; r + h <= maxR && pr < 0; r++) {
+                for (c = 0; c + w <= 4 && pr < 0; c++) {
+                    var ok = true;
+                    for (yy = r; yy < r + h; yy++)
+                        for (xx = c; xx < c + w; xx++) if (used[yy][xx]) ok = false;
+                    if (!ok) continue;
+                    for (yy = r; yy < r + h; yy++)
+                        for (xx = c; xx < c + w; xx++) used[yy][xx] = 1;
+                    pr = r; pc = c;
+                }
+            }
+            if (pr >= 0 && pr + h > 7) over = true;
+            if (pr >= 0) items.push({ id: it.id, col: pc, row: pr, w: w, h: h, icon: it.icon || "controls",
+                active: !!it.active, hl: it.id === ccPreviewCid });
+        }
+        var rowsUsed = 1;
+        for (i = 0; i < items.length; i++) if (items[i].row + items[i].h > rowsUsed) rowsUsed = items[i].row + items[i].h;
+        return { items: items, rows: rowsUsed, over: over };
+    }
+
     // as many rows as fit above the hint (sheet.c: split_rows)
     readonly property real listTop: pageAbout.y + pageAbout.height + 28 + (body.visible ? body.height + 6 + 18 : 0)
     readonly property int fit: Math.floor((box.height - pad - hintText.height - 20 - listTop + splitGap) / step)
@@ -207,12 +247,18 @@ Item {
         if (choiceOpen) {
             var opt = choiceOptions[choiceIndex];
             var r = choiceRow;
+            if (opt && opt.disabled) {
+                problem = opt.disabledReason || view.tr("Connect YouTube first");
+                return;
+            }
             choiceOpen = false;
             if (opt && r) change(r, { pick: opt.opt });
             return;
         }
         if (side) {
             enter();
+        } else if (row.disabled && row.kind !== "home") {
+            problem = row.disabledReason || "";
         } else if (row.kind === "choice") {
             openChoice(row);
         } else if (row.kind === "home") { // what can't be done over an app: Home+, on this page
@@ -381,7 +427,7 @@ Item {
             id: pane
             x: panel.splitSide + panel.pad
             y: panel.listTop
-            width: parent.width - panel.pad - x
+            width: parent.width - panel.pad - x - (panel.ccPreviewPage ? 296 : 0)
             height: panel.shown * panel.step - panel.splitGap
 
             Repeater {
@@ -403,7 +449,7 @@ Item {
                     property real fromBottom: Math.max(0, Math.min(1, (pane.height - ry - panel.splitRow) / panel.step))
                     property real k: Math.max(0, 1 - Math.max(out, 0) / (panel.splitRow * 0.6)) * (f ? 1 : (1 - 0.55 * above * (1 - fromTop)) * (1 - 0.55 * below * (1 - fromBottom)))
                     property color labelColor: r.destructive ? (f ? panel.view.redOnWhite : panel.view.red) : f ? panel.view.ink : "white"
-                    property real labelOpacity: f ? 1 : panel.view.textStatic / 255
+                    property real labelOpacity: (r.disabled ? 0.42 : 1) * (f ? 1 : panel.view.textStatic / 255)
                     // where what's on its right begins (a tick, the colours, its value and arrows): its name and the line
                     // under it end 24 px before that, as Home+'s (settings.c: row_room)
                     property real ends: checkMark.visible ? checkMark.x
@@ -569,6 +615,53 @@ Item {
                 }
             }
         }
+        Rectangle { // miniature live Control Center preview on Settings -> Control Center
+            visible: panel.ccPreviewPage
+            x: box.width - panel.pad - width
+            y: panel.listTop
+            width: 268
+            height: Math.min(pane.height, 26 + 44 + (panel.ccPreviewLayout.rows || 1) * (46 + 8) + 28)
+            radius: 26
+            color: Qt.rgba(12 / 255, 12 / 255, 16 / 255, 0.55)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.14)
+            Text {
+                x: 20; y: 18
+                text: panel.view.tr("Preview")
+                color: "white"
+                opacity: panel.view.textSecondary / 255
+                font.family: panel.view.fontSemi; font.weight: Font.DemiBold; font.pixelSize: 20
+            }
+            Item {
+                x: 22; y: 56
+                width: 4 * 46 + 3 * 12; height: parent.height - 72
+                Repeater {
+                    model: panel.ccPreviewLayout.items
+                    delegate: Rectangle {
+                        x: modelData.col * 58
+                        y: modelData.row * 54
+                        width: modelData.w * 46 + (modelData.w - 1) * 12
+                        height: modelData.h * 46 + (modelData.h - 1) * 8
+                        radius: (modelData.w === 2 && modelData.h === 2) ? 14 : Math.min(width, height) / 2
+                        color: modelData.hl ? panel.view.white : modelData.active ? Qt.rgba(52 / 255, 199 / 255, 89 / 255, 0.35) : Qt.rgba(1, 1, 1, 0.14)
+                        border.width: panel.ccPreviewLayout.over && modelData.hl ? 2 : 0
+                        border.color: "#ff453a"
+                        Image {
+                            id: prevGlyph
+                            anchors.centerIn: parent
+                            width: 22; height: 22
+                            source: "glyphs/" + modelData.icon + ".png"
+                            smooth: true; mipmap: true; visible: false
+                        }
+                        Tint {
+                            anchors.fill: prevGlyph
+                            src: prevGlyph
+                            color: modelData.hl ? panel.view.ink : "white"
+                        }
+                    }
+                }
+            }
+        }
         Text {
             id: hintText
             x: pane.x
@@ -587,8 +680,8 @@ Item {
             color: Qt.rgba(10 / 255, 10 / 255, 14 / 255, 0.72)
             MouseArea { anchors.fill: parent; onClicked: panel.choiceOpen = false }
             Rectangle {
-                width: 640
-                height: Math.min(panel.height - 80, 96 + (panel.choiceOptions.length + 1) * 76)
+                width: panel.ccPreviewChoice ? 960 : 640
+                height: Math.min(panel.height - 80, Math.max(panel.ccPreviewChoice ? 420 : 0, 96 + (panel.choiceOptions.length + 1) * 76))
                 anchors.centerIn: parent
                 radius: 34
                 color: Qt.rgba(28 / 255, 30 / 255, 38 / 255, 0.96)
@@ -601,7 +694,7 @@ Item {
                     font.family: panel.view.fontSemi; font.weight: Font.DemiBold; font.pixelSize: 28
                 }
                 Column {
-                    x: 24; y: 80; width: parent.width - 48; spacing: 8
+                    x: 24; y: 80; width: panel.ccPreviewChoice ? 592 : parent.width - 48; spacing: 8
                     Repeater {
                         model: panel.choiceOptions.length
                         delegate: Rectangle {
@@ -610,6 +703,7 @@ Item {
                             property bool on: panel.choiceRow && opt.label === panel.choiceRow.value
                             width: parent.width; height: 68; radius: 20
                             color: f ? panel.view.white : Qt.rgba(1, 1, 1, 0.07)
+                            opacity: opt.disabled ? 0.42 : 1
                             Text {
                                 x: 24; anchors.verticalCenter: parent.verticalCenter
                                 text: opt.label || ""
@@ -627,6 +721,48 @@ Item {
                                 anchors.fill: parent; hoverEnabled: true
                                 onEntered: panel.choiceIndex = index
                                 onClicked: { panel.choiceIndex = index; panel.ok(); }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: panel.ccPreviewChoice
+                    x: parent.width - width - 28; y: 80
+                    width: 288; height: parent.height - 104; radius: 24
+                    color: Qt.rgba(12 / 255, 12 / 255, 16 / 255, 0.72)
+                    border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.14)
+                    Text {
+                        x: 20; y: 16
+                        text: panel.view.tr("Preview")
+                        color: "white"; opacity: panel.view.textSecondary / 255
+                        font.family: panel.view.fontSemi; font.weight: Font.DemiBold; font.pixelSize: 20
+                    }
+                    Item {
+                        x: 32; y: 52
+                        width: 4 * 46 + 3 * 12; height: parent.height - 64
+                        Repeater {
+                            model: panel.ccPreviewLayout.items
+                            delegate: Rectangle {
+                                x: modelData.col * 58
+                                y: modelData.row * 54
+                                width: modelData.w * 46 + (modelData.w - 1) * 12
+                                height: modelData.h * 46 + (modelData.h - 1) * 8
+                                radius: (modelData.w === 2 && modelData.h === 2) ? 14 : Math.min(width, height) / 2
+                                color: modelData.hl ? panel.view.white : modelData.active ? Qt.rgba(52 / 255, 199 / 255, 89 / 255, 0.35) : Qt.rgba(1, 1, 1, 0.14)
+                                border.width: panel.ccPreviewLayout.over && modelData.hl ? 2 : 0
+                                border.color: "#ff453a"
+                                Image {
+                                    id: chPrevGlyph
+                                    anchors.centerIn: parent
+                                    width: 22; height: 22
+                                    source: "glyphs/" + modelData.icon + ".png"
+                                    smooth: true; mipmap: true; visible: false
+                                }
+                                Tint {
+                                    anchors.fill: chPrevGlyph
+                                    src: chPrevGlyph
+                                    color: modelData.hl ? panel.view.ink : "white"
+                                }
                             }
                         }
                     }

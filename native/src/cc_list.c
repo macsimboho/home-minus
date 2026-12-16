@@ -92,6 +92,7 @@ void input_icons_sheet(void)
 void input_icon_picker(const char *app_id)
 {
     if (!app_id || !*app_id) return;
+    int from_opts = S.sheet.open && S.sheet.page == PAGE_INPUT_OPTS;
     copy_id(S.edit_input_id, app_id);
     const char *title = app_id;
     for (int i = 0; i < S.cc.ninputs; i++)
@@ -100,17 +101,78 @@ void input_icon_picker(const char *app_id)
     sheet_open(title);
     S.sheet.wide = 1;
     S.sheet.page = PAGE_CHOICE;
-    S.sheet.parent = PAGE_INPUT_ICONS;
-    S.sheet.parent_index = S.at_index;
+    S.sheet.parent = from_opts ? PAGE_INPUT_OPTS : PAGE_INPUT_ICONS;
+    S.sheet.parent_index = from_opts ? 0 : S.at_index;
     for (int i = 0; i < N_INPUT_ICONS && S.sheet.n < MAX_SHEET - 1; i++) {
         sheet_add_choice(T(INPUT_ICON_DEFS[i].label), ACT_INPUT_ICON_SET, i, INPUT_ICON_DEFS[i].key, !strcmp(cur, INPUT_ICON_DEFS[i].key));
     }
     sheet_add(T("Cancel"), ACT_UP, 0, 0);
 }
 
+static const char *input_label_for(const char *app_id)
+{
+    for (int i = 0; i < S.ninput_labels; i++)
+        if (!strcmp(S.input_labels[i].id, app_id) && S.input_labels[i].name[0]) return S.input_labels[i].name;
+    return NULL;
+}
+
+void input_opts_sheet(int idx)
+{
+    if (idx < 0 || idx >= S.cc.ninputs) return;
+    const char *app = S.cc.inputs[idx].app;
+    copy_id(S.edit_input_id, app);
+    sheet_open(S.cc.inputs[idx].name);
+    S.sheet.page = PAGE_INPUT_OPTS;
+    sheet_add_app(T("Rename"), ACT_INPUT_RENAME, app, 0);
+    sheet_add_app(T("Choose Icon"), ACT_INPUT_ICON_PICK, app, 0);
+    if (input_label_for(app)) sheet_add_app(T("Reset Name"), ACT_INPUT_RENAME_RESET, app, 0);
+    sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
+}
+
+void input_label_set(const char *app_id, const char *name)
+{
+    if (!app_id || !*app_id) return;
+    char clean[ID_LEN] = "";
+    if (name && *name) {
+        while (*name == ' ') name++;
+        text_fmt(clean, sizeof clean, "%s", name);
+        size_t len = strlen(clean);
+        while (len > 0 && clean[len - 1] == ' ') clean[--len] = 0;
+    }
+    int at = -1;
+    for (int i = 0; i < S.ninput_labels; i++)
+        if (!strcmp(S.input_labels[i].id, app_id)) { at = i; break; }
+    if (!clean[0]) {
+        if (at >= 0) {
+            for (int j = at; j + 1 < S.ninput_labels; j++) S.input_labels[j] = S.input_labels[j + 1];
+            S.ninput_labels--;
+        }
+    } else if (at >= 0) {
+        text_fmt(S.input_labels[at].name, sizeof S.input_labels[0].name, "%s", clean);
+    } else if (S.ninput_labels < 12) {
+        copy_id(S.input_labels[S.ninput_labels].id, app_id);
+        text_fmt(S.input_labels[S.ninput_labels].name, sizeof S.input_labels[0].name, "%s", clean);
+        S.ninput_labels++;
+    }
+    for (int i = 0; i < S.cc.ninputs; i++) {
+        if (!strcmp(S.cc.inputs[i].app, app_id) && clean[0]) {
+            text_fmt(S.cc.inputs[i].name, sizeof S.cc.inputs[0].name, "%s", clean);
+        }
+    }
+    cJSON *o = cJSON_CreateObject(), *m = cJSON_AddObjectToObject(o, "inputLabels");
+    for (int i = 0; i < S.ninput_labels; i++) cJSON_AddStringToObject(m, S.input_labels[i].id, S.input_labels[i].name);
+    char *body = cJSON_PrintUnformatted(o);
+    net_post("/api/prefs", body, 0);
+    free(body);
+    cJSON_Delete(o);
+    if (S.cc.open && S.cc.list == 2) cc_list_texts();
+    net_get_json("/api/control", TAG_CONTROL, 1, 0);
+}
+
 void input_icon_set(const char *app_id, const char *icon)
 {
     if (!app_id || !*app_id) return;
+    int from_opts = S.sheet.open && S.sheet.parent == PAGE_INPUT_OPTS;
     const char *val = (icon && *icon) ? icon : "default";
     int at = -1;
     for (int i = 0; i < S.ninput_icons; i++)
@@ -135,8 +197,10 @@ void input_icon_set(const char *app_id, const char *icon)
     net_post("/api/prefs", body, 0);
     free(body);
     cJSON_Delete(o);
+    if (S.cc.open && S.cc.list == 2) cc_list_texts();
     net_get_json("/api/control", TAG_CONTROL, 1, 0);
-    input_icons_sheet();
+    if (from_opts) sheet_dismiss();
+    else input_icons_sheet();
 }
 
 /* A list control's list (Picture's modes, the inputs) opens in the Control Center's place, like
@@ -333,6 +397,11 @@ void draw_cc_list(float a, float in)
         int f = i == S.cc.list_index;
         if (f) r_shape(rx, ry, rw, rh, rh / 2, 245, 245, 247, al, 0, 1, 1);
         else if (inputs) r_shape(rx, ry, rw, rh, rh / 2, 255, 255, 255, (Uint8)(14 * a), 0, 1, 1);
+        if (inputs && f && S.ok_down && !S.ok_long) {
+            float hp = (float)(SDL_GetTicks() - S.ok_down) / (float)(LONG_PRESS_MS - 250);
+            if (hp > 1.0f) hp = 1.0f;
+            if (hp > 0.02f) r_shape(rx + 28.0f, ry + rh - 5.0f, (rw - 56.0f) * hp, 3.0f, 1.5f, 10, 132, 255, al, 0, 1, 1);
+        }
         Uint8 c = f ? 28 : 255, ra = (Uint8)(f ? al : TEXT_STATIC * al / 255);
         float text_x = rx + 24;
         if (inputs) {

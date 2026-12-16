@@ -72,7 +72,7 @@ module.exports = function createAmbient({ luna, log }) {
 
   return [
     {
-      id: 'ambientLight', title: tn('Ambient Light'), short: tn('Ambient'), kind: 'switch', icon: 'ambient', group: tn('Ambient Light'), sizes: ['wide', 'small'],
+      id: 'ambientLight', title: tn('Ambient Light'), short: tn('Ambient'), kind: 'switch', icon: 'ambient', group: tn('Ambient Light'), sizes: ['wide', 'tall', 'large', 'small'],
       available: installed(HYPERHDR_DIR),
       read: async () => onOff((await leds()).on),
       run: async () => {
@@ -88,7 +88,7 @@ module.exports = function createAmbient({ luna, log }) {
       }
     },
     {
-      id: 'screenCapture', title: tn('Screen Capture'), short: tn('Capture'), kind: 'switch', icon: 'capture', group: tn('Ambient Light'), sizes: ['wide', 'small'],
+      id: 'screenCapture', title: tn('Screen Capture'), short: tn('Capture'), kind: 'switch', icon: 'capture', group: tn('Ambient Light'), sizes: ['wide', 'tall', 'large', 'small'],
       available: installed(PICCAP_DIR),
       read: async () => onOff(paused || await capture()),
       run: async () => {

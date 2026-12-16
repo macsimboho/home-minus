@@ -25,7 +25,16 @@ const LOOKS = [['default', tn('Default'), tn('Each app’s own colours.')], ['da
 const TINTS = [[tn('Red'), '#ff453a'], [tn('Orange'), '#ff9f0a'], [tn('Yellow'), '#ffd60a'], [tn('Green'), '#30d158'], [tn('Teal'), '#40c8e0'],
   [tn('Blue'), '#0a84ff'], [tn('Indigo'), '#5e5ce6'], [tn('Purple'), '#bf5af2'], [tn('Pink'), '#ff375f'], [tn('Graphite'), '#8e8e93']];
 const TINT_DEFAULT = 'Indigo';
-const SIZE_NAMES = { small: tn('Small'), wide: tn('Wide'), large: tn('Large') };
+const SIZE_NAMES = { small: tn('1×1'), wide: tn('2×1'), tall: tn('1×2'), large: tn('2×2') };
+const AUTO_CLOSE = [0, 15, 30, 60, 120, 300];
+const AUTO_CLOSE_DEFAULT = 60;
+const autoCloseLabel = (s) => (s <= 0 ? tr('Off') : s < 60 ? tr('%d sec', s) : tr('%d min', Math.round(s / 60)));
+const YT_FEEDS = [
+  ['fyp_subs', tn('For You & Subscriptions')],
+  ['fyp', tn('For You')],
+  ['subs', tn('Subscriptions')],
+  ['trending', tn('Trending')]
+];
 const APPS_MS = 10 * 60 * 1000; /* how long a look at the TV's apps is good for */
 const STREMIO_ORIGIN = 'tv.stremioorigin.app'; /* it plays Stremio's titles; paired with Home+, from their start too (stremio-origin.js) */
 
@@ -83,6 +92,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
 
   function remote(h) {
     const on = h.mode !== 'off', chooser = h.mode === 'chooser', rows = [];
+    const deps = h.deps || null;
     if (chooser) { /* Home Chooser sets what the Home button opens: OK asks it to use Home Max (a check: nothing to step through) */
       rows.push({ id: 'homeButton', kind: 'check', label: tr('Home Button'), value: 'Home Chooser', desc: tr('Home Chooser sets what it opens. OK asks it to use Home Max.'),
         on: false, closes: true, set: () => setHome({ chooser: true }) });
@@ -109,7 +119,14 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           () => setHome({ mode: h.mode === 'watch' ? 'redirect' : 'watch' })));
       }
     }
-    if (h.settingsKey.available) { /* Home Max's key filter or LG Input Hook catches the keys */
+    if (deps && !deps.inputHook) {
+      rows.push({ id: 'settingsButton', kind: 'home', label: tr('Settings Button'), value: tr('Needs LG Input Hook'),
+        desc: tr('The Control Center, over other apps too.'), page: 'remote', disabled: true,
+        disabledReason: tr('Install LG Input Hook in Home Max Settings → Remote.') });
+      rows.push({ id: 'inputButton', kind: 'home', label: tr('Input Button'), value: tr('Needs LG Input Hook'),
+        desc: tr('The Control Center’s inputs, over other apps too.'), page: 'remote', disabled: true,
+        disabledReason: tr('Install LG Input Hook in Home Max Settings → Remote.') });
+    } else if (h.settingsKey.available) { /* Home Max's key filter or LG Input Hook catches the keys */
       rows.push(step('settingsButton', tr('Settings Button'), h.settingsKey.on ? tr('Control Center') : tr('LG Quick Settings'), tr('The Control Center, over other apps too.'),
         (arg) => {
           const wantOn = arg && typeof arg === 'object' && arg.pick !== undefined ? arg.pick === 'on' : !h.settingsKey.on;
@@ -123,7 +140,11 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         },
         [{ opt: 'on', label: tr('Home Max Inputs') }, { opt: 'off', label: tr('LG Input Picker') }]));
     }
-    const body = h.settingsKey.available ? ''
+    if (deps && (!deps.inputHook || !deps.homeChooser)) {
+      rows.push(inHome('depsInstall', tr('Install Missing Add-ons'), tr('Download'),
+        tr('Install Home Chooser and LG Input Hook from Homebrew Channel.'), 'remote'));
+    }
+    const body = (deps && !deps.inputHook) || h.settingsKey.available ? ''
       : chooser ? tr('LG Input Hook from Homebrew Channel lets the Settings and\nInput buttons open Home Max’s Control Center (see the README).')
         : !h.noFlashAvailable ? tr('On this TV, LG Input Hook from Homebrew Channel opens Home Max\nwithout LG’s home screen showing first (see the README).') : '';
     return { rows, body };
@@ -193,6 +214,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     const kbCodes = activeKbLayouts(p).map((t) => KB_SHORT[t] || t.toUpperCase()).join(', ');
     const rows = (lang ? [lang] : []).concat([
       inHome('kbLayouts', tr('Keyboard Layouts'), kbCodes, tr('Choose which layouts appear in the on-screen keyboard.'), 'general'),
+      onOff('lgKeyboard', tr('LG On-Screen Keyboard'), !!p.lgKeyboard, tr('Use LG’s built-in TV keyboard when typing in Search or renaming.'), 'lgKeyboard'),
       toggle('sounds', tr('Sounds'), p.sounds !== false, tr('A soft tick when focus moves.'), () => setPrefs({ sounds: p.sounds === false })),
       step('clock', tr('Clock'), c24 ? tr('24-Hour') : tr('12-Hour'), tr('The clock at the top right.'),
         (arg) => {
@@ -256,8 +278,20 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     }
     const yt = a.youtube || {};
     if (yt.connected || installed.has('youtube')) {
+      const p = readConfig().prefs || {};
+      const curFeed = YT_FEEDS.find(([id]) => id === p.youtubeFeed) || YT_FEEDS[0];
       rows.push(inHome('youtube', 'YouTube', yt.connected ? tr('Connected') : yt.configured ? tr('Not Connected') : tr('Not Set Up'),
         tr('New videos from your subscriptions, in YouTube’s Top Shelf.'), 'accounts'));
+      rows.push(step('youtubeFeed', tr('YouTube Feed'), tr(curFeed[1]), tr('Choose what appears in YouTube’s Top Shelf.'),
+        (arg) => {
+          const picked = arg && typeof arg === 'object' && arg.pick !== undefined
+            ? String(arg.pick) : pickFrom(YT_FEEDS.map(([id]) => id), curFeed[0], arg);
+          if (picked !== 'trending' && !yt.connected) throw new Error(tn('Connect YouTube first'));
+          return setPrefs({ youtubeFeed: picked });
+        },
+        YT_FEEDS.map(([id, lbl]) => Object.assign({ opt: id, label: tr(lbl) }, id !== 'trending' && !yt.connected ? { disabled: true } : {}))));
+      rows.push(onOff('youtubeFallback', tr('Fallback to Trending'), p.youtubeFallback !== false,
+        tr('Show trending videos if your feed is unavailable or disconnected.'), 'youtubeFallback'));
     }
     rows.push(inHome('tmdb', 'TMDB', a.tmdb.configured ? tr('Set Up') : tr('Not Set Up'), tr('What’s popular on your streaming apps.'), 'accounts'));
     return { rows, body: tr('Each app’s Continue Watching, or what’s popular on it,\nshows when you focus it in the top row.') };
@@ -326,23 +360,6 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         }));
       }
       const placedList = cc.controls || [];
-      if (placedList.length > 1) {
-        placedList.forEach((c, idx) => {
-          const name = c.name || c.title || c.id;
-          ccRows.push(step(`ccpos-${c.id}`, tr('Order: %s', name), `#${idx + 1}`,
-            tr('Choose position in Control Center.'), async (arg) => {
-              const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
-              const i = cur.findIndex((x) => x.id === c.id);
-              const to = arg && typeof arg === 'object' && arg.pick !== undefined
-                ? Number(arg.pick) : i + (arg < 0 ? -1 : 1);
-              if (i < 0 || Number.isNaN(to) || to < 0 || to >= cur.length) return;
-              const moved = cur.splice(i, 1)[0];
-              cur.splice(to, 0, moved);
-              await control.act('layout', undefined, { controls: cur });
-            },
-            placedList.map((_, pos) => ({ opt: String(pos), label: `#${pos + 1}` }))));
-        });
-      }
       for (const c of placedList) {
         const e = (cc.catalog || []).find((x) => x.id === c.id);
         if (!e || !Array.isArray(e.sizes) || e.sizes.length < 2) continue;
@@ -357,6 +374,14 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           },
           e.sizes.map((s) => ({ opt: s, label: tr(SIZE_NAMES[s] || s) }))));
       }
+      const autoSec = typeof p.ccAutoClose === 'number' ? p.ccAutoClose : AUTO_CLOSE_DEFAULT;
+      ccRows.push(step('ccAutoClose', tr('Auto-Close'), autoCloseLabel(autoSec),
+        tr('Close Control Center after inactivity.'),
+        (arg) => {
+          const nextSec = Number(pickFrom(AUTO_CLOSE, AUTO_CLOSE.includes(autoSec) ? autoSec : AUTO_CLOSE_DEFAULT, arg));
+          return setPrefs({ ccAutoClose: nextSec });
+        },
+        AUTO_CLOSE.map((sec) => ({ opt: String(sec), label: autoCloseLabel(sec) }))));
       ccRows.push(inHome('inputIcons', tr('Input Icons'), '', tr('Assign console or TV icons to each input.'), 'controlCenter'));
       ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }

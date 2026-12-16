@@ -249,6 +249,12 @@ test('youtube tv: ytHdThumb upgrades YouTube thumbnails to maxresdefault by defa
     await s.call('POST', '/api/prefs', { body: { ytHdThumb: false } });
     const off = (await s.call('GET', `/api/featured?app=${APP}`)).json;
     assert.equal(off.items[0].background, key(origThumb));
+
+    await s.call('POST', '/api/youtube/disconnect', { body: {} });
+    await s.call('POST', '/api/prefs', { body: { youtubeFeed: 'fyp', youtubeFallback: false } });
+    const noFb = (await s.call('GET', `/api/featured?app=${APP}`)).json;
+    assert.equal(noFb.kind, 'empty');
+    assert.deepEqual(noFb.items, []);
   } finally {
     await s.stop();
     rmSync(d, { recursive: true, force: true, maxRetries: 5 });

@@ -116,7 +116,8 @@ enum { TAG_APPS = 1, TAG_LAYOUT, TAG_STREMIO, TAG_MEDIA_LINK, TAG_MEDIA_STATUS, 
        TAG_SO_PAIR, TAG_SO_STATUS, TAG_SO_CODE, TAG_UPDATES, TAG_UPDATE_ACTION, TAG_LANGUAGE,
        TAG_WEATHER, TAG_WEATHER_OPEN, TAG_SCREENSAVERS, TAG_SCREENSAVER_OPEN, TAG_SCREENSAVER_IMG, TAG_TIME_SYNC,
        TAG_SYSINFO, TAG_SYSINFO_CLEAR, TAG_SVC_RESTART,
-       TAG_TVSTATUS, TAG_BT_CONN, TAG_SEARCH, TAG_SEARCH_OPEN, TAG_WALLPAPER_IMG };
+       TAG_TVSTATUS, TAG_BT_CONN, TAG_SEARCH, TAG_SEARCH_OPEN, TAG_WALLPAPER_IMG,
+       TAG_DEPS, TAG_DEPS_INSTALL };
 
 /* Media sources: each one's Continue Watching is the Top Shelf of its own app */
 enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
@@ -148,10 +149,11 @@ enum { SRC_NONE, SRC_STREMIO, SRC_JELLYFIN, SRC_PLEX, SRC_EMBY, SRC_COUNT };
 #define IN_LIST_PX 27
 #define IN_DETAIL_PX 20
 
+enum { CCSZ_NONE = 0, CCSZ_SMALL = 1, CCSZ_WIDE = 2, CCSZ_TALL = 3, CCSZ_LARGE = 4 };
 /* A control on show: what the service says it is, and where it's placed (cc_pack) */
 typedef struct {
     char id[24], kind[8], title_s[96], name_s[96], value_s[120]; /* name: the whole one (the tile's may be short) */
-    int icon, units, on, stateful, available; /* units: 1 Small, 2 Wide, 4 Large; stateful: it can be off */
+    int icon, units, on, stateful, available; /* units: 1=1x1 Small, 2=2x1 Wide, 3=1x2 Tall, 4=2x2 Large; stateful: it can be off */
     int col, row, w, h;              /* on the grid; row -1: no room for it */
     Tex *title, *value;
     int tw, th, vw, vh;
@@ -163,7 +165,7 @@ typedef struct {
 enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
        PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
        PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_FOLDER_OPTS, PAGE_APP_OPTS, PAGE_HIDDEN, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM,
-       PAGE_KB_LAYOUTS, PAGE_KB_INPUT, PAGE_INPUT_ICONS, PAGE_CHOICE };
+       PAGE_KB_LAYOUTS, PAGE_KB_INPUT, PAGE_INPUT_ICONS, PAGE_INPUT_OPTS, PAGE_CHOICE, PAGE_YOUTUBE };
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -202,6 +204,7 @@ typedef struct {
     float ink_tint;               /* its logo is grey or white on a coloured icon: on a dark tile it takes that colour */
     int icon_state, art_state; /* 0 idle, 1 loading, 2 ready, 3 failed */
     int feat; /* a streaming service with popular titles (TMDB): 0 not asked, 1 asking, 2 yes, 3 no */
+    int feat_loading; /* YouTube personalized feed is currently loading (show spinner, not trending) */
     int feat_refresh; /* saved detail preferences need fresh cards, after any request already on its way */
     int feat_recs;    /* its last carousel was its own recommendations (it publishes some: Hide Recommendations) */
     int feat_subs;    /* ... or the owner's YouTube subscriptions (nothing to hide: Settings -> Accounts signs out) */
@@ -247,14 +250,16 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_WP_MODE, ACT_WP_DIM, ACT_WP_PICK, ACT_WP_SELECT,
                ACT_YT_STD_ICON, ACT_KB_LAYOUTS, ACT_KB_LAYOUT_TOGGLE, ACT_KB_KEY, ACT_KB_TEXT_SAVE, ACT_KB_TEXT_CLEAR,
                ACT_INPUT_ICONS, ACT_INPUT_ICON_PICK, ACT_INPUT_ICON_SET,
-               ACT_APP_RENAME, ACT_APP_RESET_NAME, ACT_FOLDER_RENAME_CUSTOM, ACT_CHOICE_PICK } Action;
+               ACT_APP_RENAME, ACT_APP_RESET_NAME, ACT_FOLDER_RENAME_CUSTOM, ACT_CHOICE_PICK,
+               ACT_YOUTUBE_SHEET, ACT_YT_FEED, ACT_YT_FALLBACK, ACT_CC_AUTOCLOSE,
+               ACT_DEPS_INSTALL, ACT_DEPS_PROMPT, ACT_INPUT_RENAME, ACT_INPUT_RENAME_RESET, ACT_KB_SHOW_VKB, ACT_LG_KEYBOARD } Action;
 
 /* First run: the service has to be running and elevated (root, via Homebrew
  * Channel) before Home+ can list apps. Each step that can fail has a screen. */
 enum { SETUP_CHECK, SETUP_STARTING, SETUP_ELEVATING, SETUP_RESTARTING, SETUP_NO_HBC, SETUP_DENIED,
        SETUP_FAILED, SETUP_OLD, SETUP_REMOVING, SETUP_DONE };
 /* ...then, the first time, the welcome steps (PAGE_WELCOME): a sheet each, the ones this TV has a use for */
-enum { WELCOME_HELLO, WELCOME_LANGUAGE, WELCOME_HOME, WELCOME_KEYS, WELCOME_ACCOUNTS, WELCOME_TILES, WELCOME_DONE, WELCOME_COUNT };
+enum { WELCOME_HELLO, WELCOME_LANGUAGE, WELCOME_DEPS, WELCOME_HOME, WELCOME_KEYS, WELCOME_ACCOUNTS, WELCOME_TILES, WELCOME_DONE, WELCOME_COUNT };
 #define HBC_ELEVATE "luna://org.webosbrew.hbchannel.service/elevateService"
 #define HBC_APP "org.webosbrew.hbchannel" /* the Homebrew Channel itself: where a release is installed (updates.c) */
 #define SHEET_BODY_LINES 8 /* a sheet's words: lines at most, its paragraphs wrapped (sheet_body) */
@@ -280,6 +285,7 @@ typedef struct {
     int dw, dh;
     int keypad;  /* the code sheet's digits, a row of keys: Left and Right pick one, OK types it (origin.c) */
     int kb_row;  /* search on-screen keyboard row (1..3) */
+    int disabled; /* locked until an account is connected */
 } SheetItem;
 
 typedef struct {
@@ -385,7 +391,13 @@ typedef struct {
     int kb_done_arg;
     struct { char id[ID_LEN], icon[24]; } input_icons[12];
     int ninput_icons;
+    struct { char id[ID_LEN], name[ID_LEN]; } input_labels[12];
+    int ninput_labels;
     char edit_input_id[ID_LEN];
+    int lg_keyboard;
+    int dep_input_hook, dep_home_chooser, deps_installing;
+    char deps_current[64], deps_error[160];
+    Uint32 deps_poll;
     Action choice_act;
     int choice_arg;
     char choice_id[ID_LEN];
@@ -482,6 +494,7 @@ typedef struct {
     int shelf_still;                         /* Settings: the Top Shelf doesn't turn pages by itself */
     int shelf_details;                       /* Settings: original hint, metadata, or metadata and synopsis */
     int yt_hd_off;                           /* Settings: use small YouTube thumbnails instead of 720p */
+    int yt_feed, yt_fallback_off;            /* YouTube: 0 fyp_subs, 1 fyp, 2 subs, 3 trending; 1 disables trending fallback */
     int icon_look;                           /* Settings: how app tiles look (LOOK_*) */
     int icon_tint;                           /* ...and the colour Tinted gives them (TINTS) */
     int click_x;                             /* where the pointer last clicked (-1: the keys' OK) */
@@ -543,8 +556,10 @@ typedef struct {
         int n, plus_col, plus_row;   /* the + slot's place (row -1: no room) */
         Tex *glyph[ICON_COUNT], *glyph_big[ICON_COUNT]; /* glyphs, at 64 px, and at 128 for Large */
         float plus_s, plus_v, reset_s, reset_v; /* while editing: the + slot's and Reset's focus */
-        struct { char id[24], title[96], group[64], sizes[4]; int available, placed, pinned, icon; } cat[MAX_CAT];
+        struct { char id[24], title[96], group[64], sizes[5]; int available, placed, pinned, icon; } cat[MAX_CAT];
         int ncat;
+        int auto_close_s, auto_close_ready;  /* auto-close seconds: 0 off, >0 seconds (default 60) */
+        Uint32 idle_at;                      /* last user input while Control Center is open */
         struct { char app[ID_LEN], name[120], icon[24]; int plugged, active; } inputs[12];
         struct { char id[32], name[96]; } modes[24]; /* the picture modes this input offers now */
         int nmodes, mode, marquee;   /* mode: the one on (-1 unknown); marquee: a long value is scrolling */
@@ -781,6 +796,8 @@ void cc_activate(void);
 Tex *cc_glyph(int icon, int big);
 void cc_warm(void);
 void cc_panel(float x, float y, float w, float h, float rad, float focus, float alpha);
+void cc_draw_preview(float x, float y, float w, const char *hl_id, int hl_size, Uint8 ca);
+const char *cc_size_label(int sz);
 void draw_control_center(void);
 void settings_key(void);
 void input_key(void);
@@ -854,6 +871,10 @@ void setup_again(void);
 void welcome_page(int index);
 void welcome_next(void);
 void welcome_finish(void);
+void deps_open_prompt(void);
+void deps_start_install(const char *only_id);
+void on_deps(Result *r);
+void deps_tick(void);
 
 /* accounts.c */
 void on_media_signin(Result *r);
@@ -872,6 +893,8 @@ const char *input_icon_label(const char *icon);
 void input_icons_sheet(void);
 void input_icon_picker(const char *app_id);
 void input_icon_set(const char *app_id, const char *icon);
+void input_opts_sheet(int idx);
+void input_label_set(const char *app_id, const char *name);
 
 /* settings.c */
 void settings_page(int page, int index);
@@ -884,6 +907,7 @@ void settings_enter(void);
 void settings_leave(void);
 int settings_pointer(int mx, int my, int apply);
 void settings_again(void);
+void youtube_sheet(int index);
 void settings_row_value(int idx, const char *val);
 void settings_tint_update(int idx, int tint_i);
 float swatch_x(float bx, float bw, int i);
@@ -1080,6 +1104,7 @@ void kb_layout_toggle(const char *tag);
 void kb_layouts_parse(cJSON *prefs);
 void kb_layouts_default(void);
 const char *kb_layouts_summary(char *buf, size_t cap);
+void kb_text_append(const char *utf8);
 void draw_kb_input_panel(float x, float y, float w, Uint8 ca);
 
 #endif

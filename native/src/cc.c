@@ -14,14 +14,35 @@ static const struct { const char *name; int icon; } CC_ICONS[] = { /* the servic
     { "hdr", ICON_HDR }, { "ambient", ICON_AMBIENT }, { "capture", ICON_CAPTURE }, { "tv", ICON_TV }, { "ram", ICON_RAM },
 };
 
+static int cc_size_from_str(const char *s)
+{
+    if (!s) return CCSZ_SMALL;
+    if (!strcmp(s, "large")) return CCSZ_LARGE;
+    if (!strcmp(s, "tall")) return CCSZ_TALL;
+    if (!strcmp(s, "wide")) return CCSZ_WIDE;
+    return CCSZ_SMALL;
+}
+
+static const char *cc_size_key(int sz)
+{
+    return sz == CCSZ_LARGE ? "large" : sz == CCSZ_TALL ? "tall" : sz == CCSZ_WIDE ? "wide" : "small";
+}
+
+const char *cc_size_label(int sz)
+{
+    static const char *const L[5] = { "", TN("1\xC3\x97" "1"), TN("2\xC3\x97" "1"), TN("1\xC3\x97" "2"), TN("2\xC3\x97" "2") };
+    return (sz >= 1 && sz <= 4) ? T(L[sz]) : T(L[CCSZ_SMALL]);
+}
+
 /* a control's name and value (whole: a long one scrolls while it has focus) */
 void cc_texts(CCItem *c, const char *title, const char *value)
 {
     if (!c->title || strcmp(c->title_s, title)) {
         text_fmt(c->title_s, sizeof c->title_s, "%s", title);
         tex_free(&c->title);
-        c->title = text_render(S.f_semi, c->units == 4 ? 24 : CC_TITLE_PX, title, c->units == 4 ? 2 * CC_U + CC_G - 32 : 0, &c->tw,
-                               &c->th); /* (Large: under its glyph, in its width; Wide: whole, as it scrolls) */
+        int wrap = c->units == CCSZ_LARGE ? 2 * CC_U + CC_G - 32 : c->units == CCSZ_TALL ? CC_U - 20 : 0;
+        c->title = text_render(S.f_semi, c->units == CCSZ_LARGE ? 24 : c->units == CCSZ_TALL ? 18 : CC_TITLE_PX, title, wrap, &c->tw,
+                               &c->th); /* (Large/Tall: wrapped/centered; Wide: whole, as it scrolls) */
     }
     if (strcmp(c->value_s, value)) {
         text_fmt(c->value_s, sizeof c->value_s, "%s", value);
@@ -56,7 +77,7 @@ void parse_control(const char *json)
             snprintf(c->kind, sizeof c->kind, "%s", jstr(v, "kind"));
             text_fmt(c->name_s, sizeof c->name_s, "%s", jstr(v, "name"));
             const char *size = jstr(v, "size");
-            c->units = !strcmp(size, "large") ? 4 : !strcmp(size, "wide") ? 2 : 1;
+            c->units = cc_size_from_str(size);
             c->icon = cc_icon(jstr(v, "icon"));
             cJSON *on = cJSON_GetObjectItem(v, "on"); /* true, false, or none: tvOS shows which in the glyph */
             c->on = cJSON_IsTrue(on);
@@ -95,7 +116,7 @@ void parse_control(const char *json)
         cJSON *sz;
         cJSON_ArrayForEach(sz, cJSON_GetObjectItem(v, "sizes")) {
             const char *t = cJSON_IsString(sz) ? sz->valuestring : "";
-            if (ns < 3) e->sizes[ns++] = !strcmp(t, "large") ? 4 : !strcmp(t, "wide") ? 2 : 1;
+            if (ns < 4) e->sizes[ns++] = (char)cc_size_from_str(t);
         }
         e->sizes[ns] = 0;
         e->available = cJSON_IsTrue(cJSON_GetObjectItem(v, "available"));
@@ -175,8 +196,8 @@ void cc_pack(void)
     int last = -1;
     for (int i = 0; i < S.cc.n; i++) {
         CCItem *c = &S.cc.it[i];
-        c->w = c->units == 1 ? 1 : 2;
-        c->h = c->units == 4 ? 2 : 1;
+        c->w = (c->units == CCSZ_WIDE || c->units == CCSZ_LARGE) ? 2 : 1;
+        c->h = (c->units == CCSZ_TALL || c->units == CCSZ_LARGE) ? 2 : 1;
         c->row = -1;
         for (int r = 0; r + c->h <= CC_ROWS && c->row < 0; r++)
             for (int col = 0; col + c->w <= 4 && c->row < 0; col++) {
@@ -296,6 +317,7 @@ void cc_open(void)
     S.cc.index = net >= 0 ? net : 0;
     S.cc.to_network = net < 0; /* the first time, the list is on its way */
     S.cc.focus_at = SDL_GetTicks();
+    S.cc.idle_at = S.cc.focus_at;
     net_get_json("/api/control", TAG_CONTROL, 0, 0);
 }
 
@@ -317,7 +339,7 @@ void cc_save(void)
     for (int i = 0; i < S.cc.n; i++) {
         cJSON *c = cJSON_CreateObject();
         cJSON_AddStringToObject(c, "id", S.cc.it[i].id);
-        cJSON_AddStringToObject(c, "size", S.cc.it[i].units == 4 ? "large" : S.cc.it[i].units == 2 ? "wide" : "small");
+        cJSON_AddStringToObject(c, "size", cc_size_key(S.cc.it[i].units));
         cJSON_AddItemToArray(arr, c);
     }
     char *body = cJSON_PrintUnformatted(o);
@@ -423,14 +445,19 @@ static int cc_cat(const char *id)
     return -1;
 }
 
-/* holding OK: Edit Controls; while editing, the focused control's sizes and Remove */
+/* holding OK: immediately enter editing and pick up the tile to drag; while editing (not picked),
+ * open the focused control's size & remove options */
 void cc_long_press(void)
 {
+    if (S.cc.list == 2 && S.cc.list_index >= 0 && S.cc.list_index < S.cc.ninputs) {
+        input_opts_sheet(S.cc.list_index);
+        return;
+    }
     if (S.cc.list || S.cc.picked >= 0) return;
     if (!S.cc.editing) {
-        sheet_open(T("Control Center"));
-        sheet_add(T("Edit Controls"), ACT_CC_EDIT, 0, 0);
-        sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
+        S.cc.editing = 1;
+        S.cc.picked = (S.cc.index >= 0 && S.cc.index < S.cc.n) ? S.cc.index : -1;
+        cc_pack();
         return;
     }
     if (S.cc.index >= S.cc.n) return;
@@ -443,10 +470,9 @@ void cc_long_press(void)
         return;
     }
     sheet_open(c->name_s[0] ? c->name_s : c->title_s);
-    static const char *const NAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
     for (int k = 0; sizes && S.cc.cat[e].sizes[k]; k++) {
-        int u = S.cc.cat[e].sizes[k];
-        sheet_add_choice(T(NAME[u]), ACT_CC_SIZE, u, NULL, u == c->units); /* in the middle like the rest, ticked on the right */
+        int u = (unsigned char)S.cc.cat[e].sizes[k];
+        sheet_add_choice(cc_size_label(u), ACT_CC_SIZE, u, NULL, u == c->units); /* in the middle like the rest, ticked on the right */
     }
     if (removable) sheet_add(T("Remove"), ACT_CC_REMOVE, 0, 1);
     sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
@@ -597,7 +623,8 @@ void draw_control_center(void)
             float p = (now - c->shake) / 450.0f;
             cx += sinf(p * 28) * 9 * (1 - p);
         }
-        float rw = w * sc, rh = h * sc, rx = cx - rw / 2, ry = cy - rh / 2, rad = c->h == 2 ? 40 * sc : rh / 2;
+        float rw = w * sc, rh = h * sc, rx = cx - rw / 2, ry = cy - rh / 2;
+        float rad = c->h == 2 ? (c->w == 2 ? 40 * sc : rw / 2) : rh / 2;
         float lift = i == S.cc.picked ? 1 : k;
         if (lift > 0.01f) r_shadow(rx, ry, rw, rh, rad, 18, 8, 0.4f * lift * ti);
         cc_panel(rx, ry, rw, rh, rad, k, ti);
@@ -610,12 +637,23 @@ void draw_control_center(void)
             gr = (Uint8)(16 + (0 - 16) * g), gg = (Uint8)(232 + (137 - 232) * g), gb = (Uint8)(244 + (173 - 244) * g);
         }
         int disc = c->stateful && !c->on && c->available && !strcmp(c->kind, "switch"); /* a switch that's off: on a pale disc */
-        if (c->h == 2) { /* Large: its glyph large, its name under it */
+        if (c->w == 2 && c->h == 2) { /* 2x2 Large: its glyph large, its name under it */
             float is = 76 * sc;
             if (disc) cc_disc(cx, ry + rh * 0.42f, is * 1.35f, g, ti);
             r_image(cc_glyph(c->icon, 1), cx - is / 2, ry + rh * 0.42f - is / 2, is, is, gr, gg, gb, ca, 0);
             r_image(c->title, cx - c->tw / 2.0f, ry + rh - 26 * sc - c->th, c->tw, c->th, col, col, col, ca, 0);
-        } else if (c->w == 2) { /* Wide: the glyph, then the name over its value, clear of the round end */
+        } else if (c->w == 1 && c->h == 2) { /* 1x2 Tall: vertical pill, centered glyph above title & value */
+            float is = 42 * sc;
+            if (disc) cc_disc(cx, ry + rh * 0.34f, is * 1.38f, g, ti);
+            r_image(cc_glyph(c->icon, 0), cx - is / 2, ry + rh * 0.34f - is / 2, is, is, gr, gg, gb, ca, 0);
+            float room = rw - 20 * sc, ty = ry + rh * 0.62f;
+            Uint32 since = i == S.cc.index && S.cc.open && !S.cc.editing ? S.cc.focus_at : 0;
+            draw_marquee(c->title, c->tw, c->th, cx - fminf(c->tw, room) / 2.0f, ty, room, col, ca, since);
+            if (c->value) {
+                draw_marquee(c->value, c->vw, c->vh, cx - fminf(c->vw, room) / 2.0f, ty + c->th + 2, room, col,
+                             (Uint8)(((c->on && c->available) ? TEXT_STATIC : TEXT_SECONDARY) * ca / 255), since);
+            }
+        } else if (c->w == 2) { /* 2x1 Wide: the glyph, then the name over its value, clear of the round end */
             float is = 30 * sc, ix = rx + 18 * sc, tx = ix + is + 12 * sc, room = rx + rw - 22 * sc - tx;
             if (disc) cc_disc(ix + is / 2, cy, is * 1.4f, g, ti);
             r_image(cc_glyph(c->icon, 0), ix, cy - is / 2, is, is, gr, gg, gb, ca, 0);
@@ -711,4 +749,98 @@ void input_key(void)
     if (!was_open) settings_key(); /* opens the Control Center, as the Settings key does */
     cc_list_open(2);
     S.cc.list_only = !was_open;
+}
+
+/* Miniature live preview of the Control Center grid inside Settings (and beside Size dropdown). */
+void cc_draw_preview(float x, float y, float w, const char *hl_id, int hl_size, Uint8 ca)
+{
+    if (S.cc.n <= 0 || ca < 2) return;
+    unsigned char used[CC_ROWS][4];
+    memset(used, 0, sizeof used);
+    int units[MAX_CC], wc[MAX_CC], hc[MAX_CC], row[MAX_CC], col[MAX_CC], icon[MAX_CC], on[MAX_CC], avail[MAX_CC], hl[MAX_CC];
+    int overflow = 0, max_r = 1;
+    int n = S.cc.n < MAX_CC ? S.cc.n : MAX_CC;
+    for (int i = 0; i < n; i++) {
+        const CCItem *c = &S.cc.it[i];
+        int match = hl_id && hl_id[0] && !strcmp(c->id, hl_id);
+        int sz = match && hl_size > 0 ? hl_size : c->units;
+        units[i] = sz;
+        wc[i] = (sz == CCSZ_WIDE || sz == CCSZ_LARGE) ? 2 : 1;
+        hc[i] = (sz == CCSZ_TALL || sz == CCSZ_LARGE) ? 2 : 1;
+        icon[i] = c->icon;
+        on[i] = c->on;
+        avail[i] = c->available;
+        hl[i] = match;
+        row[i] = col[i] = -1;
+        for (int r = 0; r + hc[i] <= CC_ROWS && row[i] < 0; r++) {
+            for (int c0 = 0; c0 + wc[i] <= 4 && row[i] < 0; c0++) {
+                int fits = 1;
+                for (int yy = r; yy < r + hc[i]; yy++)
+                    for (int xx = c0; xx < c0 + wc[i]; xx++) fits &= !used[yy][xx];
+                if (!fits) continue;
+                for (int yy = r; yy < r + hc[i]; yy++)
+                    for (int xx = c0; xx < c0 + wc[i]; xx++) used[yy][xx] = 1;
+                row[i] = r;
+                col[i] = c0;
+                if (r + hc[i] > max_r) max_r = r + hc[i];
+            }
+        }
+        if (row[i] < 0) overflow = 1;
+    }
+
+    static Tex *hdr;
+    static int hw, hh;
+    static unsigned seen;
+    if (lang_stale(&seen)) tex_free(&hdr);
+    if (!hdr) hdr = text_render(S.f_semi, 18, T("Preview"), 200, &hw, &hh);
+
+    float pad = 18.0f, g = 8.0f, u = (w - 2 * pad - 3 * g) / 4.0f, hdr_h = 30.0f;
+    float ph = pad + hdr_h + max_r * (u + g) - g + pad;
+    r_shadow(x, y, w, ph, 26, 20, 8, 0.35f * ca / 255.0f);
+    r_shape(x, y, w, ph, 26, 16, 18, 28, (Uint8)(175 * ca / 255), 0, 1, 1);
+    if (overflow && hl_size > 0) r_shape(x, y, w, ph, 26, 255, 69, 58, (Uint8)(190 * ca / 255), 2.0f, 1, 1);
+    else r_shape(x, y, w, ph, 26, 255, 255, 255, (Uint8)(34 * ca / 255), 1.0f, 1, 1);
+    if (hdr) draw_text(hdr, hw, hh, x + pad + 2, y + pad, (Uint8)(TEXT_SECONDARY * ca / 255));
+
+    float gx = x + pad, gy = y + pad + hdr_h;
+    for (int i = 0; i < n; i++) {
+        if (row[i] < 0) continue;
+        float tx = gx + col[i] * (u + g), ty = gy + row[i] * (u + g);
+        float tw = wc[i] * u + (wc[i] - 1) * g, th = hc[i] * u + (hc[i] - 1) * g;
+        float trad = hc[i] == 2 ? (wc[i] == 2 ? 18.0f : tw / 2.0f) : th / 2.0f;
+        if (hl[i]) {
+            r_shadow(tx, ty, tw, th, trad, 10, 4, 0.32f * ca / 255.0f);
+            r_shape(tx, ty, tw, th, trad, 245, 245, 247, ca, 0, 1, 1);
+        } else {
+            r_shape(tx, ty, tw, th, trad, 255, 255, 255, (Uint8)(36 * ca / 255), 0, 1, 1);
+            r_shape(tx, ty, tw, th, trad, 255, 255, 255, (Uint8)(52 * ca / 255), 1.0f, 1, 1);
+        }
+        Uint8 col_rgb = hl[i] ? 28 : 255;
+        Uint8 ta = (Uint8)(ca * (avail[i] ? 1.0f : 0.45f));
+        Uint8 gr = col_rgb, gg = col_rgb, gb = col_rgb;
+        if (on[i] && avail[i]) {
+            if (hl[i]) gr = 0, gg = 137, gb = 173;
+            else gr = 16, gg = 232, gb = 244;
+        }
+        Uint8 bar_a = (Uint8)((hl[i] ? 90 : 120) * ta / 255);
+        if (wc[i] == 2 && hc[i] == 2) {
+            float is = 38.0f;
+            r_image(cc_glyph(icon[i], 1), tx + (tw - is) / 2, ty + th * 0.40f - is / 2, is, is, gr, gg, gb, ta, 0);
+            r_shape(tx + tw * 0.24f, ty + th * 0.74f, tw * 0.52f, 5, 2.5f, col_rgb, col_rgb, col_rgb, bar_a, 0, 1, 1);
+        } else if (wc[i] == 1 && hc[i] == 2) {
+            float is = 22.0f;
+            r_image(cc_glyph(icon[i], 0), tx + (tw - is) / 2, ty + th * 0.34f - is / 2, is, is, gr, gg, gb, ta, 0);
+            r_shape(tx + 12, ty + th * 0.62f, tw - 24, 5, 2.5f, col_rgb, col_rgb, col_rgb, bar_a, 0, 1, 1);
+            r_shape(tx + 18, ty + th * 0.72f, tw - 36, 4, 2, col_rgb, col_rgb, col_rgb, (Uint8)(bar_a * 0.7f), 0, 1, 1);
+        } else if (wc[i] == 2) {
+            float is = 18.0f, ix = tx + 11.0f;
+            r_image(cc_glyph(icon[i], 0), ix, ty + (th - is) / 2, is, is, gr, gg, gb, ta, 0);
+            float bx = ix + is + 8, bw = tw - (bx - tx) - 12;
+            r_shape(bx, ty + th * 0.37f, bw, 5, 2.5f, col_rgb, col_rgb, col_rgb, bar_a, 0, 1, 1);
+            r_shape(bx, ty + th * 0.56f, bw * 0.68f, 4, 2, col_rgb, col_rgb, col_rgb, (Uint8)(bar_a * 0.7f), 0, 1, 1);
+        } else {
+            float is = 22.0f;
+            r_image(cc_glyph(icon[i], 0), tx + (tw - is) / 2, ty + (th - is) / 2, is, is, gr, gg, gb, ta, 0);
+        }
+    }
 }

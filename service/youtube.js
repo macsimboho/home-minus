@@ -43,7 +43,8 @@ const TV_CFG_MS = 6 * 3600 * 1000;
 const DAILY_UNITS = 7000; /* of the project's 10,000 */
 const SHORT_S = 60, MAYBE_SHORT_S = 180; /* a Short is up to 3 minutes */
 const UNREADABLE = ['playlistItemsNotAccessible', 'playlistOperationUnsupported']; /* a list's own refusals */
-const FIRST_WAIT_MS = 5000, WARM_MS = 30 * 1000;
+const FIRST_WAIT_MS = 5000, WARM_MS = 1500;
+const VALID_FEEDS = ['fyp_subs', 'fyp', 'subs', 'trending'];
 
 const form = (fields) => new URLSearchParams(fields).toString();
 
@@ -274,7 +275,15 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
   let renewing = null; /* a new access token on its way */
   let signIn = 0; /* which sign-in it is: what comes after it's forgotten (a renewal, a list) isn't kept */
   let subs = { at: 0, ids: [] };
-  let feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions' }; /* videos: [{ id, title, channel, description, seconds, at, note, picture }] */
+  let feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions', mode: '' };
+  const feedMode = () => {
+    const p = readConfig().prefs || {};
+    return VALID_FEEDS.includes(p.youtubeFeed) ? p.youtubeFeed : 'fyp_subs';
+  };
+  const fallbackEnabled = () => {
+    const p = readConfig().prefs || {};
+    return p.youtubeFallback !== false;
+  }; /* videos: [{ id, title, channel, description, seconds, at, note, picture }] */
   let tvCfg = { at: 0, apiKey: '', clientVersion: TV_FALLBACK_VER };
   let fetching = null, failedAt = 0;
 
@@ -580,45 +589,50 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     throw err;
   }
 
-  async function fetchInnerTubeFeed() {
+  async function fetchInnerTubeFeed(mode) {
     const was = signIn;
     const ctx = await tvContext();
     const gl = String((await region().catch(() => 'US')) || 'US').toUpperCase();
     const hl = String(locale() || 'en').split('-')[0] || 'en';
+    const wantFyp = mode === 'fyp' || mode === 'fyp_subs';
+    const wantSubs = mode === 'subs' || mode === 'fyp_subs';
     const [fypJson, subJson] = await Promise.all([
-      innerBrowse('FEwhat_to_watch', ctx, hl, gl),
-      innerBrowse('FEsubscriptions', ctx, hl, gl).catch(() => null)
+      wantFyp ? innerBrowse('FEwhat_to_watch', ctx, hl, gl) : Promise.resolve(null),
+      wantSubs ? innerBrowse('FEsubscriptions', ctx, hl, gl).catch(() => null) : Promise.resolve(null)
     ]);
     if (signIn !== was) throw notSignedIn();
-    const fyp = extractInnerTubeVideos(fypJson, tn('For You'));
+    const fyp = fypJson ? extractInnerTubeVideos(fypJson, tn('For You')) : [];
     const subsList = subJson ? extractInnerTubeVideos(subJson, tn('Subscriptions')) : [];
     const videos = [];
     const seen = new Set();
     let fi = 0, si = 0;
     while (videos.length < MAX_ITEMS && (fi < fyp.length || si < subsList.length)) {
-      const pick = (si < subsList.length && (videos.length % 2 === 1 || fi >= fyp.length))
-        ? subsList[si++] : fyp[fi++];
+      const pick = mode === 'subs' ? subsList[si++]
+        : mode === 'fyp' ? fyp[fi++]
+          : (si < subsList.length && (videos.length % 2 === 1 || fi >= fyp.length)) ? subsList[si++] : fyp[fi++];
       if (!pick || seen.has(pick.id)) continue;
       seen.add(pick.id);
       videos.push(pick);
     }
-    return { videos, channels: 0, cost: 2, kind: 'fyp' };
+    return { videos, channels: 0, cost: wantFyp && wantSubs ? 2 : 1, kind: mode === 'subs' ? 'subscriptions' : 'fyp' };
   }
 
   // how long a list is good for: no more than DAILY_UNITS a day, at what the last one cost
   const goodFor = () => Math.max(FEED_MIN_MS, Math.ceil(feed.cost * DAY_MS / DAILY_UNITS));
 
   // the list again (once at a time); a new one is announced, for the launcher to ask for it
-  function refresh() {
+  function refresh(modeOverride) {
+    const mode = modeOverride || feedMode();
+    if (mode === 'trending') return Promise.resolve([]);
     if (!fetching) {
       const was = signIn;
       fetching = (async () => {
         try {
           const auth = authFor(readConfig());
-          const f = auth.mode === 'tv' ? await fetchInnerTubeFeed() : await fetchFeed();
+          const f = auth.mode === 'tv' ? await fetchInnerTubeFeed(mode) : await fetchFeed();
           if (signIn !== was) throw notSignedIn(); /* (as for its subscriptions) */
           const before = (feed.videos || []).map((v) => v.id).join();
-          feed = { at: Date.now(), videos: f.videos, cost: f.cost, kind: f.kind || 'subscriptions' };
+          feed = { at: Date.now(), videos: f.videos, cost: f.cost, kind: f.kind || 'subscriptions', mode };
           failedAt = 0;
           log(auth.mode === 'tv'
             ? `youtube (tv): ${f.videos.length} videos (${f.cost} units)`
@@ -637,13 +651,35 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
     return fetching;
   }
 
-  // YouTube's Top Shelf: personalized FYP + Subscriptions (TV OAuth) or Data API Subscriptions, else null
+  function onPrefChange(b) {
+    if (!b) return;
+    if (typeof b.youtubeFeed === 'string') {
+      const next = feedMode();
+      if (next !== feed.mode) {
+        feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions', mode: '' };
+        if (next !== 'trending' && readConfig().youtubeAccess) refresh(next).catch(() => {});
+      }
+      emit('featured');
+    } else if (typeof b.youtubeFallback === 'boolean') {
+      emit('featured');
+    }
+  }
+
+  // YouTube's Top Shelf: personalized FYP / Subscriptions (TV OAuth) or Data API Subscriptions; never shows Trending while loading
   async function featured(appId) {
-    if (appId !== APP || !readConfig().youtubeAccess) return null;
+    if (appId !== APP) return null;
+    const mode = feedMode(), fb = fallbackEnabled();
+    if (mode === 'trending') return null;
+    if (!readConfig().youtubeAccess) return fb ? null : { kind: 'empty', provider: '', items: [] };
+    if (feed.mode && feed.mode !== mode) {
+      feed = { at: 0, videos: null, cost: 0, kind: 'subscriptions', mode: '' };
+    }
     const resting = failedAt && Date.now() - failedAt < RETRY_MS;
-    if (!resting && feed.videos && Date.now() - feed.at > goodFor()) refresh().catch(() => {}); /* this one now, the new one next */
-    if (!resting && !feed.videos) await within(refresh().catch(() => null), FIRST_WAIT_MS);
-    if (!feed.videos || !feed.videos.length || !readConfig().youtubeAccess) return null;
+    if (!resting && feed.videos && Date.now() - feed.at > goodFor()) refresh(mode).catch(() => {}); /* this one now, the new one next */
+    if (!resting && !feed.videos) await within(refresh(mode).catch(() => null), FIRST_WAIT_MS);
+    if (!readConfig().youtubeAccess) return fb ? null : { kind: 'empty', provider: '', items: [] };
+    if (fetching && (!feed.videos || !feed.videos.length)) return { kind: 'loading', provider: '', loading: true, items: [] };
+    if (!feed.videos || !feed.videos.length) return fb ? null : { kind: 'empty', provider: '', items: [] };
     const now = Date.now();
     return { kind: feed.kind || 'subscriptions', provider: '', items: feed.videos.map((v) => {
       const parts = [];
@@ -683,10 +719,10 @@ module.exports = function createYouTube({ readConfig, writeConfig, log, emit = (
 
   // the list ready before its Top Shelf is first asked for
   function start() {
-    if (readConfig().youtubeAccess) setTimeout(() => refresh().catch(() => {}), WARM_MS);
+    if (readConfig().youtubeAccess && feedMode() !== 'trending') setTimeout(() => refresh().catch(() => {}), WARM_MS);
   }
 
-  return { status, setup, startDevice, disconnect, featured, contentId, start };
+  return { status, setup, startDevice, disconnect, featured, contentId, start, onPrefChange };
 };
 
 Object.assign(module.exports, { duration, age, playTime, blurb, fit });

@@ -74,14 +74,13 @@ Item {
             v.move(0, 1); v.move(0, 1); v.move(-1, 0);
             break;
         case 2:
-            v.longPress(); expect(!!v.sheet && v.sheet.items[0].act === "edit", "holding OK: Edit Controls");
-            v.back(); expect(!v.sheet, "Back closes the sheet");
+            v.longPress(); expect(v.editing && v.picked === 1, "holding OK enters edit mode and picks focused tile");
+            v.back(); v.back(); expect(!v.editing, "Back puts down and exits editing");
             v.openList(1); expect(v.listKind === 1 && v.listItems.length === 2, "the Picture list");
             v.back(); expect(v.listKind === 0, "Back closes the list");
             break;
         case 3:
-            v.longPress(); v.sheetOk(); expect(v.editing, "editing");
-            v.focusIndex = 1; v.ok(); expect(v.picked === 1, "OK picks Wi-Fi up");
+            v.longPress(); expect(v.editing && v.picked === 1, "editing and Wi-Fi picked");
             v.move(0, 1); expect(v.picked === 2, "Down moves it");
             v.ok(); expect(v.picked === -1, "OK puts it down, and saves");
             // before that save is answered (the mock takes 600 ms), it's picked up and moved again
@@ -110,7 +109,8 @@ Item {
             });
             break;
         case 12:
-            v.focusIndex = 0; v.longPress(); expect(!!v.sheet && v.sheet.cid === "power", "options for Power Off");
+            v.focusIndex = 0; v.longPress(); v.ok();
+            v.longPress(); expect(!!v.sheet && v.sheet.cid === "power", "options for Power Off");
             v.focusIndex = 2; // the pointer moving behind the sheet
             v.sheetIndex = v.sheet.items.length - 2; expect(v.sheet.items[v.sheetIndex].act === "remove", "Remove");
             v.sheetOk();
@@ -121,7 +121,7 @@ Item {
             break;
         case 13: // one size: no choice of it. Wi-Fi's options are Remove and Cancel, on Cancel; Settings (one size,
             // and the only way in) has nothing to choose, and shakes
-            v.longPress(); v.sheetOk();
+            v.longPress(); v.ok();
             v.focusIndex = v.find("network"); v.longPress();
             expect(!!v.sheet && v.sheet.items.map(function (i) { return i.act; }).join() === "remove,cancel" && v.sheetIndex === 1,
                    "a control with one size: Remove and Cancel, with Cancel focused");
@@ -137,10 +137,10 @@ Item {
             full.controls.push({ id: "recents", size: "small", title: "Recents", kind: "opens", icon: "recents", value: "", on: null, available: true });
             v.load(full);
             expect(v.placed() === 15 && v.rows === 7, "28 units: every control on the seven rows (" + v.placed() + " on " + v.rows + ")");
-            v.longPress(); v.sheetOk();
+            v.longPress(); v.ok();
             var at = v.find("inputs");
             v.focusIndex = at;
-            v.openSheet("Inputs", "", [{ label: "Wide", act: "size", arg: "wide" }], 0, "inputs");
+            v.openSheet("Inputs", "", [{ label: "2\u00d71", act: "size", arg: "wide" }], 0, "inputs");
             v.sheetOk();
             expect(v.problem === "No room for it at that size" && v.rectOf(at).w === v.unit && v.placed() === 15,
                    "a size that would push one off the grid isn't taken: " + v.problem);

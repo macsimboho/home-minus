@@ -1529,7 +1529,13 @@ void search_open_kb(void)
     sheet_open(T("Search"));
     S.sheet.page = PAGE_SEARCH_KB;
     S.sheet.wide = 1;
-    kb_add_rows(ACT_SEARCH_KEY);
+    if (S.lg_keyboard) {
+        if (!SDL_IsTextInputActive()) SDL_StartTextInput();
+        sheet_add(T("Search"), ACT_UP, 0, 0);
+        sheet_add(T("Open LG Keyboard"), ACT_KB_SHOW_VKB, 0, 0);
+    } else {
+        kb_add_rows(ACT_SEARCH_KEY);
+    }
     for (int i = 0; i < s_napps && S.sheet.n < MAX_SHEET - 3; i++) {
         sheet_add_app(s_apps[i].title, ACT_LAUNCH_ID, s_apps[i].id, 0);
     }
@@ -1573,11 +1579,33 @@ void kb_open_text(const char *title, const char *initial, Action done_act, int d
     sheet_open(S.kb_title);
     S.sheet.page = PAGE_KB_INPUT;
     S.sheet.wide = 1;
-    kb_add_rows(ACT_KB_KEY);
-    sheet_add(T("Save"), ACT_KB_TEXT_SAVE, 0, 0);
+    if (S.lg_keyboard) {
+        if (!SDL_IsTextInputActive()) SDL_StartTextInput();
+        sheet_add(T("Save"), ACT_KB_TEXT_SAVE, 0, 0);
+        sheet_add(T("Open LG Keyboard"), ACT_KB_SHOW_VKB, 0, 0);
+    } else {
+        kb_add_rows(ACT_KB_KEY);
+        sheet_add(T("Save"), ACT_KB_TEXT_SAVE, 0, 0);
+    }
     if (S.kb_text[0]) sheet_add(T("Clear Search"), ACT_KB_TEXT_CLEAR, 0, 0);
     sheet_add(T("Cancel"), ACT_CANCEL, 0, 0);
     if (idx >= 0 && idx < S.sheet.n) S.sheet.index = idx;
+}
+
+void kb_text_append(const char *utf8)
+{
+    if (!utf8 || !utf8[0] || !S.sheet.open || (S.sheet.page != PAGE_SEARCH_KB && S.sheet.page != PAGE_KB_INPUT)) return;
+    size_t cap = 0;
+    char *buf = kb_active_buf(&cap);
+    size_t len = strlen(buf), add = strlen(utf8);
+    if (len + add >= cap) return;
+    memcpy(buf + len, utf8, add + 1);
+    if (S.sheet.page == PAGE_SEARCH_KB) {
+        search_run();
+        search_open_kb();
+    } else {
+        kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+    }
 }
 
 void search_open_qr(void)
@@ -1832,10 +1860,10 @@ static void draw_kb_box(const char *text, const char *placeholder, int icon, flo
 
 void draw_search_panel(float x, float y, float w, Uint8 ca)
 {
-    draw_kb_box(S.search_q, T("Use arrows + OK to type, or Down to open matching results."), ICON_SEARCH, x, y, w, ca);
+    draw_kb_box(S.search_q, S.lg_keyboard ? T("Use the LG keyboard to type, or Down for results.") : T("Use arrows + OK to type, or Down to open matching results."), ICON_SEARCH, x, y, w, ca);
 }
 
 void draw_kb_input_panel(float x, float y, float w, Uint8 ca)
 {
-    draw_kb_box(S.kb_text, T("Use arrows + OK to enter a name."), ICON_TILES, x, y, w, ca);
+    draw_kb_box(S.kb_text, S.lg_keyboard ? T("Use the LG keyboard to enter a name.") : T("Use arrows + OK to enter a name."), ICON_TILES, x, y, w, ca);
 }

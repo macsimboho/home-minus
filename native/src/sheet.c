@@ -6,6 +6,7 @@
 
 void sheet_close(void)
 {
+    if (SDL_IsTextInputActive()) SDL_StopTextInput();
     tex_free(&S.sheet.title);
     tex_free(&S.sheet_big);
     tex_free(&S.sheet_qr);
@@ -167,7 +168,7 @@ static float sheet_panel_h(void)
     if (S.sheet.page == PAGE_TVSTATUS) return TVSTATUS_CARD_H;
     if (S.sheet.page == PAGE_UPDATES) return UPDATES_CARD_H;
     if (S.sheet.page == PAGE_SEARCH_KB || S.sheet.page == PAGE_KB_INPUT) return SEARCH_CARD_H;
-    if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) return APP_CARD_H;
+    if (S.sheet.page == PAGE_FOLDER_OPTS) return APP_CARD_H;
     return 0;
 }
 
@@ -217,6 +218,7 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
         la = (Uint8)(TEXT_STATIC * a / 255);
     }
     if (it->destructive) lr = RED[!!focused][0], lg = RED[!!focused][1], lb = RED[!!focused][2];
+    if (it->disabled) la = (Uint8)(la * 0.42f);
     r_image(it->tex, tx, ty, (float)it->w, (float)it->h, lr, lg, lb, la, 0);
     if (it->desc) {
         Uint8 c = focused ? 88 : 255;
@@ -358,9 +360,12 @@ static void draw_split(float px, float py, float pw, float ph, Uint8 ca)
     }
     int rows = split_rows();
     y = split_list_top();
-    S.sheet.lx = x, S.sheet.ly = y, S.sheet.lw = w;
+    int preview = S.sheet.cat >= 0 && S.sheet.cat < S.sheet.ncat && S.sheet.cat_page[S.sheet.cat] == PAGE_CC && S.cc.n > 0;
+    float row_w = preview ? w - 374.0f : w;
+    S.sheet.lx = x, S.sheet.ly = y, S.sheet.lw = row_w;
     float step = SPLIT_ROW + SPLIT_GAP, list_h = rows * step;
     float more_above = fminf(fmaxf(S.sheet.scroll, 0), 1), more_below = fminf(fmaxf(S.sheet.n - rows - S.sheet.scroll, 0), 1);
+    const char *hl_id = NULL;
     for (int i = 0; i < S.sheet.n; i++) {
         float ry = y + (i - S.sheet.scroll) * step;
         float out = fmaxf(y - ry, ry + SPLIT_ROW - (y + list_h - SPLIT_GAP));
@@ -373,8 +378,13 @@ static void draw_split(float px, float py, float pw, float ph, Uint8 ca)
             k *= 1 - 0.55f * more_below * (1 - bottom);
         }
         const SheetItem *it = &S.sheet.it[i];
-        draw_row(it, focused, x, ry, w, SPLIT_ROW, 28, k, ca, settings_steps(it->act));
+        if (focused && preview) {
+            if (it->act == ACT_CC_TOGGLE && it->arg >= 0 && it->arg < S.cc.ncat) hl_id = S.cc.cat[it->arg].id;
+            else if (it->act == ACT_CC_LAYOUT_SIZE && it->id[0]) hl_id = it->id;
+        }
+        draw_row(it, focused, x, ry, row_w, SPLIT_ROW, 28, k, ca, settings_steps(it->act));
     }
+    if (preview) cc_draw_preview(x + w - 346.0f, y, 346.0f, hl_id, 0, ca);
     int hw, hh;
     Tex *hint = split_hint(&hw, &hh);
     draw_text(hint, hw, hh, x, py + ph - PAD - hh, (Uint8)(TEXT_TERTIARY * ca / 255));
@@ -453,7 +463,7 @@ void draw_sheet(void)
     } else if (S.sheet.page == PAGE_KB_INPUT) {
         draw_kb_input_panel(px + PAD, y, pw - 2 * PAD, ca);
         y += SEARCH_CARD_H;
-    } else if (S.sheet.page == PAGE_APP_OPTS || S.sheet.page == PAGE_FOLDER_OPTS) {
+    } else if (S.sheet.page == PAGE_FOLDER_OPTS) {
         draw_item_opts_panel(px + PAD, y, pw - 2 * PAD, ca);
         y += APP_CARD_H;
     }
@@ -477,6 +487,11 @@ void draw_sheet(void)
     }
     y += list_h;
     for (int i = nlist; i < S.sheet.n; i++, y += BH + BGAP) draw_sheet_button(&S.sheet.it[i], i == S.sheet.index, bx, y, bw, 1, ca);
+    if (S.sheet.page == PAGE_CHOICE && S.choice_act == ACT_CC_LAYOUT_SIZE && S.cc.n > 0) {
+        const SheetItem *sel = (S.sheet.index >= 0 && S.sheet.index < S.sheet.n) ? &S.sheet.it[S.sheet.index] : NULL;
+        int hl_size = sel && sel->act == ACT_CHOICE_PICK ? sel->arg : 0;
+        cc_draw_preview(fminf(px + pw + 28.0f, RIGHT - 346.0f), py, 346.0f, S.choice_id, hl_size, ca);
+    }
 }
 
 void draw_ghost(void)

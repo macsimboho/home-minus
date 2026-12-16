@@ -11,13 +11,19 @@
 
 #define SWATCH_PITCH 50
 
+static int cc_preview_page(void)
+{
+    return S.sheet.split && (S.sheet.page == PAGE_CC ||
+           (S.sheet.side && S.sheet.cat >= 0 && S.sheet.cat < S.sheet.ncat && S.sheet.cat_page[S.sheet.cat] == PAGE_CC));
+}
+
 /* The room a row leaves its name and the line under it: its width, less its margins, what draw_row puts on its right
  * (its value and arrows, a tick, the colours) and a gap. A Settings page's rows step with Left and Right (stepper). */
 static int row_room(const SheetItem *it, int stepper)
 {
     static int arrow, tick;
     if (!arrow) arrow = text_width(S.f_semi, 34, "\xE2\x80\xBA"), tick = text_width(S.f_medium, SHEET_BUTTON_PX, "\xE2\x9C\x93");
-    int w = S.sheet.split ? SPLIT_W - SPLIT_SIDE - 2 * PAD : (S.sheet.wide ? 900 : SHEET_W) - 2 * PAD, right = 0;
+    int w = S.sheet.split ? (SPLIT_W - SPLIT_SIDE - 2 * PAD - (cc_preview_page() ? 374 : 0)) : (S.sheet.wide ? 900 : SHEET_W) - 2 * PAD, right = 0;
     if (it->swatches) {
         right = SWATCH_D + (NTINTS - 1) * SWATCH_PITCH + 6; /* (the ring round the one that's on) */
     } else if (it->toggle) {
@@ -149,6 +155,43 @@ static void toggle_row(const char *label, int on, Action act, int arg, const cha
     if (desc) settings_desc(desc);
 }
 
+static const char *cc_autoclose_label(int sec, char *buf, size_t cap)
+{
+    if (sec <= 0) return T("Off");
+    if (sec < 60) text_fmt(buf, cap, T("%d sec"), sec);
+    else text_fmt(buf, cap, T("%d min"), sec / 60);
+    return buf;
+}
+
+static const char *yt_feed_label(int feed)
+{
+    static const char *const F[4] = {
+        TN("For You & Subscriptions"), TN("For You"), TN("Subscriptions"), TN("Trending")
+    };
+    return T(F[(feed >= 0 && feed < 4) ? feed : 0]);
+}
+
+void youtube_sheet(int index)
+{
+    int p = S.sheet.split && !S.sheet.side ? PAGE_ACCOUNTS : (S.sheet.parent ? S.sheet.parent : PAGE_ACCOUNTS);
+    int pi = S.sheet.split && !S.sheet.side ? S.sheet.index : S.sheet.parent_index;
+    sheet_open("YouTube");
+    S.sheet.wide = 1;
+    S.sheet.page = PAGE_YOUTUBE;
+    S.sheet.parent = p;
+    S.sheet.parent_index = pi;
+    if (S.youtube_connected)
+        sheet_add(T("Sign Out"), ACT_ACCOUNT_ASK, ACCOUNT_YOUTUBE, 1);
+    else
+        sheet_add(T("Connect YouTube"), S.youtube_configured ? ACT_YOUTUBE_LINK : ACT_KEYS, ACCOUNT_YOUTUBE, 0);
+    row(T("YouTube Feed"), yt_feed_label(S.yt_feed), ACT_YT_FEED, 0, 1,
+        T("Choose what appears in YouTube\xE2\x80\x99s Top Shelf."));
+    toggle_row(T("Fallback to Trending"), !S.yt_fallback_off, ACT_YT_FALLBACK, 0,
+        T("Show trending videos if your feed is unavailable or disconnected."));
+    sheet_add(T("Done"), ACT_UP, 0, 0);
+    if (index >= 0 && index < S.sheet.n) S.sheet.index = index;
+}
+
 /* Settings: its pages on the left, the one on show on the right. PAGE_MAIN is the list itself, with
  * focus on page index (shown on the right); any other page has focus on its row index. */
 void settings_page(int page, int index)
@@ -163,6 +206,10 @@ void settings_page(int page, int index)
         S.sheet.parent_index = index;
         return;
     }
+    if (page == PAGE_YOUTUBE) {
+        youtube_sheet(index);
+        return;
+    }
     char v[96], v2[96];
     int home_on = S.home_mode[0] && strcmp(S.home_mode, "off"), chooser = !strcmp(S.home_mode, "chooser");
     sheet_open(T("Settings"));
@@ -171,6 +218,8 @@ void settings_page(int page, int index)
     int side = cat_of(page) < 0, cat = side ? index : cat_of(page);
     if (cat < 0 || cat >= S.sheet.ncat) cat = 0;
     page = S.sheet.cat_page[cat];
+    S.sheet.cat = cat;
+    S.sheet.page = page;
     if (side) index = 0;
     int languages = S.nlanguages > 1; /* (English and another: General has a Language row) */
     for (int i = 0; i < NCATS; i++) {
@@ -197,18 +246,27 @@ void settings_page(int page, int index)
                 toggle_row(T("No Flash"), S.noflash_active, ACT_HOME_MODE, 0,
                     T("LG\xE2\x80\x99s home screen never shows, not even for a moment."));
         }
-        if (S.settings_key_available) { /* Home Max's key filter or LG Input Hook catches the keys */
+        if (!S.dep_input_hook) {
+            row(T("Settings Button"), T("Needs LG Input Hook"), ACT_DEPS_PROMPT, 0, 0, T("The Control Center, over other apps too."));
+            S.sheet.it[S.sheet.n - 1].disabled = 1;
+            row(T("Input Button"), T("Needs LG Input Hook"), ACT_DEPS_PROMPT, 0, 0, T("The Control Center\xE2\x80\x99s inputs, over other apps too."));
+            S.sheet.it[S.sheet.n - 1].disabled = 1;
+        } else if (S.settings_key_available) { /* Home Max's key filter or LG Input Hook catches the keys */
             row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 1,
                 T("The Control Center, over other apps too."));
             row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 1,
                 T("The Control Center\xE2\x80\x99s inputs, over other apps too."));
         }
-        if (chooser && !S.settings_key_available) /* (on webOS 6 to 9 Home Max's key filter stays out of Home Chooser's list) */
+        if (!S.dep_input_hook || !S.dep_home_chooser)
+            row(T("Install Missing Add-ons"), S.deps_installing ? T("Installing Add-ons\xE2\x80\xA6") : T("Download"), ACT_DEPS_PROMPT, 0, 1,
+                T("Install Home Chooser and LG Input Hook from Homebrew Channel."));
+        if (chooser && !S.settings_key_available && S.dep_input_hook) /* (on webOS 6 to 9 Home Max's key filter stays out of Home Chooser's list) */
             sheet_body(T("LG Input Hook from Homebrew Channel lets the Settings and\n"
                          "Input buttons open Home Max\xE2\x80\x99s Control Center (see the README)."));
-        else if (!S.noflash_available && !S.settings_key_available)
+        else if (!S.noflash_available && !S.settings_key_available && S.dep_input_hook)
             sheet_body(T("On this TV, LG Input Hook from Homebrew Channel opens Home Max\n"
                          "without LG\xE2\x80\x99s home screen showing first (see the README)."));
+        if (0) (void)T("Install LG Input Hook in Home Max Settings \xE2\x86\x92 Remote.");
         break;
     case PAGE_DISPLAY: {
         char wpd[16];
@@ -263,26 +321,21 @@ void settings_page(int page, int index)
             if (!S.cc.cat[i].available || S.cc.cat[i].pinned) continue;
             toggle_row(S.cc.cat[i].title, S.cc.cat[i].placed, ACT_CC_TOGGLE, i, S.cc.cat[i].group);
         }
-        if (S.cc.n > 1) {
-            for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 2; i++) {
-                char lbl[160], pos[16];
-                const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
-                text_fmt(lbl, sizeof lbl, T("Order: %s"), cname);
-                snprintf(pos, sizeof pos, "#%d", i + 1);
-                row(lbl, pos, ACT_CC_ORDER, 0, 1, T("Choose position in Control Center."));
-                copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
-            }
-        }
-        for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 2; i++) {
+        for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 4; i++) {
             int cat = -1;
             for (int c = 0; c < S.cc.ncat; c++) if (!strcmp(S.cc.cat[c].id, S.cc.it[i].id)) { cat = c; break; }
             if (cat < 0 || !S.cc.cat[cat].sizes[1]) continue;
-            static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
             char lbl[160];
             const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
             text_fmt(lbl, sizeof lbl, T("Size: %s"), cname);
-            row(lbl, T(SNAME[S.cc.it[i].units]), ACT_CC_LAYOUT_SIZE, 0, 1, T("Change how much space this control takes."));
+            row(lbl, cc_size_label(S.cc.it[i].units), ACT_CC_LAYOUT_SIZE, 0, 1, T("Change how much space this control takes."));
             copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
+        }
+        {
+            char acb[32];
+            int sec = S.cc.auto_close_ready ? S.cc.auto_close_s : 60;
+            row(T("Auto-Close"), cc_autoclose_label(sec, acb, sizeof acb), ACT_CC_AUTOCLOSE, 0, 1,
+                T("Close Control Center after inactivity."));
         }
         row(T("Input Icons"), "", ACT_INPUT_ICONS, 0, 1, T("Assign console or TV icons to each input."));
         row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
@@ -298,6 +351,8 @@ void settings_page(int page, int index)
         }
         row(T("Keyboard Layouts"), kb_layouts_summary(kbsum, sizeof kbsum), ACT_KB_LAYOUTS, 0, 1,
             T("Choose which layouts appear in the on-screen keyboard."));
+        toggle_row(T("LG On-Screen Keyboard"), S.lg_keyboard, ACT_LG_KEYBOARD, 0,
+            T("Use LG\xE2\x80\x99s built-in TV keyboard when typing in Search or renaming."));
         toggle_row(T("Sounds"), !S.sounds_off, ACT_SOUNDS, 0, T("A soft tick when focus moves."));
         row(T("Clock"), S.clock24 ? T("24-Hour") : T("12-Hour"), ACT_CLOCK, 0, 1, T("The clock at the top right."));
         toggle_row(T("Weather Widget"), !S.weather_off, ACT_WEATHER_PREF, 0,
@@ -357,9 +412,9 @@ void settings_page(int page, int index)
             if (S.src_connected[src] || source_installed(src))
                 row(SRC_NAME[src], S.src_connected[src] ? T("Connected") : T("Not Connected"),
                     S.src_connected[src] ? ACT_ACCOUNT_ASK : ACT_MEDIA_LINK, src, 0, T("What you\xE2\x80\x99re partway through on your server."));
-        if (S.youtube_connected || app_by_id(YOUTUBE_APP)) /* its Google client first: the keys page */
+        if (S.youtube_connected || app_by_id(YOUTUBE_APP)) /* opens YouTube account + feed settings sheet */
             row("YouTube", S.youtube_connected ? T("Connected") : S.youtube_configured ? T("Not Connected") : T("Not Set Up"),
-                S.youtube_connected ? ACT_ACCOUNT_ASK : S.youtube_configured ? ACT_YOUTUBE_LINK : ACT_KEYS, ACCOUNT_YOUTUBE, 0,
+                ACT_YOUTUBE_SHEET, ACCOUNT_YOUTUBE, 1,
                 T("New videos from your subscriptions, in YouTube\xE2\x80\x99s Top Shelf."));
         row("TMDB", S.tmdb_configured ? T("Set Up") : T("Not Set Up"), ACT_KEYS, 0, 0, T("What\xE2\x80\x99s popular on your streaming apps."));
         sheet_body(T("Each app\xE2\x80\x99s Continue Watching, or what\xE2\x80\x99s popular on it,\nshows when you focus it in the top row."));
@@ -470,7 +525,8 @@ void settings_open_choice(Action act, int arg, const char *id)
     case ACT_CLOCK: lbl = T("Clock"); break;
     case ACT_SHELF: lbl = T("Top Shelf"); break;
     case ACT_SHELF_DETAILS: lbl = T("Top Shelf Details"); break;
-    case ACT_CC_ORDER: lbl = T("Control Center"); break;
+    case ACT_YT_FEED: lbl = T("YouTube Feed"); break;
+    case ACT_CC_AUTOCLOSE: lbl = T("Auto-Close"); break;
     case ACT_CC_LAYOUT_SIZE: lbl = T("Control Center"); break;
     default: break;
     }
@@ -568,19 +624,26 @@ void settings_open_choice(Action act, int arg, const char *id)
         }
         break;
     }
-    case ACT_CC_ORDER: {
-        int cur = id && id[0] ? cc_find(id) : -1;
-        for (int i = 0; i < S.cc.n && i < MAX_CC; i++) {
-            char b[16];
-            snprintf(b, sizeof b, "#%d", i + 1);
-            int on = i == cur;
-            sheet_add_choice(b, ACT_CHOICE_PICK, i, id, on);
+    case ACT_YT_FEED:
+        for (int i = 0; i < 4; i++) {
+            int on = S.yt_feed == i;
+            sheet_add_choice(yt_feed_label(i), ACT_CHOICE_PICK, i, NULL, on);
+            if (i < 3 && !S.youtube_connected) S.sheet.it[S.sheet.n - 1].disabled = 1;
+            if (on) pick_idx = i;
+        }
+        break;
+    case ACT_CC_AUTOCLOSE: {
+        static const int secs[] = { 0, 15, 30, 60, 120, 300 };
+        int cur = S.cc.auto_close_ready ? S.cc.auto_close_s : 60;
+        for (int i = 0; i < 6; i++) {
+            char b[32];
+            int on = cur == secs[i];
+            sheet_add_choice(cc_autoclose_label(secs[i], b, sizeof b), ACT_CHOICE_PICK, secs[i], NULL, on);
             if (on) pick_idx = i;
         }
         break;
     }
     case ACT_CC_LAYOUT_SIZE: {
-        static const char *const SNAME[5] = { "", TN("Small"), TN("Wide"), "", TN("Large") };
         int idx = id && id[0] ? cc_find(id) : -1, cat = -1;
         for (int c = 0; idx >= 0 && c < S.cc.ncat; c++)
             if (!strcmp(S.cc.cat[c].id, id)) { cat = c; break; }
@@ -589,7 +652,7 @@ void settings_open_choice(Action act, int arg, const char *id)
             for (int k = 0; sz[k]; k++) {
                 int u = (unsigned char)sz[k];
                 int on = S.cc.it[idx].units == u;
-                sheet_add_choice(T(SNAME[u]), ACT_CHOICE_PICK, u, id, on);
+                sheet_add_choice(cc_size_label(u), ACT_CHOICE_PICK, u, id, on);
                 if (on) pick_idx = k;
             }
         }

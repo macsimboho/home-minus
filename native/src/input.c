@@ -374,8 +374,11 @@ void on_key_down(SDL_KeyboardEvent *e)
             S.ok_down = SDL_GetTicks();
             S.ok_long = 0;
         }
+        if (S.cc.open) S.cc.idle_at = SDL_GetTicks();
         return;
     }
+    if (S.cc.open) S.cc.idle_at = SDL_GetTicks();
+    if (S.cc.open) S.cc.idle_at = SDL_GetTicks();
     if (S.recents.open) {
         sw_key(k);
         return;
@@ -397,6 +400,7 @@ void on_key_down(SDL_KeyboardEvent *e)
             if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
             if (S.sheet.page == PAGE_SEARCH || S.sheet.page == PAGE_SEARCH_KB) search_close();
             if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+            else if (S.sheet.parent == PAGE_INPUT_OPTS) sheet_dismiss();
             else if (S.sheet.split && !S.sheet.side) settings_leave();
             else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
             else sheet_dismiss();
@@ -457,6 +461,7 @@ void ok_release(void)
     S.ok_down = 0;
     if (was_long) return;
     snd_play(SND_SELECT, focus_x());
+    if (S.cc.open) S.cc.idle_at = SDL_GetTicks();
     if (S.recents.open) {
         sw_ok();
     } else if (S.sheet.open) {
@@ -466,12 +471,20 @@ void ok_release(void)
         }
         if (!S.sheet.n) return; /* "Setting up…": nothing to press */
         SheetItem it = S.sheet.it[S.sheet.index];
+        if (it.disabled) {
+            if (it.act == ACT_DEPS_PROMPT || it.act == ACT_DEPS_INSTALL) deps_open_prompt();
+            else if (it.act == ACT_NONE) toast(T("Installing Add-ons\xE2\x80\xA6"), 2500);
+            else toast(T("Connect YouTube first"), 2500);
+            return;
+        }
         S.at_page = S.sheet.page; /* a Settings action rebuilds its page in place */
         S.at_index = S.sheet.index;
         S.at_parent_index = S.sheet.parent_index;
-        if (!S.at_page || S.at_page == PAGE_APP_OPTS || S.at_page == PAGE_FOLDER_OPTS || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID || it.act == ACT_SEARCH_SETTING) {
+        if (!S.at_page || S.at_page == PAGE_APP_OPTS || S.at_page == PAGE_FOLDER_OPTS || S.at_page == PAGE_INPUT_OPTS || it.act == ACT_CANCEL || it.act == ACT_LAUNCH_ID || it.act == ACT_SEARCH_SETTING) {
             if (S.at_page == PAGE_SEARCH || S.at_page == PAGE_SEARCH_KB) search_close();
-            if (it.act != ACT_SEARCH_SETTING && it.act != ACT_APP_RENAME && it.act != ACT_FOLDER_RENAME) sheet_dismiss(); /* else its page is rebuilt */
+            if (it.act != ACT_SEARCH_SETTING && it.act != ACT_APP_RENAME && it.act != ACT_FOLDER_RENAME &&
+                it.act != ACT_INPUT_RENAME && it.act != ACT_INPUT_ICON_PICK && it.act != ACT_DEPS_INSTALL)
+                sheet_dismiss(); /* else its page is rebuilt or replaced */
         }
         if (it.act == ACT_LAUNCH_ID) launch(it.id, NULL);
         else run_action(it.act, it.arg, it.id);
@@ -528,6 +541,7 @@ int sheet_button_at(int mx, int my, int *outside)
  * there). Returns 1 when it's something OK would act on. */
 int pointer_at(int mx, int my, int apply)
 {
+    if (S.cc.open) S.cc.idle_at = SDL_GetTicks();
     if (S.recents.open) {
         if (S.recents.zooming || !S.recents.n) return 0;
         float bx = (W - 360) / 2.0f, by = H - SAFE_Y - SHEET_BH; /* Close All */

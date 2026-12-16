@@ -448,6 +448,8 @@ void parse_featured(const char *json, App *a)
     int subscriptions = o && !strcmp(jstr(o, "kind"), "subscriptions");
     int fyp = o && !strcmp(jstr(o, "kind"), "fyp");
     int web = o && !strcmp(jstr(o, "kind"), "web");
+    int loading = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "loading"));
+    a->feat_loading = loading;
     a->feat = n > 0 ? 2 : 3;
     a->feat_recs = (recommended || web) && n > 0;
     a->feat_subs = (subscriptions || fyp) && n > 0;
@@ -527,7 +529,7 @@ int carousel_coming(const App *a)
 {
     int src = media_source(a);
     if (src) return S.rail_req == src;
-    return S.service_ok && (a->feat <= 1 || (a->feat == 2 && !rail_for(a)));
+    return S.service_ok && (a->feat <= 1 || a->feat_loading || (a->feat == 2 && !rail_for(a)));
 }
 
 /* Whether the Top Shelf can show the page (item, rail) yet: a title once its picture and
@@ -665,7 +667,7 @@ void update_page(float dt, int *anim)
     /* a carousel's page that takes a while: placeholders stand in for its text */
     int slow = !on && now - S.want_at >= SKEL_MS && (wr >= 0 || (a && carousel_coming(a)));
     approach(&S.skel_a, slow ? 1 : 0, 8, dt, anim);
-    if (S.skel_a > 0.004f && !S.reduce_motion) *anim = 1; /* their shimmer */
+    if ((S.skel_a > 0.004f || (a && a->feat_loading)) && !S.reduce_motion) *anim = 1; /* their shimmer / loading spinner */
     Pic want = page_pic(S.page_app, S.page_rail);
     if (!pic_eq(want, S.pic_top)) {
         if (S.pic_a >= 0.5f) { /* mostly in: it's the one underneath now */
@@ -713,14 +715,26 @@ static void draw_app_text(App *a, Uint8 alpha, float dy)
     ensure_big(a);
     draw_shelf_text(a->big, a->bw, a->bh, LEFT - 4, 340 + dy, alpha);
     int src = media_source(a);
-    if (src && !S.src_connected[src] && S.zone == ZONE_GRID && !S.moving) { /* a media app: sign in from Settings */
+    float sub_alpha = (float)alpha / 255.0f * (1 - fminf(fmaxf(S.cc.t, 0), 1));
+    if (a->feat_loading && S.zone == ZONE_GRID && !S.moving) {
+        static Tex *load_tex;
+        static int load_w, load_h;
+        static unsigned seen_load;
+        if (lang_stale(&seen_load)) tex_free(&load_tex);
+        if (!load_tex) load_tex = text_render(S.f_medium, HINT_PX, T("Loading\xE2\x80\xA6"), RAIL_TEXT_MAX_W, &load_w, &load_h);
+        float sy = 340 + a->bh + 14 + dy;
+        float start = S.reduce_motion ? 20.0f : fmodf(SDL_GetTicks() * 0.36f, 360.0f);
+        r_arc(LEFT + 13, sy + load_h / 2.0f, 11.0f, 2.5f, 0.0f, 360.0f, 255, 255, 255, (Uint8)(55 * sub_alpha));
+        r_arc(LEFT + 13, sy + load_h / 2.0f, 11.0f, 2.5f, start, 240.0f, 255, 255, 255, (Uint8)(235 * sub_alpha));
+        if (load_tex) draw_shelf_text(load_tex, load_w, load_h, LEFT + 34, sy, (Uint8)(SHELF_DETAIL_ALPHA * sub_alpha));
+    } else if (src && !S.src_connected[src] && S.zone == ZONE_GRID && !S.moving) { /* a media app: sign in from Settings */
         if (!S.connect_tex[src]) {
             char t[320];
             text_fmt(t, sizeof t, T("Connect %s in Settings \xE2\x86\x92 Accounts to see Continue Watching"), SRC_NAME[src]);
             S.connect_tex[src] = text_render(S.f_medium, HINT_PX, t, RAIL_TEXT_MAX_W, &S.connect_w[src], &S.connect_h[src]);
         }
         draw_shelf_text(S.connect_tex[src], S.connect_w[src], S.connect_h[src], LEFT, 340 + a->bh + 10 + dy,
-                        (Uint8)(SHELF_DETAIL_ALPHA * alpha / 255 * (1 - fminf(fmaxf(S.cc.t, 0), 1))));
+                        (Uint8)(SHELF_DETAIL_ALPHA * sub_alpha));
     }
 }
 

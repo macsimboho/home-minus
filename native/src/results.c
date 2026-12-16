@@ -166,6 +166,12 @@ int handle_result(Result *r)
             S.settings_key_available = cJSON_IsTrue(cJSON_GetObjectItem(sk, "available"));
             S.input_key = cJSON_IsTrue(cJSON_GetObjectItem(cJSON_GetObjectItem(o, "inputKey"), "on"));
             S.piccap = cJSON_IsTrue(cJSON_GetObjectItem(o, "piccap"));
+            cJSON *deps = cJSON_GetObjectItem(o, "deps");
+            if (deps) {
+                S.dep_input_hook = cJSON_IsTrue(cJSON_GetObjectItem(deps, "inputHook"));
+                S.dep_home_chooser = cJSON_IsTrue(cJSON_GetObjectItem(deps, "homeChooser"));
+                S.deps_installing = cJSON_IsTrue(cJSON_GetObjectItem(deps, "installing"));
+            }
             if (!strcmp(S.home_mode, "redirect") && !S.noflash_active && r->tag == TAG_HOME_SET && r->kind == JOB_POST)
                 toast(T("No-flash mode isn\xE2\x80\x99t available on this TV; using standard mode"), 5000);
         }
@@ -237,6 +243,7 @@ int handle_result(Result *r)
             S.bg_airplay = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "bgAirplay"));
             S.bg_epg_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgEpg"));
             S.bg_iot_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgIot"));
+            S.lg_keyboard = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "lgKeyboard"));
             int vivid = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "calmColours"));
             if (vivid != S.vivid_covers) { /* (changed in Settings over another app: covers are made from the icons) */
                 S.vivid_covers = vivid;
@@ -247,7 +254,28 @@ int handle_result(Result *r)
             S.yt_hd_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "ytHdThumb"));
             int was_yt_std = S.yt_std_icon;
             S.yt_std_icon = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "youtubeStandardIcon"));
+            int was_yt_feed = S.yt_feed, was_yt_fb = S.yt_fallback_off;
+            const char *yfeed = o ? jstr(o, "youtubeFeed") : "";
+            S.yt_feed = !strcmp(yfeed, "fyp") ? 1 : !strcmp(yfeed, "subs") ? 2 : !strcmp(yfeed, "trending") ? 3 : 0;
+            S.yt_fallback_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "youtubeFallback"));
+            {
+                cJSON *ac = o ? cJSON_GetObjectItem(o, "ccAutoClose") : NULL;
+                S.cc.auto_close_ready = ac && cJSON_IsNumber(ac);
+                S.cc.auto_close_s = S.cc.auto_close_ready ? (int)ac->valuedouble : 60;
+            }
             kb_layouts_parse(o);
+            S.ninput_labels = 0;
+            cJSON *ilbls = o ? cJSON_GetObjectItem(o, "inputLabels") : NULL;
+            if (cJSON_IsObject(ilbls)) {
+                cJSON *it;
+                cJSON_ArrayForEach(it, ilbls) {
+                    if (S.ninput_labels < 12 && it->string && cJSON_IsString(it) && it->valuestring[0]) {
+                        copy_id(S.input_labels[S.ninput_labels].id, it->string);
+                        text_fmt(S.input_labels[S.ninput_labels].name, sizeof S.input_labels[0].name, "%s", it->valuestring);
+                        S.ninput_labels++;
+                    }
+                }
+            }
             S.ninput_icons = 0;
             cJSON *iicons = o ? cJSON_GetObjectItem(o, "inputIcons") : NULL;
             if (cJSON_IsObject(iicons)) {
@@ -273,7 +301,7 @@ int handle_result(Result *r)
             recs_parse(o);
             cJSON_Delete(o);
             if (was_yt_std != S.yt_std_icon) net_get_json("/api/apps", TAG_APPS, 0, 0);
-            if (was_yt_hd != S.yt_hd_off) {
+            if (was_yt_hd != S.yt_hd_off || was_yt_feed != S.yt_feed || was_yt_fb != S.yt_fallback_off) {
                 App *yt = app_by_id(YOUTUBE_APP);
                 if (yt) yt->feat_refresh = 1;
             }
@@ -456,6 +484,10 @@ int handle_result(Result *r)
             if (!it->bg_tex && it->card_tex && r->rgba) it->bg_tex = r_tex(r->rgba, r->w, r->h);
             it->bg_state = (it->card_tex || it->bg_tex) ? 2 : 3;
         }
+        break;
+    case TAG_DEPS:
+    case TAG_DEPS_INSTALL:
+        on_deps(r);
         break;
     case TAG_RESUME: /* the launch's answer */
         if (r->status != 200) { /* the title's not known (it has left the list since the card came): OK as on any card */

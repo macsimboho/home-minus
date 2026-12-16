@@ -99,6 +99,10 @@ void on_status(Result *r)
     S.is_oled = oled ? cJSON_IsTrue(oled) : 1;
     cJSON *ob = cJSON_GetObjectItem(o, "onboarded");
     S.onboarded = ob ? cJSON_IsTrue(ob) : S.home_asked;
+    cJSON *deps = cJSON_GetObjectItem(o, "deps");
+    S.dep_input_hook = deps ? cJSON_IsTrue(cJSON_GetObjectItem(deps, "inputHook")) : 1;
+    S.dep_home_chooser = deps ? cJSON_IsTrue(cJSON_GetObjectItem(deps, "homeChooser")) : 1;
+    S.deps_installing = deps && cJSON_IsTrue(cJSON_GetObjectItem(deps, "installing"));
     char language[16]; /* the one the service is in: the file it wrote may be older than this start */
     snprintf(language, sizeof language, "%s", jstr(o, "language"));
     cJSON *c24j = cJSON_GetObjectItem(o, "clock24");
@@ -171,7 +175,8 @@ static int welcome_wanted(int step)
 {
     switch (step) {
     case WELCOME_LANGUAGE: return S.language_offer_tag[0] && !S.language_offer_done;
-    case WELCOME_KEYS: return S.settings_key_available;
+    case WELCOME_DEPS: return !S.dep_input_hook || !S.dep_home_chooser;
+    case WELCOME_KEYS: return S.settings_key_available || !S.dep_input_hook;
     default: return 1;
     }
 }
@@ -190,6 +195,30 @@ void welcome_page(int index)
         if (!S.language_offer_tag[0]) { welcome_next(); return; }
         language_offer_fill();
         break;
+    case WELCOME_DEPS: {
+        char body[512];
+        sheet_open(T("Recommended Add-ons"));
+        if (S.deps_installing) {
+            text_fmt(body, sizeof body, T("Downloading and installing %s from Homebrew Channel repository\xE2\x80\xA6"),
+                     S.deps_current[0] ? S.deps_current : T("add-ons"));
+            sheet_body(body);
+            sheet_add(T("Installing Add-ons\xE2\x80\xA6"), ACT_NONE, 0, 0);
+            S.sheet.it[S.sheet.n - 1].disabled = 1;
+            sheet_add(T("Skip"), ACT_WELCOME_NEXT, 0, 0);
+        } else {
+            text_fmt(body, sizeof body,
+                     T("Home Chooser cleanly assigns the Home button; LG Input Hook lets Settings and Input buttons work everywhere.\n"
+                       "Home Chooser: %s  \xC2\xB7  LG Input Hook: %s"),
+                     S.dep_home_chooser ? T("Installed") : T("Missing"),
+                     S.dep_input_hook ? T("Installed") : T("Missing"));
+            sheet_body(body);
+            if (S.deps_error[0]) sheet_body(S.deps_error);
+            if (!S.dep_home_chooser || !S.dep_input_hook)
+                sheet_add(T("Download & Install"), ACT_DEPS_INSTALL, 0, 0);
+            sheet_add(!S.dep_home_chooser || !S.dep_input_hook ? T("Skip") : T("Continue"), ACT_WELCOME_NEXT, 0, 0);
+        }
+        break;
+    }
     case WELCOME_HOME:
         sheet_open(T("Use Home Max as Your Home Screen?"));
         if (!strcmp(S.home_mode, "chooser")) /* Home Chooser sets what the Home button opens: Use Home Max asks it */
@@ -202,9 +231,18 @@ void welcome_page(int index)
     case WELCOME_KEYS:
         sheet_open(T("Remote Buttons"));
         S.sheet.wide = 1; /* (a name and its value: before the rows, whose room it is) */
-        sheet_body(T("The Settings and Input buttons can open Home Max\xE2\x80\x99s\nControl Center and inputs, over other apps too."));
-        settings_row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 0, 0);
-        settings_row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0, 0);
+        if (!S.dep_input_hook) {
+            sheet_body(T("LG Input Hook is missing. Remapping Settings and Input buttons is disabled until it is installed."));
+            settings_row(T("Settings Button"), T("Needs LG Input Hook"), ACT_DEPS_INSTALL, 0, 0, 0);
+            S.sheet.it[S.sheet.n - 1].disabled = 1;
+            settings_row(T("Input Button"), T("Needs LG Input Hook"), ACT_DEPS_INSTALL, 0, 0, 0);
+            S.sheet.it[S.sheet.n - 1].disabled = 1;
+            sheet_add(T("Download & Install"), ACT_DEPS_INSTALL, 0, 0);
+        } else {
+            sheet_body(T("The Settings and Input buttons can open Home Max\xE2\x80\x99s\nControl Center and inputs, over other apps too."));
+            settings_row(T("Settings Button"), S.settings_key ? T("Control Center") : T("LG Quick Settings"), ACT_SETTINGS_KEY, 0, 0, 0);
+            settings_row(T("Input Button"), S.input_key ? T("Home Max Inputs") : T("LG Input Picker"), ACT_INPUT_KEY, 0, 0, 0);
+        }
         sheet_add(T("Continue"), ACT_WELCOME_NEXT, 0, 0);
         break;
     case WELCOME_ACCOUNTS: {
@@ -257,4 +295,97 @@ void welcome_finish(void)
     S.language_offer_done = 1; /* (skipping welcome doesn't immediately pop up the draft notice) */
     net_post("/api/home", "{\"onboarded\":true}", 0);
     sheet_dismiss();
+}
+
+void deps_open_prompt(void)
+{
+    int p = S.sheet.split && !S.sheet.side ? PAGE_HOME : (S.sheet.parent ? S.sheet.parent : PAGE_HOME);
+    int pi = S.sheet.split && !S.sheet.side ? S.sheet.index : S.sheet.parent_index;
+    char body[512];
+    sheet_open(T("Install Missing Add-ons"));
+    S.sheet.wide = 1;
+    S.sheet.parent = p;
+    S.sheet.parent_index = pi;
+    if (S.deps_installing) {
+        text_fmt(body, sizeof body, T("Downloading and installing %s from Homebrew Channel repository\xE2\x80\xA6"),
+                 S.deps_current[0] ? S.deps_current : T("add-ons"));
+        sheet_body(body);
+        sheet_add(T("Installing Add-ons\xE2\x80\xA6"), ACT_NONE, 0, 0);
+        S.sheet.it[S.sheet.n - 1].disabled = 1;
+        sheet_add(T("Cancel"), ACT_UP, 0, 0);
+        return;
+    }
+    text_fmt(body, sizeof body,
+             T("Home Chooser: %s  \xC2\xB7  LG Input Hook: %s\n"
+               "Install Home Chooser and LG Input Hook from Homebrew Channel."),
+             S.dep_home_chooser ? T("Installed") : T("Missing"),
+             S.dep_input_hook ? T("Installed") : T("Missing"));
+    sheet_body(body);
+    if (S.deps_error[0]) sheet_body(S.deps_error);
+    if (!S.dep_home_chooser || !S.dep_input_hook)
+        sheet_add(T("Download & Install"), ACT_DEPS_INSTALL, 1, 0);
+    sheet_add(T("Cancel"), ACT_UP, 0, 0);
+}
+
+void deps_start_install(const char *only_id)
+{
+    S.deps_installing = 1;
+    S.deps_error[0] = 0;
+    S.deps_poll = SDL_GetTicks() + 1000;
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "action", "install");
+    if (only_id && only_id[0]) cJSON_AddStringToObject(o, "id", only_id);
+    char *body = cJSON_PrintUnformatted(o);
+    net_post("/api/deps", body, TAG_DEPS_INSTALL);
+    free(body);
+    cJSON_Delete(o);
+    if (S.sheet.open && S.sheet.page == PAGE_WELCOME) welcome_page(0);
+    else if (S.sheet.open) deps_open_prompt();
+}
+
+void on_deps(Result *r)
+{
+    cJSON *o = r->status == 200 && r->body ? cJSON_Parse(r->body) : NULL;
+    if (!o) {
+        S.deps_installing = 0;
+        S.deps_poll = 0;
+        return;
+    }
+    int had_hook = S.dep_input_hook, had_chooser = S.dep_home_chooser;
+    S.dep_input_hook = cJSON_IsTrue(cJSON_GetObjectItem(o, "inputHook"));
+    S.dep_home_chooser = cJSON_IsTrue(cJSON_GetObjectItem(o, "homeChooser"));
+    S.deps_installing = cJSON_IsTrue(cJSON_GetObjectItem(o, "installing"));
+    text_fmt(S.deps_current, sizeof S.deps_current, "%s", jstr(o, "current"));
+    text_fmt(S.deps_error, sizeof S.deps_error, "%s", jstr(o, "error"));
+    cJSON_Delete(o);
+    if (S.deps_installing) {
+        S.deps_poll = SDL_GetTicks() + 1200;
+        if (S.sheet.open && S.sheet.page == PAGE_WELCOME && S.welcome == WELCOME_DEPS) welcome_page(0);
+        else if (S.sheet.open && !S.sheet.page) deps_open_prompt();
+        return;
+    }
+    S.deps_poll = 0;
+    if (S.deps_error[0]) toast(S.deps_error, 5000);
+    if (S.dep_input_hook != had_hook || S.dep_home_chooser != had_chooser) {
+        net_get_json("/api/home", TAG_HOME, 0, 0);
+        net_get_json("/api/apps", TAG_APPS, 0, 0);
+        if (!S.deps_error[0] && S.dep_input_hook && S.dep_home_chooser)
+            toast(T("Add-ons installed"), 3000);
+    }
+    if (S.sheet.open && S.sheet.page == PAGE_WELCOME) {
+        if (!S.deps_error[0] && S.dep_input_hook && S.dep_home_chooser && S.welcome == WELCOME_DEPS) welcome_next();
+        else welcome_page(0);
+    } else if (S.sheet.open && !S.sheet.page) {
+        deps_open_prompt();
+    } else if (S.sheet.open && (S.sheet.page == PAGE_HOME || (S.sheet.page == PAGE_MAIN && S.sheet.cat_page[S.sheet.cat] == PAGE_HOME))) {
+        settings_page(PAGE_HOME, S.sheet.index);
+    }
+}
+
+void deps_tick(void)
+{
+    if (S.deps_installing && S.deps_poll && SDL_GetTicks() >= S.deps_poll) {
+        S.deps_poll = 0;
+        net_get_json("/api/deps", TAG_DEPS, 0, 0);
+    }
 }

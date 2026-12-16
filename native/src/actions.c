@@ -68,7 +68,7 @@ void run_action(Action act, int arg, const char *id)
         cc_add(arg);
         break;
     case ACT_CC_SIZE:
-        if (S.cc.index < S.cc.n && (arg == 1 || arg == 2 || arg == 4)) {
+        if (S.cc.index < S.cc.n && arg >= 1 && arg <= 4) {
             CCItem *c = &S.cc.it[S.cc.index];
             const char size[2] = { (char)arg, 0 };
             if (!cc_fit(S.cc.index, size, cc_placed())) { /* it, or one after it, would leave the grid */
@@ -118,25 +118,10 @@ void run_action(Action act, int arg, const char *id)
             settings_again();
         }
         break;
-    case ACT_CC_ORDER: {
-        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CC_ORDER, arg, id); break; }
-        int idx = id && id[0] ? cc_find(id) : -1;
-        int to = arg;
-        if (idx >= 0 && to >= 0 && to < S.cc.n && idx != to) {
-            CCItem tmp = S.cc.it[idx];
-            if (to < idx) memmove(&S.cc.it[to + 1], &S.cc.it[to], (size_t)(idx - to) * sizeof *S.cc.it);
-            else memmove(&S.cc.it[idx], &S.cc.it[idx + 1], (size_t)(to - idx) * sizeof *S.cc.it);
-            S.cc.it[to] = tmp;
-            cc_pack();
-            cc_save();
-        }
-        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_CC, S.sheet.parent_index);
-        break;
-    }
     case ACT_CC_LAYOUT_SIZE: {
         if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CC_LAYOUT_SIZE, arg, id); break; }
         int idx = id && id[0] ? cc_find(id) : -1;
-        if (idx >= 0 && (arg == 1 || arg == 2 || arg == 4)) {
+        if (idx >= 0 && arg >= 1 && arg <= 4) {
             CCItem *c = &S.cc.it[idx];
             const char try_sz[2] = { (char)arg, 0 };
             if (!cc_fit(idx, try_sz, cc_placed())) {
@@ -152,6 +137,39 @@ void run_action(Action act, int arg, const char *id)
         settings_page(S.sheet.parent ? S.sheet.parent : PAGE_CC, S.sheet.parent_index);
         break;
     }
+    case ACT_CC_AUTOCLOSE: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_CC_AUTOCLOSE, arg, id); break; }
+        S.cc.auto_close_s = arg;
+        S.cc.auto_close_ready = 1;
+        char body[48];
+        snprintf(body, sizeof body, "{\"ccAutoClose\":%d}", arg);
+        net_post("/api/prefs", body, TAG_PREFS);
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_CC, S.sheet.parent_index);
+        break;
+    }
+    case ACT_YOUTUBE_SHEET:
+        youtube_sheet(0);
+        break;
+    case ACT_YT_FEED: {
+        if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_YT_FEED, arg, id); break; }
+        if (arg < 3 && !S.youtube_connected) {
+            toast(T("Connect YouTube first"), 2500);
+            break;
+        }
+        static const char *const FKEYS[] = { "fyp_subs", "fyp", "subs", "trending" };
+        int nxt = (arg >= 0 && arg < 4) ? arg : 0;
+        S.yt_feed = nxt;
+        char body[48];
+        snprintf(body, sizeof body, "{\"youtubeFeed\":\"%s\"}", FKEYS[nxt]);
+        net_post("/api/prefs", body, TAG_PREFS);
+        settings_page(S.sheet.parent ? S.sheet.parent : PAGE_YOUTUBE, S.sheet.parent_index);
+        break;
+    }
+    case ACT_YT_FALLBACK:
+        S.yt_fallback_off = !S.yt_fallback_off;
+        net_post("/api/prefs", S.yt_fallback_off ? "{\"youtubeFallback\":false}" : "{\"youtubeFallback\":true}", TAG_PREFS);
+        toggle_row_set(!S.yt_fallback_off);
+        break;
     case ACT_PLAY_START: /* (Stremio Origin's link can't say "from the start": only its receiver, paired, can) */
         if (a && is_stremio_origin(a) && !S.origin_paired) origin_offer(id);
         else if (a) resume_title(a, id, 1);
@@ -288,6 +306,12 @@ void run_action(Action act, int arg, const char *id)
     case ACT_WELCOME_SKIP:
         welcome_finish();
         break;
+    case ACT_DEPS_PROMPT:
+        deps_open_prompt();
+        break;
+    case ACT_DEPS_INSTALL:
+        deps_start_install(id);
+        break;
     case ACT_SETTINGS_KEY:
         if (S.at_page != PAGE_CHOICE) { settings_open_choice(ACT_SETTINGS_KEY, arg, id); break; }
         home_post(arg ? "{\"settingsKey\":true}" : "{\"settingsKey\":false}");
@@ -415,7 +439,9 @@ void run_action(Action act, int arg, const char *id)
         if (S.sheet.page == PAGE_SCREENSAVER) saver_close_qr();
         if (S.sheet.page == PAGE_WEATHER_QR) weather_close_qr();
         if (S.sheet.parent == PAGE_WEATHER) weather_open_sheet();
+        else if (S.sheet.parent == PAGE_INPUT_OPTS) sheet_dismiss();
         else if (S.sheet.parent) settings_page(S.sheet.parent, S.sheet.parent_index);
+        else if (S.sheet.page == PAGE_SEARCH_KB) search_open_sheet();
         else sheet_dismiss();
         break;
     case ACT_KEYS: /* TMDB's, Trakt's, YouTube's keys, Jellyfin's server address and Emby's sign-in, entered on a phone: the service opens a page for it, its link a QR code */
@@ -741,6 +767,9 @@ void run_action(Action act, int arg, const char *id)
         if (S.kb_done_act == ACT_APP_RENAME) {
             app_set_custom_title(S.kb_done_id, S.kb_text);
             sheet_dismiss();
+        } else if (S.kb_done_act == ACT_INPUT_RENAME) {
+            input_label_set(S.kb_done_id, S.kb_text);
+            sheet_dismiss();
         } else if (S.kb_done_act == ACT_FOLDER_RENAME_CUSTOM) {
             folder_set_name(S.kb_done_arg, S.kb_text);
         } else {
@@ -749,7 +778,43 @@ void run_action(Action act, int arg, const char *id)
         break;
     case ACT_KB_TEXT_CLEAR:
         S.kb_text[0] = 0;
-        kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+        if (S.sheet.page == PAGE_SEARCH_KB) {
+            S.search_q[0] = 0;
+            search_run();
+            search_open_kb();
+        } else {
+            kb_open_text(S.kb_title, S.kb_text, S.kb_done_act, S.kb_done_arg, S.kb_done_id);
+        }
+        break;
+    case ACT_KB_SHOW_VKB:
+        SDL_StopTextInput();
+        SDL_StartTextInput();
+        break;
+    case ACT_LG_KEYBOARD:
+        S.lg_keyboard = !S.lg_keyboard;
+        net_post("/api/prefs", S.lg_keyboard ? "{\"lgKeyboard\":true}" : "{\"lgKeyboard\":false}", 0);
+        toggle_row_set(S.lg_keyboard);
+        break;
+    case ACT_INPUT_RENAME:
+        if (id && id[0]) {
+            char cur[120] = "";
+            for (int i = 0; i < S.ninput_labels; i++)
+                if (!strcmp(S.input_labels[i].id, id)) { snprintf(cur, sizeof cur, "%s", S.input_labels[i].name); break; }
+            if (!cur[0]) {
+                for (int i = 0; i < S.cc.ninputs; i++) {
+                    if (!strcmp(S.cc.inputs[i].app, id)) {
+                        snprintf(cur, sizeof cur, "%s", S.cc.inputs[i].name);
+                        char *sep = strstr(cur, " \xC2\xB7 ");
+                        if (sep) *sep = 0;
+                        break;
+                    }
+                }
+            }
+            kb_open_text(T("Rename Input"), cur, ACT_INPUT_RENAME, 0, id);
+        }
+        break;
+    case ACT_INPUT_RENAME_RESET:
+        input_label_set(id, "");
         break;
     case ACT_INPUT_ICONS:
         input_icons_sheet();

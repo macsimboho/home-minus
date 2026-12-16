@@ -51,9 +51,9 @@ const ASPECT_RATIOS = {
 const ON_OFF = { on: tn('On'), off: tn('Off') };
 const BRIGHTNESS = [20, 40, 60, 80, 100]; /* OLED Pixel Brightness, 0-100: the levels it steps through */
 
-// Sizes: Small is one round unit, Wide two side by side, Large two by two. The launcher places
+// Sizes: Small is 1x1 round, Wide 2x1 horizontal, Tall 1x2 vertical, Large 2x2 square. The launcher places
 // them in order on a grid four units wide; the service only caps the list.
-const UNITS = { small: 1, wide: 2, large: 4 };
+const UNITS = { small: 1, wide: 2, tall: 2, large: 4 };
 const MAX_UNITS = 28;
 const DEFAULT_LAYOUT = [['power', 'large'], ['network', 'wide'], ['screenOff', 'wide'], ['sound', 'wide'], ['sleepTimer', 'wide'],
   ['pictureMode', 'wide'], ['eyeComfort', 'wide'], ['energySaving', 'wide'], ['aspectRatio', 'wide'], ['clearRam', 'wide'], ['lgQuickSettings', 'wide'],
@@ -160,13 +160,26 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
     const frontApp = (fg && fg.appId) || '';
     const prefs = readConfig().prefs || {};
     const iconsMap = (prefs.inputIcons && typeof prefs.inputIcons === 'object') ? prefs.inputIcons : {};
-    const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => ({
-      appId: d.appId, label: d.label || d.id, device: d.spdProductDescription || '', plugged: !!d.hdmiPlugIn,
-      active: d.appId === frontApp, icon: typeof iconsMap[d.appId] === 'string' && iconsMap[d.appId] ? iconsMap[d.appId] : 'default'
-    }));
+    const labelsMap = (prefs.inputLabels && typeof prefs.inputLabels === 'object') ? prefs.inputLabels : {};
+    const list = ((r && r.devices) || []).filter((d) => d.appId).map((d) => {
+      const rawLabel = d.label || d.id;
+      const custom = typeof labelsMap[d.appId] === 'string' && labelsMap[d.appId].trim() ? labelsMap[d.appId].trim() : '';
+      return {
+        appId: d.appId, label: custom || rawLabel,
+        device: d.spdProductDescription || (custom && rawLabel !== custom ? rawLabel : ''),
+        plugged: !!d.hdmiPlugIn,
+        active: d.appId === frontApp,
+        icon: typeof iconsMap[d.appId] === 'string' && iconsMap[d.appId] ? iconsMap[d.appId] : 'default'
+      };
+    });
     if (live) {
+      const liveRaw = tr('TV');
+      const liveCustom = typeof labelsMap['com.webos.app.livetv'] === 'string' && labelsMap['com.webos.app.livetv'].trim()
+        ? labelsMap['com.webos.app.livetv'].trim() : '';
       list.push({
-        appId: 'com.webos.app.livetv', label: tr('TV'), device: '', plugged: true,
+        appId: 'com.webos.app.livetv', label: liveCustom || liveRaw,
+        device: liveCustom && liveCustom !== liveRaw ? liveRaw : '',
+        plugged: true,
         active: frontApp === 'com.webos.app.livetv',
         icon: typeof iconsMap['com.webos.app.livetv'] === 'string' && iconsMap['com.webos.app.livetv'] ? iconsMap['com.webos.app.livetv'] : 'default'
       });
@@ -226,34 +239,34 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
   // The built-in ones are read with the panel's state; the rest read themselves.
   const always = async () => true;
   const CATALOG = [
-    { id: 'power', title: tn('Power Off'), kind: 'action', icon: 'power', group: tn('TV'), sizes: ['large', 'small'], available: always },
-    { id: 'screenOff', title: tn('Screen Off'), kind: 'action', icon: 'screenOff', group: tn('TV'), sizes: ['wide', 'small'], available: always },
+    { id: 'power', title: tn('Power Off'), kind: 'action', icon: 'power', group: tn('TV'), sizes: ['large', 'wide', 'tall', 'small'], available: always },
+    { id: 'screenOff', title: tn('Screen Off'), kind: 'action', icon: 'screenOff', group: tn('TV'), sizes: ['wide', 'tall', 'large', 'small'], available: always },
     { id: 'network', title: tn('Wi-Fi'), kind: 'opens', icon: 'wifi', group: tn('TV'), sizes: ['wide'], available: always },
-    { id: 'sleepTimer', title: tn('Sleep Timer'), kind: 'stepper', icon: 'timer', group: tn('TV'), sizes: ['wide', 'small'], available: always,
+    { id: 'sleepTimer', title: tn('Sleep Timer'), kind: 'stepper', icon: 'timer', group: tn('TV'), sizes: ['wide', 'tall', 'large', 'small'], available: always,
       run: () => act('sleepTimer', 'next') },
-    { id: 'lgQuickSettings', title: tn('LG Quick Settings'), short: tn('Quick Settings'), kind: 'action', icon: 'controls', group: tn('TV'), sizes: ['wide', 'small'], available: always },
-    { id: 'lgSettings', title: tn('All Settings'), short: tn('All Settings'), kind: 'action', icon: 'tv', group: tn('TV'), sizes: ['wide', 'small'], available: always },
+    { id: 'lgQuickSettings', title: tn('LG Quick Settings'), short: tn('Quick Settings'), kind: 'action', icon: 'controls', group: tn('TV'), sizes: ['wide', 'tall', 'large', 'small'], available: always },
+    { id: 'lgSettings', title: tn('All Settings'), short: tn('All Settings'), kind: 'action', icon: 'tv', group: tn('TV'), sizes: ['wide', 'tall', 'large', 'small'], available: always },
     { id: 'inputs', title: tn('Inputs'), kind: 'list', icon: 'input', group: tn('TV'), sizes: ['small'], available: always },
-    { id: 'pictureMode', title: tn('Picture'), kind: 'list', icon: 'picture', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always },
-    { id: 'eyeComfort', title: tn('Eye Comfort'), kind: 'switch', icon: 'eye', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always,
+    { id: 'pictureMode', title: tn('Picture'), kind: 'list', icon: 'picture', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'], available: always },
+    { id: 'eyeComfort', title: tn('Eye Comfort'), kind: 'switch', icon: 'eye', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'], available: always,
       run: () => act('eyeComfort', 'next') },
-    { id: 'sound', title: tn('Sound'), kind: 'stepper', icon: 'sound', group: tn('Picture & Sound'), sizes: ['wide', 'small'], available: always,
+    { id: 'sound', title: tn('Sound'), kind: 'stepper', icon: 'sound', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'small'], available: always,
       run: () => act('sound', 'next') },
-    Object.assign({ id: 'soundMode', title: tn('Sound Mode'), icon: 'soundMode', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+    Object.assign({ id: 'soundMode', title: tn('Sound Mode'), icon: 'soundMode', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('sound', 'soundMode', { names: SOUND_MODES })),
     { id: 'brightness',
       get title() { return isOled() ? tn('OLED Brightness') : tn('Backlight'); },
-      short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'small'],
+      short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'],
       available: (d) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).available(d),
       read: (d, p) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).read(d, p),
       run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
-    Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+    Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('picture', 'energySaving', { names: ENERGY, order: ['off', 'auto', 'max'], off: 'off' })), /* Off -> Auto -> Max */
-    Object.assign({ id: 'aspectRatio', title: tn('Aspect Ratio'), icon: 'tv', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+    Object.assign({ id: 'aspectRatio', title: tn('Aspect Ratio'), icon: 'tv', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('picture', 'aspectRatio', { names: ASPECT_RATIOS })),
-    Object.assign({ id: 'gameOptimizer', title: tn('Game Optimizer'), icon: 'game', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+    Object.assign({ id: 'gameOptimizer', title: tn('Game Optimizer'), icon: 'game', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('other', 'gameOptimization', { names: ON_OFF, kind: 'switch', off: 'off' })),
-    Object.assign({ id: 'toneMapping', title: tn('Dynamic Tone Mapping'), short: tn('Tone Map'), icon: 'hdr', group: tn('Picture & Sound'), sizes: ['wide', 'small'] },
+    Object.assign({ id: 'toneMapping', title: tn('Dynamic Tone Mapping'), short: tn('Tone Map'), icon: 'hdr', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('picture', 'hdrDynamicToneMapping', { names: { on: tn('On'), off: tn('Off'), HGIG: 'HGIG' }, off: 'off' })),
     ...extra,
     { id: 'recents', title: tn('Recents'), kind: 'opens', icon: 'recents', group: 'Home Max', sizes: ['small'], available: always },

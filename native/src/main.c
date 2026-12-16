@@ -57,6 +57,7 @@ int update(float dt)
     update_clock();
     language_tick();
     updates_tick();
+    deps_tick();
     int row = S.focus / COLS;
     float scrolled_target = row > 0 ? 1.0f : 0.0f;
     S.scroll_target = row == 0 ? 0 : 380 - (GRID_TOP + row * ROW_H);
@@ -366,6 +367,10 @@ int main(int argc, char **argv)
                 }
                 on_key_up(&e.key);
                 break;
+            case SDL_TEXTINPUT:
+                if (wake(1)) break;
+                kb_text_append(e.text.text);
+                break;
             case SDL_MOUSEMOTION:
                 /* the Magic Remote pointer: what it points at gets focus */
                 if (wake(0)) break;
@@ -533,6 +538,10 @@ int main(int argc, char **argv)
             if (stage != S.idle_stage && !shot) {
                 S.idle_stage = stage;
                 dirty = 1;
+            }
+            if (S.cc.open && !S.sheet.open && !shot && (!S.cc.auto_close_ready || S.cc.auto_close_s > 0)) {
+                Uint32 ms = S.cc.auto_close_ready ? (Uint32)S.cc.auto_close_s * 1000u : 60000u;
+                if (S.cc.idle_at && now - S.cc.idle_at >= ms) { cc_close(); dirty = 1; }
             }
             int k = (int)(now / 60000);
             if (k != S.orbit_k) {

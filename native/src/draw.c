@@ -473,7 +473,7 @@ static void draw_tile(int i, int backdrop)
     }
     if (S.zone == ZONE_TOP && i == top_down_tile() && !backdrop) /* where Down from the top bar lands */
         r_shape(x, y, w, h, rad, 255, 255, 255, 128, 2.0f, 1, 1);
-    if (focused && !backdrop) {
+    if (focused && !backdrop && !S.folder_view.open) {
         float p = hold_progress();
         if (p > 0) { /* holding OK: a bar fills until the options open */
             float hw = w * 0.5f, hx = x + (w - hw) / 2, hy = y + h + 10;

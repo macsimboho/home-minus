@@ -233,8 +233,8 @@ test('settings: Accounts lists the sign-ins this TV has apps for, and each opens
   assert.deepEqual(await ids({ accounts: { jellyfin: { connected: true } } }), ['trakt', 'jellyfin', 'tmdb'], 'signed in, it stays with its app gone');
   assert.deepEqual(await ids({ apps: [{ id: 'tv.example', title: 'Emby Theater' }] }), ['trakt', 'emby', 'tmdb'], 'Emby\'s by name, as nothing else says which it is');
   const youtube = [{ id: 'youtube.leanback.v4', title: 'YouTube' }];
-  assert.deepEqual(await ids({ apps: youtube }), ['trakt', 'youtube', 'tmdb'], 'YouTube, with its app here');
-  assert.deepEqual(await ids({ accounts: { youtube: { connected: true } } }), ['trakt', 'youtube', 'tmdb'], 'or signed in');
+  assert.deepEqual(await ids({ apps: youtube }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'tmdb'], 'YouTube, with its app here');
+  assert.deepEqual(await ids({ accounts: { youtube: { connected: true } } }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'tmdb'], 'or signed in');
   assert.deepEqual(await ids({ apps: [{ id: 'com.google.youtube.kids', title: 'YouTube Kids' }] }), ['trakt', 'tmdb'], 'by its id');
   const yt = async (account) => (await setup({ apps: youtube, accounts: { youtube: account } }).row('accounts', 'youtube')).value;
   assert.deepEqual([await yt({}), await yt({ configured: true }), await yt({ configured: true, connected: true })],

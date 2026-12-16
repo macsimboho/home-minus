@@ -116,7 +116,7 @@ module.exports = function createSysInfo({
     kind: 'stepper',
     icon: 'ram',
     group: tn('TV'),
-    sizes: ['wide', 'small'],
+    sizes: ['wide', 'tall', 'large', 'small'],
     available: async () => true,
     read: async () => ({ value: tr('%d MB free', readMem().availMb), on: null }),
     run: () => clearMemory()

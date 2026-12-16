@@ -515,6 +515,16 @@ const bootHistory = require('./boot-history')({
 });
 if (isRoot()) bootHistory.start(pkg.version);
 
+const deps = require('./deps')({
+  luna,
+  log,
+  appsDir: path.dirname(APP_DIR),
+  onInstalled: async () => {
+    await listApps();
+    await applyHomeMode();
+  }
+});
+
 // ---- Home Chooser (service/home-chooser.js), installed beside Home+: what Home+ did to the Home button is
 // undone (its LG Input Hook bind, Default Home App, No Flash, its key filter in Home Chooser's list), and
 // Home+'s own takeovers stop (homeMode 'chooser'). Once it's removed, Home+ does again what it's set to.
@@ -994,7 +1004,7 @@ async function openOverlay(list = '') {
     if (gen !== overlayGen) return false;
     overlayInputs = (state.inputs || []).map((i) => i.appId);
     Object.assign(state, { clock24: isClock24(prefs), reduceMotion: !!prefs.reduceMotion, reduceTransparency: !!prefs.reduceTransparency,
-      sounds: prefs.sounds !== false });
+      sounds: prefs.sounds !== false, autoClose: typeof prefs.ccAutoClose === 'number' ? prefs.ccAutoClose : 60 });
     if (fs.existsSync('/tmp/homeplus-cc-fps')) state.debugFps = true; /* its frame rate, on screen */
     asked = true;
     const main = overlayMain(), words = overlayWords(main);
@@ -2206,7 +2216,7 @@ async function apiFeatured(id) {
   const f = await youtube.featured(id) || (own && await browser.featured(id)) ||
     (own && await recommendations.featured(id, titles[id], detailsEnabled)) ||
     await tmdb.featured(titles[id] ? { id, title: titles[id] } : null, hasArt);
-  return { kind: f.kind, provider: f.provider, items: f.items.map(({ backgroundFallback, ...it }) => {
+  return { kind: f.kind, provider: f.provider, ...(f.loading ? { loading: true } : {}), items: f.items.map(({ backgroundFallback, ...it }) => {
     let bg = it.background, fb = backgroundFallback;
     const ytMatch = id === 'youtube.leanback.v4' && ytHd && typeof it.id === 'string' && /^yt:([\w-]{11})$/.exec(it.id);
     if (ytMatch && typeof bg === 'string' && bg.startsWith('http') && !bg.includes('/maxresdefault.jpg')) {
@@ -2388,11 +2398,19 @@ async function homeState(cfg = readConfig()) {
   const active = !!redirectTarget || keyFilter.takes('home');
   const mode = homeMode(cfg) === 'off' && active ? 'redirect' : homeMode(cfg);
   return Object.assign({ mode, noFlashActive: active, noFlashAvailable: !cfg.defaultHomeEnabled && await noFlashAvailable(), settingsKey: settingsKeyState(), inputKey: keyState(INPUT_KEY),
-    piccap: !!picCapture && await picCapture.available() }, await systemHome.status());
+    piccap: !!picCapture && await picCapture.available(), deps: deps.status() }, await systemHome.status());
 }
 
 function setPrefs(b) {
   const cfg = readConfig();
+  if (b && b.inputLabels && typeof b.inputLabels === 'object' && !Array.isArray(b.inputLabels)) {
+    const clean = {};
+    Object.keys(b.inputLabels).forEach((k) => {
+      const v = String(b.inputLabels[k] || '').trim().slice(0, 80);
+      if (k && v) clean[String(k)] = v;
+    });
+    b = Object.assign({}, b, { inputLabels: clean });
+  }
   cfg.prefs = Object.assign({}, cfg.prefs, b);
   writeConfig(cfg);
   if (typeof b.ccBlurVideo === 'boolean') frameBlur = b.ccBlurVideo; /* (the panel open now too) */
@@ -2401,6 +2419,9 @@ function setPrefs(b) {
   if (typeof b.bootFirst === 'boolean') installBootScript();
   if (typeof b.trimSystem === 'boolean' || typeof b.bgAirplay === 'boolean' || typeof b.bgEpg === 'boolean' || typeof b.bgIot === 'boolean') {
     sysTrim.onPrefChange(b).catch(() => {});
+  }
+  if (typeof b.youtubeFeed === 'string' || typeof b.youtubeFallback === 'boolean') {
+    youtube.onPrefChange(b);
   }
   return cfg.prefs;
 }
@@ -2697,6 +2718,13 @@ async function handleApi(req, res) {
       const cur = b ? setPrefs(b) : readConfig().prefs || {};
       return sendJSON(res, 200, Object.assign({ clock24: isClock24(cur) }, cur));
     }
+    if (url.pathname === '/api/deps') {
+      if (req.method === 'POST') {
+        const b = await readBody(req);
+        if (b && b.action === 'install') return sendJSON(res, 200, deps.startInstall(b.id));
+      }
+      return sendJSON(res, 200, deps.status());
+    }
     if (url.pathname === '/api/log' && req.method === 'POST') {
       const b = await readBody(req);
       log('native:', String(b.message || '').slice(0, 500));
@@ -2729,6 +2757,7 @@ const imageServer = http.createServer(async (req, res) => {
       version: pkg.version, elevated: isRoot(), token: tokenWritten,
       bootScript: fs.existsSync(INITD) || fs.existsSync(INITD_LEGACY[0]), homeAsked: !!cfg.homeAsked, homeMode: homeMode(cfg), onboarded: onboarded(cfg),
       tmdbConfigured: !!cfg.tmdbKey, oled: deviceInfo.isOled, clock24: isClock24(cfg.prefs),
+      deps: deps.status(),
       language: lang.tag() /* (before the launcher asks for anything else: what it shows next is in it) */
     });
   }

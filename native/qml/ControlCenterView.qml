@@ -238,7 +238,7 @@ FocusScope {
         var used = [], last = -1, i, y, x, yy, xx;
         for (y = 0; y < gridRows; y++) used.push([0, 0, 0, 0]);
         for (i = 0; i < tiles.count; i++) {
-            var t = tiles.get(i), w = t.size === "small" ? 1 : 2, h = t.size === "large" ? 2 : 1, row = -1, col = -1;
+            var t = tiles.get(i), w = (t.size === "wide" || t.size === "large") ? 2 : 1, h = (t.size === "tall" || t.size === "large") ? 2 : 1, row = -1, col = -1;
             for (y = 0; y + h <= gridRows && row < 0; y++) {
                 for (x = 0; x + w <= 4 && row < 0; x++) {
                     var fits = true;
@@ -315,10 +315,12 @@ FocusScope {
         c.clock24 = !!p.clock24;
         c.reduceMotion = !!p.reduceMotion;
         c.reduceTransparency = !!p.reduceTransparency;
+        c.autoClose = typeof p.ccAutoClose === "number" ? p.ccAutoClose : 60;
         if (frame) c.frame = frame;
         cc = c;
         time.text = clockText();
         soundsOn(p.sounds !== false);
+        if (c.autoClose > 0) idle.restart(); else idle.stop();
     }
 
     Component.onCompleted: {
@@ -327,7 +329,7 @@ FocusScope {
         var net = find("network"); // nearest the clock, and harmless (unlike Power Off)
         if (net >= 0) focusIndex = net;
         if (listOnly) openList(2);
-        idle.restart();
+        if (cc.autoClose === undefined || cc.autoClose > 0) idle.restart();
         settled.start();
         showIn.start();
         askFrame();
@@ -355,6 +357,7 @@ FocusScope {
             if (r.controls && asked === edits && picked < 0) { // the new state (unless moved on since), with what only the opening said
                 r.frame = cc.frame;
                 r.clock24 = cc.clock24;
+                r.autoClose = cc.autoClose;
                 r.debugFps = cc.debugFps;
                 r.reduceMotion = cc.reduceMotion;
                 r.reduceTransparency = cc.reduceTransparency;
@@ -432,16 +435,19 @@ FocusScope {
         }
     }
 
-    // holding OK: Edit Controls; while editing, the control's sizes and Remove
+    // holding OK: enter editing directly and pick up the tile to drag; while editing, open size & remove options
     function longPress() {
         if (sheet || listKind || picked >= 0 || closing) return;
         if (!editing) {
-            openSheet(tr("Control Center"), "", [{ label: tr("Edit Controls"), act: "edit" }, { label: tr("Cancel"), act: "cancel" }], 0);
+            editing = true;
+            picked = focusIndex < tiles.count ? focusIndex : -1;
+            edits++;
+            relayout();
             return;
         }
         if (focusIndex >= tiles.count) return;
         var t = tiles.get(focusIndex), e = catalogEntry(t.cid), items = [];
-        var names = { small: tr("Small"), wide: tr("Wide"), large: tr("Large") }, sizes = e ? e.sizes : [t.size];
+        var names = { small: tr("1\u00d71"), wide: tr("2\u00d71"), tall: tr("1\u00d72"), large: tr("2\u00d72") }, sizes = e ? e.sizes : [t.size];
         if (sizes.length > 1) // a choice of size only when there are two or more
             for (var k = 0; k < sizes.length; k++)
                 items.push({ label: names[sizes[k]] || sizes[k], act: "size", arg: sizes[k], check: sizes[k] === t.size });
@@ -751,7 +757,7 @@ FocusScope {
         bye.start();
     }
     Timer { id: bye; interval: showOut.duration + 40; onTriggered: view.closed() } // once it's out
-    Timer { id: idle; interval: 60000; onTriggered: view.close() } // left open, untouched
+    Timer { id: idle; interval: Math.max(1000, (cc.autoClose !== undefined ? cc.autoClose : 60) * 1000); onTriggered: view.close() } // left open, untouched
 
     function back() {
         if (sheet) sheet = null;
@@ -770,7 +776,7 @@ FocusScope {
     Timer { id: hold; interval: 550; onTriggered: view.longPress() } // holding OK
 
     Keys.onPressed: {
-        idle.restart();
+        if (cc.autoClose === undefined || cc.autoClose > 0) idle.restart();
         lastKey = event.key;
         event.accepted = true;
         if (closing) return;
@@ -923,8 +929,9 @@ FocusScope {
         model: tiles
         delegate: Item {
             id: tile
-            property bool small: model.w === 1
-            property bool large: model.h === 2
+            property bool small: model.w === 1 && model.h === 1
+            property bool tall: model.w === 1 && model.h === 2
+            property bool large: model.h === 2 && model.w === 2
             property bool focused: index === view.focusIndex && !view.listKind && !view.sheet && !view.closing
             property bool isPicked: index === view.picked
             property real lit: focused ? 1 : 0 // focused: white
@@ -933,7 +940,7 @@ FocusScope {
             property real p: view.rowIn(model.row)            // how far in, opening and closing, with its row
             property real slide: view.slideX(p, view.gridX)   // ...so this far right of its place
             property real shakeX: 0
-            property real rad: large ? 40 : height / 2
+            property real rad: large ? 40 : tall ? width / 2 : height / 2
             property real ink: model.available ? 1 : 0.45    // Not Available: its glyph and words dim
 
             visible: model.row >= 0 // no room for it
@@ -1005,18 +1012,18 @@ FocusScope {
                 visible: tile.isPicked || (view.editing && view.still)
             }
 
-            // the glyph: Home+'s sizes and places (a pill's on its left, a large one's above its name)
+            // the glyph: Home+'s sizes and places (a pill's on its left, tall's upper-third, large's centered)
             Item {
                 id: glyphBox
-                property real size: tile.large ? 76 : tile.small ? 40 : 30
+                property real size: tile.large ? 76 : tile.tall ? 42 : tile.small ? 40 : 30
                 width: size; height: size
-                x: tile.small || tile.large ? (tile.width - size) / 2 : 18
-                y: (tile.large ? tile.height * 0.42 : tile.height / 2) - size / 2
+                x: (tile.small || tile.large || tile.tall) ? (tile.width - size) / 2 : 18
+                y: (tile.large ? tile.height * 0.42 : tile.tall ? tile.height * 0.34 : tile.height / 2) - size / 2
                 opacity: tile.ink
 
                 Rectangle { // a switch that's off: its glyph on a pale disc
                     anchors.centerIn: parent
-                    width: glyphBox.size * (tile.large ? 1.35 : 1.4); height: width; radius: width / 2
+                    width: glyphBox.size * ((tile.large || tile.tall) ? 1.35 : 1.4); height: width; radius: width / 2
                     color: tile.lit > 0.5 ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.24)
                     opacity: model.disc ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: view.standard } }
@@ -1040,27 +1047,39 @@ FocusScope {
                 }
             }
 
-            // a pill's name over its value, after its glyph; a large one's name under its glyph
+            // a pill's name over its value, after its glyph; a large/tall one's name under its glyph
             Column {
                 visible: !tile.small
                 opacity: tile.ink
-                x: tile.large ? 16 : 60
-                width: tile.large ? tile.width - 32 : tile.width - 22 - 60
-                anchors.verticalCenter: tile.large ? undefined : parent.verticalCenter
-                y: tile.large ? tile.height - 26 - height : 0
+                x: tile.large ? 16 : tile.tall ? 8 : 60
+                width: tile.large ? tile.width - 32 : tile.tall ? tile.width - 16 : tile.width - 22 - 60
+                anchors.verticalCenter: (tile.large || tile.tall) ? undefined : parent.verticalCenter
+                y: tile.large ? tile.height - 26 - height : tile.tall ? tile.height * 0.57 : 0
                 Text {
-                    visible: tile.large
+                    visible: tile.large || tile.tall
                     width: parent.width
                     text: model.title
                     color: tile.lit > 0.5 ? view.ink : "white"
                     font.family: semi.name
                     font.weight: Font.DemiBold
-                    font.pixelSize: 24
+                    font.pixelSize: tile.large ? 24 : 18
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                }
+                Text {
+                    visible: tile.tall && model.value !== ""
+                    width: parent.width
+                    text: model.value
+                    color: tile.lit > 0.5 ? view.ink : "white"
+                    opacity: (model.active && model.available ? view.textStatic : view.textSecondary) / 255
+                    font.family: medium.name
+                    font.weight: Font.Medium
+                    font.pixelSize: 15
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                 }
                 Marquee { // a name too long for its pill scrolls while it has the focus
-                    visible: !tile.large
+                    visible: !tile.large && !tile.tall
                     width: parent.width
                     text: model.title
                     color: tile.lit > 0.5 ? view.ink : "white"
@@ -1070,7 +1089,7 @@ FocusScope {
                     running: tile.focused && !view.editing && !view.still
                 }
                 Marquee {
-                    visible: model.value !== "" && !tile.large
+                    visible: model.value !== "" && !tile.large && !tile.tall
                     width: parent.width
                     text: model.value
                     color: tile.lit > 0.5 ? view.ink : "white"
