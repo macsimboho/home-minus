@@ -352,8 +352,13 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         { title: e.short ? tr(e.short) : name, name, available, value: available ? s.value || '' : tr('Not Available') });
     }));
     // the gallery: everything that works on this TV, and whether it's placed
-    st.catalog = CATALOG.map((e, i) => ({ id: e.id, title: tr(e.title), kind: e.kind, icon: e.icon, group: tr(e.group), sizes: e.sizes,
-      available: !!avail[i], placed: placed.some((c) => c.id === e.id), pinned: !!e.pinned }));
+    const savedSizes = (readConfig().controlSizes && typeof readConfig().controlSizes === 'object') ? readConfig().controlSizes : {};
+    st.catalog = CATALOG.map((e, i) => {
+      const placedItem = placed.find((c) => c.id === e.id);
+      const saved = (placedItem && placedItem.size) || (savedSizes[e.id] && e.sizes.includes(savedSizes[e.id]) ? savedSizes[e.id] : '');
+      return { id: e.id, title: tr(e.title), kind: e.kind, icon: e.icon, group: tr(e.group), sizes: e.sizes,
+        available: !!avail[i], placed: !!placedItem, pinned: !!e.pinned, savedSize: saved || e.sizes[0] };
+    });
     return st;
   }
 
@@ -418,13 +423,17 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       case 'layout': {
         const list = clean(body.controls);
         const cfg = readConfig();
+        const saved = (cfg.controlSizes && typeof cfg.controlSizes === 'object') ? Object.assign({}, cfg.controlSizes) : {};
+        for (const c of list) saved[c.id] = c.size;
         cfg.controlCenter = list;
+        cfg.controlSizes = saved;
         writeConfig(cfg);
         return { controls: list };
       }
       case 'reset': {
         const cfg = readConfig();
         delete cfg.controlCenter;
+        delete cfg.controlSizes;
         writeConfig(cfg);
         return { controls: layout() };
       }

@@ -402,7 +402,7 @@ FocusScope {
             close();
             return;
         case "recents": openRecents(); return;
-        case "accessibility": openSettings("accessibility"); return;
+        case "accessibility": openSettings("display"); return;
         case "settings": openSettings(""); return;
         }
         if (t.kind === "stepper" || t.kind === "switch") {
@@ -438,7 +438,12 @@ FocusScope {
 
     // holding OK: enter editing directly and pick up the tile to drag; while editing, open size & remove options
     function longPress() {
-        if (sheet || listKind || picked >= 0 || closing) return;
+        if (closing) return;
+        if (listKind === 4 && settings && settings.longPress) {
+            settings.longPress();
+            return;
+        }
+        if (sheet || listKind || picked >= 0) return;
         if (!editing) {
             editing = true;
             picked = focusIndex < tiles.count ? focusIndex : -1;
@@ -788,7 +793,13 @@ FocusScope {
     }
 
     function isOk(k) { return k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select; }
-    Timer { id: hold; interval: 550; onTriggered: view.longPress() } // holding OK
+    property real okDownAt: 0
+    Timer { id: hold; interval: 550; onTriggered: { holdProg.stop(); view.longPress(); } } // holding OK
+    Timer {
+        id: holdProg
+        interval: 33; repeat: true
+        onTriggered: if (listKind === 4 && settings) settings.holdRatio = Math.max(0, Math.min(1, (Date.now() - view.okDownAt - 250) / 300))
+    }
 
     Keys.onPressed: {
         if (cc.autoClose === undefined || cc.autoClose > 0) idle.restart();
@@ -797,7 +808,14 @@ FocusScope {
         if (closing) return;
         var k = event.key, dx = k === Qt.Key_Left ? -1 : k === Qt.Key_Right ? 1 : 0, dy = k === Qt.Key_Up ? -1 : k === Qt.Key_Down ? 1 : 0;
         if (isOk(k)) {
-            if (!event.isAutoRepeat) hold.restart(); // OK acts when it's let go, unless it's held
+            if (!event.isAutoRepeat) {
+                okDownAt = Date.now();
+                hold.restart(); // OK acts when it's let go, unless it's held
+                if (listKind === 4 && settings && settings.rowCanHold) {
+                    settings.holdRatio = 0;
+                    holdProg.start();
+                }
+            }
         } else if (k === 0x1200003 || k === Qt.Key_Escape || k === Qt.Key_Back) { // LG's Back (0x1200003)
             back();
         } else if (dx || dy) {
@@ -821,6 +839,8 @@ FocusScope {
     Keys.onReleased: {
         if (!isOk(event.key) || event.isAutoRepeat) return;
         event.accepted = true;
+        holdProg.stop();
+        if (settings) settings.holdRatio = 0;
         if (hold.running) {
             hold.stop();
             ok();

@@ -22,6 +22,7 @@ Item {
     property var choiceRow: null
     property var changes: []       // what's been pressed and not yet answered: the first is on its way
     property string problem: ""    // a change that didn't work says so in the hint's place
+    property real holdRatio: 0     // 0..1 while holding OK on a resizable Control Center row
     property alias rowItems: rowRepeater
 
     // Home+'s two panes (home.h: SPLIT_*, SWATCH_D; settings.c: SWATCH_PITCH; its list's words at 29 px)
@@ -48,10 +49,9 @@ Item {
     readonly property var page: pages[cat] || ({ id: "", name: "", about: "", body: "", rows: [] })
     readonly property var rows: page.rows
     readonly property var row: rows[index] || ({})
-    readonly property string hint: side ? view.tr("OK or → opens  ·  Back closes Settings")
-        : row.kind === "home" ? view.tr("OK opens Home Max  ·  Back returns to the list") : view.tr("OK selects  ·  Back returns to the list")
 
     readonly property bool ccPreviewPage: page.id === "controlCenter"
+    readonly property bool rowCanHold: !side && ccPreviewPage && row && row.id && row.id.indexOf("cc-") === 0 && !!row.on && Array.isArray(row.sizes) && row.sizes.length > 1
     readonly property bool ccPreviewChoice: choiceOpen && choiceRow && choiceRow.id && choiceRow.id.indexOf("ccsize-") === 0
     readonly property string ccPreviewCid: {
         if (ccPreviewChoice) return choiceRow.id.slice(7);
@@ -91,9 +91,9 @@ Item {
         return { items: items, rows: rowsUsed, over: over };
     }
 
-    // as many rows as fit above the hint (sheet.c: split_rows)
+    // as many rows as fit above the bottom-right prompt pills (sheet.c: split_rows)
     readonly property real listTop: pageAbout.y + pageAbout.height + 28 + (body.visible ? body.height + 6 + 18 : 0)
-    readonly property int fit: Math.floor((box.height - pad - hintText.height - 20 - listTop + splitGap) / step)
+    readonly property int fit: Math.floor((box.height - pad - 44 - 16 - listTop + splitGap) / step)
     readonly property int shown: rows.length < fit ? rows.length : Math.max(fit, 1)
 
     property real scroll: first
@@ -243,6 +243,22 @@ Item {
         }
     }
 
+    function sizeLabel(sz) {
+        var m = { small: view.tr("1\u00d71"), wide: view.tr("2\u00d71"), tall: view.tr("1\u00d72"), large: view.tr("2\u00d72") };
+        return m[sz] || sz;
+    }
+
+    function longPress() {
+        holdRatio = 0;
+        if (choiceOpen || !rowCanHold) return;
+        var cid = row.id.slice(3), cur = row.currentSize || row.sizes[0], opts = [], k;
+        for (k = 0; k < row.sizes.length; k++) opts.push({ opt: row.sizes[k], label: sizeLabel(row.sizes[k]) });
+        choiceRow = { id: "ccsize-" + cid, cid: cid, label: row.label, value: sizeLabel(cur), isResize: true };
+        choiceOptions = opts;
+        choiceIndex = Math.max(0, row.sizes.indexOf(cur));
+        choiceOpen = true;
+    }
+
     function ok() {
         if (choiceOpen) {
             var opt = choiceOptions[choiceIndex];
@@ -252,6 +268,15 @@ Item {
                 return;
             }
             choiceOpen = false;
+            if (opt && r && r.isResize) {
+                var list = (panel.view.cc && panel.view.cc.controls || []).map(function (c) {
+                    return { id: c.id, size: c.id === r.cid ? opt.opt : c.size };
+                });
+                panel.view.run({ action: "layout", controls: list }, function () {
+                    panel.view.host.call("settings", {}, panel.load);
+                });
+                return;
+            }
             if (opt && r) change(r, { pick: opt.opt });
             return;
         }
@@ -471,6 +496,12 @@ Item {
                         opacity: 0.4
                     }
                     Rectangle { anchors.fill: parent; radius: 28; color: panel.view.white; visible: rowItem.f }
+                    Rectangle { // hold OK progress bar on resizable Control Center rows
+                        visible: rowItem.f && panel.rowCanHold && panel.holdRatio > 0.02
+                        x: 28; y: parent.height - 5; height: 3; radius: 1.5
+                        width: Math.max(0, (parent.width - 56) * panel.holdRatio)
+                        color: "#0a84ff"
+                    }
                     Rectangle { // not focused: dark under the glass, so its label reads over anything bright
                         anchors.fill: parent
                         radius: 28
@@ -663,15 +694,97 @@ Item {
             }
         }
         Text {
-            id: hintText
+            visible: panel.problem !== ""
             x: pane.x
             y: parent.height - panel.pad - height
-            text: panel.problem || panel.hint
+            text: panel.problem
             color: "white"
-            opacity: (panel.problem ? panel.view.textStatic : panel.view.textTertiary) / 255
+            opacity: panel.view.textStatic / 255
             font.family: panel.view.fontMedium
             font.weight: Font.Medium
             font.pixelSize: panel.splitHintPx
+        }
+        Row { // RDR2-style bottom-right keycap prompts inside the Settings corner (sheet.c: draw_split)
+            anchors.right: parent.right
+            anchors.rightMargin: panel.pad
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: panel.pad
+            spacing: 12
+            Repeater {
+                model: panel.side
+                    ? [{ key: "back", label: panel.view.tr("Close"), hold: false }, { key: "ok", label: panel.view.tr("Open"), hold: false }]
+                    : (panel.rowCanHold
+                        ? [{ key: "back", label: panel.view.tr("Back"), hold: false }, { key: "ok", label: panel.view.tr("Resize"), hold: true }, { key: "ok", label: panel.view.tr("Select"), hold: false }]
+                        : [{ key: "back", label: panel.view.tr("Back"), hold: false }, { key: "ok", label: panel.view.tr("Select"), hold: false }])
+                delegate: Rectangle {
+                    readonly property bool isHold: !!modelData.hold
+                    readonly property real slotW: isHold ? 40 : (modelData.key === "back" ? 34 : Math.max(34, okKeyTxt.implicitWidth + 16))
+                    readonly property real padL: isHold ? 7 : 8
+                    width: padL + slotW + 10 + actTxt.implicitWidth + 16
+                    height: 44
+                    radius: height / 2
+                    color: Qt.rgba(16 / 255, 18 / 255, 26 / 255, 165 / 255)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 38 / 255)
+                    Rectangle { // hold ring track + dynamic cyan progress
+                        visible: isHold
+                        x: padL + (slotW - 39) / 2; anchors.verticalCenter: parent.verticalCenter
+                        width: 39; height: 39; radius: 19.5
+                        color: "transparent"
+                        border.width: 2.6
+                        border.color: isHold && panel.holdRatio > 0.02 ? "#10e8f4" : Qt.rgba(1, 1, 1, 90 / 255)
+                    }
+                    Rectangle {
+                        x: padL + (slotW - (isHold ? 30 : slotW)) / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: isHold ? 30 : slotW
+                        height: isHold ? 30 : 26
+                        radius: isHold ? 15 : 9
+                        color: Qt.rgba(240 / 255, 242 / 255, 246 / 255, 232 / 255)
+                        Text {
+                            id: okKeyTxt
+                            visible: modelData.key === "ok"
+                            anchors.centerIn: parent
+                            text: panel.view.tr("OK")
+                            color: "#16181e"
+                            font.family: panel.view.fontBold
+                            font.weight: Font.Bold
+                            font.pixelSize: isHold ? 13 : 16
+                        }
+                        Image {
+                            id: backKeyImg
+                            visible: false
+                            anchors.centerIn: parent
+                            width: 22; height: 22
+                            source: "glyphs/rem-back.png"
+                            smooth: true; mipmap: true
+                        }
+                        Tint {
+                            anchors.fill: backKeyImg
+                            visible: modelData.key === "back"
+                            src: backKeyImg
+                            color: "#16181e"
+                        }
+                    }
+                    Rectangle {
+                        visible: isHold
+                        x: padL + slotW - 14; y: 4; width: 18; height: 18; radius: 9
+                        color: Qt.rgba(16 / 255, 18 / 255, 26 / 255, 245 / 255)
+                        Image { id: clockKeyImg; anchors.centerIn: parent; width: 16; height: 16; source: "glyphs/mini-clock.png"; visible: false; smooth: true; mipmap: true }
+                        Tint { anchors.fill: clockKeyImg; src: clockKeyImg; color: panel.holdRatio > 0.02 ? "#10e8f4" : "white" }
+                    }
+                    Text {
+                        id: actTxt
+                        x: padL + slotW + 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: modelData.label
+                        color: Qt.rgba(240 / 255, 242 / 255, 246 / 255, 220 / 255)
+                        font.family: panel.view.fontMedium
+                        font.weight: Font.Medium
+                        font.pixelSize: 21
+                    }
+                }
+            }
         }
         Rectangle {
             visible: panel.choiceOpen

@@ -61,11 +61,11 @@ static const char *minutes(Uint32 ms, Uint32 dflt, char *buf, size_t cap)
 /* Settings' pages, in the list on the left: each with its glyph and a line on what's in it */
 static const struct { int page; const char *name, *about; int icon; } CATS[] = {
     { PAGE_HOME, TN("Remote"), TN("What the Home, Settings and Input buttons open."), ICON_REMOTE },
-    { PAGE_DISPLAY, TN("Display & OLED"), TN("Wallpaper, screensaver and screen idle timers."), ICON_BRIGHTNESS },
-    { PAGE_ICONS, TN("App Tiles"), TN("How every app\xE2\x80\x99s tile looks."), ICON_TILES },
-    { PAGE_CC, TN("Control Center"), TN("Choose which controls appear in the Control Center."), ICON_CONTROLS },
-    { PAGE_GENERAL, TN("General"), TN("Sounds, widgets, Top Shelf and hidden apps."), ICON_SETTINGS },
-    { PAGE_ACCESS, TN("Accessibility"), TN("Less motion, and less see-through glass."), ICON_ACCESS },
+    { PAGE_DISPLAY, TN("Display & OLED"), TN("Wallpaper, screensaver, timers and visual effects."), ICON_BRIGHTNESS },
+    { PAGE_ICONS, TN("App Tiles"), TN("How app tiles and backgrounds look."), ICON_TILES },
+    { PAGE_CC, TN("Control Center"), TN("Choose which controls appear. Hold OK to resize a tile."), ICON_CONTROLS },
+    { PAGE_INPUTS, TN("Inputs"), TN("Input icons, device names and HDMI labels."), ICON_INPUT },
+    { PAGE_GENERAL, TN("General"), TN("Keyboard, clock, weather, Top Shelf and hidden apps."), ICON_SETTINGS },
     { PAGE_ACCOUNTS, TN("Accounts"), TN("Continue Watching, and what\xE2\x80\x99s popular on your apps."), ICON_PERSON },
     { PAGE_SYSTEM, TN("System & Memory"), TN("RAM optimization, background services and time sync."), ICON_RAM },
     { PAGE_TV, TN("TV Settings"), TN("LG\xE2\x80\x99s own settings."), ICON_TV },
@@ -192,6 +192,8 @@ void youtube_sheet(int index)
         T("Choose what appears in YouTube\xE2\x80\x99s Top Shelf."));
     toggle_row(T("Fallback to Trending"), !S.yt_fallback_off, ACT_YT_FALLBACK, 0,
         T("Show trending videos if your feed is unavailable or disconnected."));
+    toggle_row(T("High-Quality Previews (720p)"), !S.yt_hd_off, ACT_YT_HD, 0,
+        T("Load sharper 720p thumbnails for YouTube when available."));
     sheet_add(T("Done"), ACT_UP, 0, 0);
     if (index >= 0 && index < S.sheet.n) S.sheet.index = index;
 }
@@ -233,7 +235,7 @@ void settings_page(int page, int index)
     int languages = S.nlanguages > 1; /* (English and another: General has a Language row) */
     for (int i = 0; i < NCATS; i++) {
         if (CATS[i].page != page) continue;
-        const char *about = page == PAGE_GENERAL && languages ? T("Language, widgets, Top Shelf and hidden apps.") : T(CATS[i].about);
+        const char *about = page == PAGE_GENERAL && languages ? T("Language, keyboard, clock, weather and Top Shelf.") : T(CATS[i].about);
         const char *pname = (page == PAGE_DISPLAY && !S.is_oled) ? T("Display") : T(CATS[i].name);
         S.sheet.ptitle = text_render(S.f_semi, SPLIT_TITLE_PX, pname, 900, &S.sheet.ptw, &S.sheet.pth);
         S.sheet.psub = text_render(S.f_medium, SHEET_BODY_PX, about, 1000, &S.sheet.psw, &S.sheet.psh);
@@ -295,6 +297,10 @@ void settings_page(int page, int index)
         row(T("Turn Off After"), minutes(S.idle_off_ms, IDLE_OFF_MS, v2, sizeof v2), ACT_OFF, 0, 1,
             T("Starts the screensaver, or turns the screen black. A key wakes it."));
         if (S.is_oled) toggle_row(T("Pixel Shift"), !S.orbit_off, ACT_ORBIT, 0, T("The picture moves a pixel every minute."));
+        toggle_row(T("Reduce Motion"), S.reduce_motion, ACT_REDUCE_MOTION, 0,
+            T("Menus appear in place, without growing or sliding."));
+        toggle_row(T("Reduce Transparency"), S.reduce_transparency, ACT_REDUCE_TRANSPARENCY, 0,
+            T("Glass is less see-through, so text stands out."));
         break;
     }
     case PAGE_ICONS: {
@@ -312,6 +318,7 @@ void settings_page(int page, int index)
             S.sheet.it[S.sheet.n - 1].swatches = 1;
             settings_desc(T("Left and Right pick another colour."));
         }
+        toggle_row(T("Calm Colours"), !S.vivid_covers, ACT_CALM, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         toggle_row(T("Standard YouTube Icon"), S.yt_std_icon, ACT_YT_STD_ICON, 0,
             T("Use the standard red YouTube icon for YouTube AdFree."));
         break;
@@ -330,26 +337,18 @@ void settings_page(int page, int index)
             if (!S.cc.cat[i].available || S.cc.cat[i].pinned) continue;
             toggle_row(S.cc.cat[i].title, S.cc.cat[i].placed, ACT_CC_TOGGLE, i, S.cc.cat[i].group);
         }
-        for (int i = 0; i < S.cc.n && S.sheet.n < MAX_SHEET - 4; i++) {
-            int cat = -1;
-            for (int c = 0; c < S.cc.ncat; c++) if (!strcmp(S.cc.cat[c].id, S.cc.it[i].id)) { cat = c; break; }
-            if (cat < 0 || !S.cc.cat[cat].sizes[1]) continue;
-            char lbl[160];
-            const char *cname = S.cc.it[i].name_s[0] ? S.cc.it[i].name_s : S.cc.it[i].title_s;
-            text_fmt(lbl, sizeof lbl, T("Size: %s"), cname);
-            row(lbl, cc_size_label(S.cc.it[i].units), ACT_CC_LAYOUT_SIZE, 0, 1, T("Change how much space this control takes."));
-            copy_id(S.sheet.it[S.sheet.n - 1].id, S.cc.it[i].id);
-        }
         {
             char acb[32];
             int sec = S.cc.auto_close_ready ? S.cc.auto_close_s : 60;
             row(T("Auto-Close"), cc_autoclose_label(sec, acb, sizeof acb), ACT_CC_AUTOCLOSE, 0, 1,
                 T("Close Control Center after inactivity."));
         }
+        row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
+        break;
+    case PAGE_INPUTS:
         row(T("Input Icons"), "", ACT_INPUT_ICONS, 0, 1, T("Assign console or TV icons to each input."));
         toggle_row(T("Show Input Device Info"), !S.input_device_off, ACT_INPUT_DEVICE_INFO, 0,
             T("Show detected device name after a dot in Inputs."));
-        row(T("Reset Control Center"), "", ACT_CC_RESET, 0, 0, T("Restore the default quick controls."));
         break;
     case PAGE_GENERAL: {
         char kbsum[96];
@@ -375,9 +374,6 @@ void settings_page(int page, int index)
         row(T("Top Shelf Details"), S.shelf_details == SHELF_DETAILS_OFF ? T("Off") :
             S.shelf_details == SHELF_DETAILS_COMPACT ? T("Compact") : T("Full"), ACT_SHELF_DETAILS, 0, 1,
             T("Off: open hint. Compact: genre and rating. Full: synopsis."));
-        toggle_row(T("High-Quality Previews (720p)"), !S.yt_hd_off, ACT_YT_HD, 0,
-            T("Load sharper 720p thumbnails for YouTube when available."));
-        toggle_row(T("Calm Colours"), !S.vivid_covers, ACT_CALM, 0, T("Dark app backgrounds, so ambient lights stay calm."));
         if (S.nhidden) {
             snprintf(v, sizeof v, "%d", S.nhidden);
             row(T("Hidden Apps"), v, ACT_HIDDEN, 0, 1, T("Apps you\xE2\x80\x99ve hidden, to show them again."));
@@ -402,12 +398,6 @@ void settings_page(int page, int index)
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
         row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home Max service."));
-        break;
-    case PAGE_ACCESS:
-        toggle_row(T("Reduce Motion"), S.reduce_motion, ACT_REDUCE_MOTION, 0,
-            T("Menus appear in place, without growing or sliding."));
-        toggle_row(T("Reduce Transparency"), S.reduce_transparency, ACT_REDUCE_TRANSPARENCY, 0,
-            T("Glass is less see-through, so text stands out."));
         break;
     case PAGE_ACCOUNTS:
         if (S.rail_stremio || stremio_installed())
@@ -675,12 +665,22 @@ void settings_open_choice(Action act, int arg, const char *id)
     if (pick_idx >= 0 && pick_idx < S.sheet.n) S.sheet.index = pick_idx;
 }
 
+int settings_row_can_hold(const SheetItem *it)
+{
+    if (!it || !S.sheet.open || !S.sheet.split || S.sheet.side) return 0;
+    if (S.sheet.page != PAGE_CC || it->act != ACT_CC_TOGGLE) return 0;
+    int cat = it->arg;
+    if (cat < 0 || cat >= S.cc.ncat || !S.cc.cat[cat].sizes[1]) return 0;
+    return cc_find(S.cc.cat[cat].id) >= 0;
+}
+
 int settings_open_page_row(const char *page_id, const char *row_id)
 {
     static const struct { const char *str; int page; } MAP[] = {
         { "remote", PAGE_HOME }, { "display", PAGE_DISPLAY }, { "tiles", PAGE_ICONS },
-        { "controlCenter", PAGE_CC }, { "general", PAGE_GENERAL }, { "accessibility", PAGE_ACCESS },
-        { "accounts", PAGE_ACCOUNTS }, { "system", PAGE_SYSTEM }, { "tv", PAGE_TV }, { "about", PAGE_ABOUT }
+        { "controlCenter", PAGE_CC }, { "inputs", PAGE_INPUTS }, { "general", PAGE_GENERAL },
+        { "accessibility", PAGE_DISPLAY }, { "accounts", PAGE_ACCOUNTS }, { "system", PAGE_SYSTEM },
+        { "tv", PAGE_TV }, { "about", PAGE_ABOUT }
     };
     if (!page_id) return 0;
     char pid[48];

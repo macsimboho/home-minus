@@ -40,7 +40,8 @@ void open_asked(int what)
 {
     if (what == OPEN_SETTINGS) open_settings_sheet();
     else if (what == OPEN_RECENTS) sw_open();
-    else if (what == OPEN_ACCESSIBILITY) settings_page(PAGE_ACCESS, 0);
+    else if (what == OPEN_INPUTS) settings_page(PAGE_INPUTS, 0);
+    else if (what == OPEN_ACCESSIBILITY) settings_page(PAGE_DISPLAY, 0);
     else if (what == OPEN_DISPLAY) settings_page(PAGE_DISPLAY, 0);
     else if (what == OPEN_GENERAL) settings_page(PAGE_GENERAL, 0);
     else if (what == OPEN_SYSTEM) settings_page(PAGE_SYSTEM, 0);
@@ -100,7 +101,9 @@ int update(float dt)
             if (a && a->icon_state == 1) anim = 1;
         }
     /* while OK is down the focused thing sinks a little (1.06), then pops back */
-    int pressed = S.ok_down && !S.ok_long && !S.sheet.open && !S.recents.open && !S.folder_view.open;
+    int pressed = S.ok_down && !S.ok_long && !S.recents.open && !S.folder_view.open &&
+                  (!S.sheet.open || (S.sheet.split && !S.sheet.side && S.sheet.index < S.sheet.n &&
+                                     settings_row_can_hold(&S.sheet.it[S.sheet.index])));
     float on = pressed ? 0.6f : 1.0f, resp = pressed ? 0.12f : 0.35f, damp = pressed ? 1.0f : 0.7f;
     for (int i = 0; i < S.nitems; i++) {
         App *a = item_app(i);
@@ -495,6 +498,13 @@ int main(int argc, char **argv)
                        (S.rail_source == SRC_STREMIO && is_stremio_origin(item_app(S.focus))))) {
                 snd_play(SND_SELECT, focus_x());
                 open_card_sheet();
+            } else if (S.sheet.open && S.sheet.split && !S.sheet.side && S.sheet.index < S.sheet.n &&
+                       settings_row_can_hold(&S.sheet.it[S.sheet.index])) {
+                const SheetItem *it = &S.sheet.it[S.sheet.index];
+                snd_play(SND_SELECT, focus_x());
+                S.at_page = S.sheet.page;
+                S.at_index = S.sheet.index;
+                settings_open_choice(ACT_CC_LAYOUT_SIZE, 0, S.cc.cat[it->arg].id);
             }
             dirty = 1;
         }

@@ -162,10 +162,11 @@ typedef struct {
 } CCItem;
 
 /* Settings pages (a sheet's page; 0 = not a Settings page) */
-enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_ACCESS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
+enum { PAGE_MAIN = 1, PAGE_HOME, PAGE_DISPLAY, PAGE_CC, PAGE_INPUTS, PAGE_ACCOUNTS, PAGE_TV, PAGE_ABOUT, PAGE_CONFIRM, PAGE_SIGNIN, PAGE_ICONS,
        PAGE_WELCOME, PAGE_KEYS, PAGE_SCREENSAVER, PAGE_WEATHER, PAGE_WEATHER_QR, PAGE_SYSINFO, PAGE_GENERAL, PAGE_SO_CODE /* Stremio Origin's code, typed (origin.c) */, PAGE_UPDATES, PAGE_LANGUAGE_OFFER, PAGE_LANGUAGES,
        PAGE_FOLDER, PAGE_FOLDER_PICK, PAGE_FOLDER_RENAME, PAGE_FOLDER_OPTS, PAGE_APP_OPTS, PAGE_HIDDEN, PAGE_TVSTATUS, PAGE_SEARCH, PAGE_SEARCH_KB, PAGE_WALLPAPER, PAGE_SYSTEM,
        PAGE_KB_LAYOUTS, PAGE_KB_INPUT, PAGE_INPUT_ICONS, PAGE_INPUT_OPTS, PAGE_CHOICE, PAGE_YOUTUBE };
+#define PAGE_ACCESS PAGE_DISPLAY
 
 /* zones: what the remote is moving through */
 enum { ZONE_GRID, ZONE_RAIL, ZONE_TOP };
@@ -557,8 +558,10 @@ typedef struct {
         int n, plus_col, plus_row;   /* the + slot's place (row -1: no room) */
         Tex *glyph[ICON_COUNT], *glyph_big[ICON_COUNT]; /* glyphs, at 64 px, and at 128 for Large */
         float plus_s, plus_v, reset_s, reset_v; /* while editing: the + slot's and Reset's focus */
-        struct { char id[24], title[96], group[64], sizes[5]; int available, placed, pinned, icon; } cat[MAX_CAT];
+        struct { char id[24], title[96], group[64], sizes[5]; int available, placed, pinned, icon, saved_size; } cat[MAX_CAT];
         int ncat;
+        struct { char id[24]; int units; } saved_sz[MAX_CAT];
+        int nsaved_sz;
         int auto_close_s, auto_close_ready;  /* auto-close seconds: 0 off, >0 seconds (default 60) */
         Uint32 idle_at;                      /* last user input while Control Center is open */
         struct { char app[ID_LEN], name[120], icon[64]; int plugged, active; } inputs[12];
@@ -609,7 +612,8 @@ static const char *const SRC_ID[SRC_COUNT] = { "", "stremio", "jellyfin", "plex"
 static const char *const SRC_NAME[SRC_COUNT] = { "", "Stremio", "Jellyfin", "Plex", "Emby" };
 
 /* what the Control Center over another app can ask Home+ to open */
-enum { OPEN_SETTINGS = 1, OPEN_RECENTS, OPEN_ACCESSIBILITY, OPEN_GENERAL, OPEN_ACCOUNTS, OPEN_ABOUT, OPEN_UPDATES, OPEN_DISPLAY, OPEN_SYSTEM };
+enum { OPEN_SETTINGS = 1, OPEN_RECENTS, OPEN_ACCESSIBILITY, OPEN_GENERAL, OPEN_ACCOUNTS, OPEN_ABOUT, OPEN_UPDATES, OPEN_DISPLAY, OPEN_SYSTEM, OPEN_INPUTS };
+enum { KEY_OK, KEY_HOLD_OK, KEY_BACK, KEY_DPAD, KEY_DOWN };
 
 /* OK on a card: an app can't be sent to its title, so a toast over it says where the title is (its name, the app's) */
 #define CONTINUE_HINT TN("\xE2\x80\x9C%s\xE2\x80\x9D is in %s\xE2\x80\x99s Continue Watching")
@@ -741,6 +745,7 @@ void draw_skeleton(float x, float y, float w, float h, float radius, float alpha
 void draw_scrims(Uint8 alpha);
 void draw_big_tile(App *a, float x, float y, float w, float h, float radius, Uint8 alpha, int shadow, int backdrop, float on_blur);
 void draw_marquee(Tex *t, int tw, int th, float x, float y, float room, Uint8 c, Uint8 a, Uint32 since);
+void draw_key_prompts(float right_x, float y, const int *keys, const char **labels, int count, float alpha, float hp);
 int render(float dt, const char *shot);
 
 /* sheet.c */
@@ -799,6 +804,9 @@ void cc_warm(void);
 void cc_panel(float x, float y, float w, float h, float rad, float focus, float alpha);
 void cc_draw_preview(float x, float y, float w, const char *hl_id, int hl_size, Uint8 ca);
 const char *cc_size_label(int sz);
+void cc_remember_size(const char *id, int units);
+int cc_recall_size(const char *id);
+void cc_clear_saved_sizes(void);
 void draw_control_center(void);
 void settings_key(void);
 void input_key(void);
@@ -905,6 +913,7 @@ int settings_steps(Action act);
 void settings_open_choice(Action act, int arg, const char *id);
 int settings_open_page_row(const char *page_id, const char *row_id);
 int settings_keydown(SDL_Keycode k);
+int settings_row_can_hold(const SheetItem *it);
 void settings_enter(void);
 void settings_leave(void);
 int settings_pointer(int mx, int my, int apply);

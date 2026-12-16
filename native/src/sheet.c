@@ -215,6 +215,10 @@ static void draw_row(const SheetItem *it, int focused, float bx, float y, float 
         r_shape(bx, y, bw, BH, rad, 245, 245, 247, a, 0, 1, 1);
         lr = 28, lg = 28, lb = 30;
         la = a;
+        if (settings_row_can_hold(it)) {
+            float hp = hold_progress();
+            if (hp > 0.02f) r_shape(bx + 28.0f, y + BH - 5.0f, (bw - 56.0f) * hp, 3.0f, 1.5f, 10, 132, 255, a, 0, 1, 1);
+        }
     } else { /* dark under the light glass: the label reads over white tiles too */
         r_shape(bx, y, bw, BH, rad, 12, 12, 16, (Uint8)(95 * a / 255), 0, 1, 1);
         r_shape(bx, y, bw, BH, rad, 255, 255, 255, (Uint8)(18 * a / 255), 0, 1, 1);
@@ -314,29 +318,10 @@ float split_list_top(void)
     return S.sheet.nbody ? y + 18 : y;
 }
 
-static Tex *split_hint(int *w, int *h)
-{
-    static Tex *t[2];
-    static int tw[2], th[2];
-    static unsigned seen; /* (made again in another language) */
-    static const char *const text[2] = {
-        TN("OK or \xE2\x86\x92 opens  \xC2\xB7  Back closes Settings"),
-        TN("OK selects  \xC2\xB7  Back returns to the list"),
-    };
-    int k = S.sheet.side ? 0 : 1;
-    if (lang_stale(&seen))
-        for (int i = 0; i < 2; i++) tex_free(&t[i]);
-    if (!t[k]) t[k] = text_render(S.f_medium, SPLIT_HINT_PX, T(text[k]), SPLIT_W - SPLIT_SIDE - 2 * PAD, &tw[k], &th[k]);
-    *w = tw[k], *h = th[k];
-    return t[k];
-}
-
-/* rows on screen on the right: as many as fit above the hint */
+/* rows on screen on the right: as many as fit above the bottom-right prompt pills */
 int split_rows(void)
 {
-    int hw, hh;
-    split_hint(&hw, &hh);
-    float bottom = (H - SPLIT_H) / 2.0f + SPLIT_H - PAD - hh - 20;
+    float bottom = (H - SPLIT_H) / 2.0f + SPLIT_H - PAD - 44 - 16;
     int fit = (int)((bottom - split_list_top() + SPLIT_GAP) / (SPLIT_ROW + SPLIT_GAP));
     return S.sheet.n < fit ? S.sheet.n : fit < 1 ? 1 : fit;
 }
@@ -400,9 +385,23 @@ static void draw_split(float px, float py, float pw, float ph, Uint8 ca)
         draw_row(it, focused, x, ry, row_w, SPLIT_ROW, 28, k, ca, settings_steps(it->act));
     }
     if (preview) cc_draw_preview(x + w - 346.0f, y, 346.0f, hl_id, 0, ca);
-    int hw, hh;
-    Tex *hint = split_hint(&hw, &hh);
-    draw_text(hint, hw, hh, x, py + ph - PAD - hh, (Uint8)(TEXT_TERTIARY * ca / 255));
+    int pkeys[3], pcnt = 0;
+    const char *plabs[3];
+    if (S.sheet.side) {
+        pkeys[0] = KEY_BACK; plabs[0] = T("Close");
+        pkeys[1] = KEY_OK;   plabs[1] = T("Open");
+        pcnt = 2;
+    } else {
+        const SheetItem *cur = (S.sheet.index >= 0 && S.sheet.index < S.sheet.n) ? &S.sheet.it[S.sheet.index] : NULL;
+        pkeys[pcnt] = KEY_BACK; plabs[pcnt++] = T("Back");
+        if (cur && settings_row_can_hold(cur)) {
+            pkeys[pcnt] = KEY_HOLD_OK; plabs[pcnt++] = T("Resize");
+        } else if (cur && cur->swatches) {
+            pkeys[pcnt] = KEY_DPAD; plabs[pcnt++] = T("Colour");
+        }
+        pkeys[pcnt] = KEY_OK; plabs[pcnt++] = T("Select");
+    }
+    draw_key_prompts(px + pw - PAD, py + ph - PAD - 44, pkeys, plabs, pcnt, ca / 255.0f, hold_progress());
 }
 
 void draw_sheet(void)

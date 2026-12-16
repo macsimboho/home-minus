@@ -38,7 +38,7 @@ function setup({ config = {}, home = {}, apps = [], tv = [{ id: 'com.palm.app.se
 }
 
 test('settings: the pages, in the launcher\'s order, and those this TV has a use for', async () => {
-  assert.deepEqual((await setup().pages()).map((p) => p.id), ['remote', 'display', 'tiles', 'controlCenter', 'general', 'accessibility', 'accounts', 'system', 'tv', 'about']);
+  assert.deepEqual((await setup().pages()).map((p) => p.id), ['remote', 'display', 'tiles', 'controlCenter', 'inputs', 'general', 'accounts', 'system', 'tv', 'about']);
   const ids = async (o) => (await setup(o).pages()).map((p) => p.id);
   assert.ok((await ids({ home: { piccap: false } })).includes('controlCenter'), 'Control Center toggles always shown');
   assert.ok(!(await ids({ tv: [] })).includes('tv'), 'none of LG\'s settings apps');
@@ -75,8 +75,8 @@ test('settings: with nothing saved, the times are the launcher\'s defaults, and 
 });
 
 test('settings: what\'s on by default says so, and turns off', async () => {
-  const { settings, store, row } = setup();
-  for (const [id, page, key] of [['pixelShift', 'display', 'pixelShift'], ['ytHdThumb', 'general', 'ytHdThumb'], ['calmColours', 'general', 'calmColours']]) {
+  const { settings, store, row } = setup({ apps: [{ id: 'youtube.leanback.v4', title: 'YouTube' }] });
+  for (const [id, page, key] of [['pixelShift', 'display', 'pixelShift'], ['ytHdThumb', 'accounts', 'ytHdThumb'], ['calmColours', 'tiles', 'calmColours']]) {
     const r0 = await row(page, id);
     assert.deepEqual([r0.kind, r0.on], ['toggle', true]);
     await settings.act(id, 1);
@@ -96,10 +96,10 @@ test('settings: what\'s on by default says so, and turns off', async () => {
   await settings.act('clock', { pick: '24' });
   assert.equal((await row('general', 'clock')).value, '24-Hour');
   for (const id of ['reduceMotion', 'reduceTransparency']) {
-    const r0 = await row('accessibility', id);
+    const r0 = await row('display', id);
     assert.deepEqual([r0.kind, r0.on], ['toggle', false]);
     await settings.act(id, 1);
-    assert.equal((await row('accessibility', id)).on, true);
+    assert.equal((await row('display', id)).on, true);
   }
 });
 
@@ -173,7 +173,7 @@ test('settings: default Home and startup use separate confirmed actions', async 
 
 test('settings: App Tiles ticks its look, and Tinted brings its colours', async () => {
   const { settings, store, page, row } = setup();
-  assert.deepEqual((await page('tiles')).rows.map((r) => [r.label, r.on]), [['Default', true], ['Dark', false], ['Clear Glass', false], ['Tinted', false], ['Standard YouTube Icon', false]]);
+  assert.deepEqual((await page('tiles')).rows.map((r) => [r.label, r.on]), [['Default', true], ['Dark', false], ['Clear Glass', false], ['Tinted', false], ['Calm Colours', true], ['Standard YouTube Icon', false]]);
   await settings.act('look-tinted');
   assert.equal(store.get().prefs.iconLook, 'tinted');
   const tint = await row('tiles', 'tint');
@@ -212,10 +212,10 @@ test('settings: Language, with a language besides English, says what\'s picked a
   for (const none of [undefined, { language: 'en', choice: 'auto', tv: 'de-DE', languages: [LANGUAGES[1]] }]) {
     const page = await general(none);
     assert.equal(page.rows.find((r) => r.id === 'language'), undefined, 'English alone: no row');
-    assert.equal(page.about, 'Sounds, widgets, Top Shelf and hidden apps.');
+    assert.equal(page.about, 'Keyboard, clock, weather, Top Shelf and hidden apps.');
   }
   let page = await general({ language: 'en', choice: 'auto', tv: 'de-DE', languages: LANGUAGES });
-  assert.equal(page.about, 'Language, widgets, Top Shelf and hidden apps.');
+  assert.equal(page.about, 'Language, keyboard, clock, weather and Top Shelf.');
   assert.deepEqual(page.rows[0], { id: 'language', kind: 'home', label: 'Language', value: 'Automatic',
     desc: 'Follows the TV’s language. Now: English.', page: 'general' }, 'first, and what Automatic gives (a draft isn\'t followed)');
   page = await general({ language: 'de', choice: 'de', tv: 'fr-FR', languages: LANGUAGES });
@@ -233,8 +233,8 @@ test('settings: Accounts lists the sign-ins this TV has apps for, and each opens
   assert.deepEqual(await ids({ accounts: { jellyfin: { connected: true } } }), ['trakt', 'jellyfin', 'tmdb'], 'signed in, it stays with its app gone');
   assert.deepEqual(await ids({ apps: [{ id: 'tv.example', title: 'Emby Theater' }] }), ['trakt', 'emby', 'tmdb'], 'Emby\'s by name, as nothing else says which it is');
   const youtube = [{ id: 'youtube.leanback.v4', title: 'YouTube' }];
-  assert.deepEqual(await ids({ apps: youtube }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'tmdb'], 'YouTube, with its app here');
-  assert.deepEqual(await ids({ accounts: { youtube: { connected: true } } }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'tmdb'], 'or signed in');
+  assert.deepEqual(await ids({ apps: youtube }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'ytHdThumb', 'tmdb'], 'YouTube, with its app here');
+  assert.deepEqual(await ids({ accounts: { youtube: { connected: true } } }), ['trakt', 'youtube', 'youtubeFeed', 'youtubeFallback', 'ytHdThumb', 'tmdb'], 'or signed in');
   assert.deepEqual(await ids({ apps: [{ id: 'com.google.youtube.kids', title: 'YouTube Kids' }] }), ['trakt', 'tmdb'], 'by its id');
   const yt = async (account) => (await setup({ apps: youtube, accounts: { youtube: account } }).row('accounts', 'youtube')).value;
   assert.deepEqual([await yt({}), await yt({ configured: true }), await yt({ configured: true, connected: true })],

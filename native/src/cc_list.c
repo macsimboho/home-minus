@@ -138,11 +138,11 @@ static int input_icons_cc_index = 0;
 void input_icons_sheet(void)
 {
     if (!S.cc.ninputs) net_get_json("/api/control", TAG_CONTROL, 1, 0);
-    if (S.sheet.open && S.sheet.page == PAGE_CC) input_icons_cc_index = S.sheet.index;
+    if (S.sheet.open && S.sheet.page == PAGE_INPUTS) input_icons_cc_index = S.sheet.index;
     sheet_open(T("Input Icons"));
     S.sheet.wide = 1;
     S.sheet.page = PAGE_INPUT_ICONS;
-    S.sheet.parent = PAGE_CC;
+    S.sheet.parent = PAGE_INPUTS;
     S.sheet.parent_index = input_icons_cc_index;
     sheet_body(T("Assign console or TV icons to each input."));
     for (int i = 0; i < S.cc.ninputs && S.sheet.n < MAX_SHEET - 1; i++) {

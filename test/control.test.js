@@ -277,14 +277,20 @@ test('control: inputDeviceInfo hides device names and avoids Xbox.Xbox / PS4 dup
   assert.equal(dupList.find((i) => i.appId === 'com.webos.app.hdmi2').device, '');
 });
 
-test('control: the list is saved, read back, and reset', async () => {
+test('control: the list is saved, read back, preserves sizes, and resets', async () => {
   const mem = memoryConfig();
   const { control } = fakeTv(mem);
-  await control.act('layout', undefined, { controls: [{ id: 'soundMode', size: 'small' }, { id: 'power', size: 'small' }] });
-  assert.deepEqual(mem.cfg.controlCenter, [{ id: 'soundMode', size: 'small' }, { id: 'power', size: 'small' }, { id: 'settings', size: 'small' }]);
-  assert.deepEqual((await control.state()).controls.map((c) => c.id), ['soundMode', 'power', 'settings']);
+  await control.act('layout', undefined, { controls: [{ id: 'soundMode', size: 'small' }, { id: 'power', size: 'tall' }] });
+  assert.deepEqual(mem.cfg.controlCenter, [{ id: 'soundMode', size: 'small' }, { id: 'power', size: 'tall' }, { id: 'settings', size: 'small' }]);
+  assert.equal(mem.cfg.controlSizes.power, 'tall');
+  // Removing power preserves its last chosen size in catalog.savedSize
+  await control.act('layout', undefined, { controls: [{ id: 'soundMode', size: 'small' }] });
+  const catPower = (await control.state()).catalog.find((e) => e.id === 'power');
+  assert.equal(catPower.placed, false);
+  assert.equal(catPower.savedSize, 'tall');
   await control.act('reset');
   assert.equal(mem.cfg.controlCenter, undefined);
+  assert.equal(mem.cfg.controlSizes, undefined);
   assert.equal((await control.state()).controls.length, 12);
 });
 

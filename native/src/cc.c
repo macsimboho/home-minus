@@ -58,6 +58,34 @@ static int cc_icon(const char *name)
     return ICON_CONTROLS; /* one the launcher doesn't know: the Control Center's own */
 }
 
+void cc_remember_size(const char *id, int units)
+{
+    if (!id || !*id || units < 1 || units > 4) return;
+    for (int i = 0; i < S.cc.nsaved_sz; i++) {
+        if (!strcmp(S.cc.saved_sz[i].id, id)) { S.cc.saved_sz[i].units = units; return; }
+    }
+    if (S.cc.nsaved_sz < MAX_CAT) {
+        snprintf(S.cc.saved_sz[S.cc.nsaved_sz].id, sizeof S.cc.saved_sz[0].id, "%s", id);
+        S.cc.saved_sz[S.cc.nsaved_sz++].units = units;
+    }
+}
+
+int cc_recall_size(const char *id)
+{
+    if (!id || !*id) return 0;
+    for (int i = 0; i < S.cc.nsaved_sz; i++)
+        if (!strcmp(S.cc.saved_sz[i].id, id)) return S.cc.saved_sz[i].units;
+    for (int i = 0; i < S.cc.ncat; i++)
+        if (!strcmp(S.cc.cat[i].id, id) && S.cc.cat[i].saved_size > 0) return S.cc.cat[i].saved_size;
+    return 0;
+}
+
+void cc_clear_saved_sizes(void)
+{
+    S.cc.nsaved_sz = 0;
+    for (int i = 0; i < S.cc.ncat; i++) S.cc.cat[i].saved_size = 0;
+}
+
 /* the Control Center's state, from the service (also its answer to every action): the
  * controls on show, the catalogue, the picture modes and the inputs */
 void parse_control(const char *json)
@@ -78,6 +106,7 @@ void parse_control(const char *json)
             text_fmt(c->name_s, sizeof c->name_s, "%s", jstr(v, "name"));
             const char *size = jstr(v, "size");
             c->units = cc_size_from_str(size);
+            cc_remember_size(c->id, c->units);
             c->icon = cc_icon(jstr(v, "icon"));
             cJSON *on = cJSON_GetObjectItem(v, "on"); /* true, false, or none: tvOS shows which in the glyph */
             c->on = cJSON_IsTrue(on);
@@ -123,6 +152,8 @@ void parse_control(const char *json)
         e->placed = cJSON_IsTrue(cJSON_GetObjectItem(v, "placed"));
         e->pinned = cJSON_IsTrue(cJSON_GetObjectItem(v, "pinned"));
         e->icon = cc_icon(jstr(v, "icon"));
+        const char *ssz = jstr(v, "savedSize");
+        e->saved_size = ssz[0] ? cc_size_from_str(ssz) : 0;
     }
     cJSON *pic = cJSON_GetObjectItem(o, "picture");
     const char *mode = jstr(pic, "mode");
@@ -488,10 +519,18 @@ void cc_add(int cat)
     CCItem *c = &S.cc.it[S.cc.n++];
     memset(c, 0, sizeof *c);
     memcpy(c->id, S.cc.cat[cat].id, sizeof c->id); /* the same size, and ended */
-    c->units = S.cc.cat[cat].sizes[0] ? S.cc.cat[cat].sizes[0] : 1;
+    int pref = cc_recall_size(c->id);
+    const char *base_sizes = S.cc.cat[cat].sizes[0] ? S.cc.cat[cat].sizes : "\1";
+    char try_sizes[8];
+    int ntry = 0;
+    if (pref > 0 && strchr(base_sizes, (char)pref)) try_sizes[ntry++] = (char)pref;
+    for (int k = 0; base_sizes[k] && ntry < (int)sizeof try_sizes - 1; k++)
+        if (base_sizes[k] != (char)pref) try_sizes[ntry++] = base_sizes[k];
+    try_sizes[ntry] = 0;
+    c->units = try_sizes[0];
     c->icon = S.cc.cat[cat].icon;
     c->available = 1;
-    if (!cc_fit(S.cc.n - 1, S.cc.cat[cat].sizes[0] ? S.cc.cat[cat].sizes : "\1", had + 1)) {
+    if (!cc_fit(S.cc.n - 1, try_sizes, had + 1)) {
         char t[240];
         text_fmt(t, sizeof t, T("No room for %s"), S.cc.cat[cat].title);
         S.cc.n--;

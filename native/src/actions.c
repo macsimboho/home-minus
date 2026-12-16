@@ -79,6 +79,7 @@ void run_action(Action act, int arg, const char *id)
             text_fmt(title, sizeof title, "%s", c->title_s);
             c->title_s[0] = 0; /* Large has a bigger name */
             cc_texts(c, title, "");
+            cc_remember_size(c->id, arg);
             cc_save();
         }
         break;
@@ -95,6 +96,7 @@ void run_action(Action act, int arg, const char *id)
         }
         break;
     case ACT_CC_RESET:
+        cc_clear_saved_sizes();
         cc_post("{\"action\":\"reset\"}");
         if (S.at_page == PAGE_CC) toast(T("Control Center reset"), 2500);
         break;
@@ -103,6 +105,7 @@ void run_action(Action act, int arg, const char *id)
             int idx = cc_find(S.cc.cat[arg].id);
             if (idx >= 0) {
                 CCItem *c = &S.cc.it[idx];
+                cc_remember_size(c->id, c->units);
                 tex_free(&c->title);
                 tex_free(&c->value);
                 memmove(c, c + 1, (size_t)(S.cc.n - idx - 1) * sizeof *c);
@@ -131,6 +134,7 @@ void run_action(Action act, int arg, const char *id)
                 text_fmt(title, sizeof title, "%s", c->title_s);
                 c->title_s[0] = 0;
                 cc_texts(c, title, c->value_s);
+                cc_remember_size(c->id, arg);
                 cc_save();
             }
         }

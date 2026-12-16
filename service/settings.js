@@ -177,6 +177,10 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     if (oled) {
       rows.push(onOff('pixelShift', tr('Pixel Shift'), p.pixelShift !== false, tr('The picture moves a pixel every minute.'), 'pixelShift'));
     }
+    rows.push(
+      onOff('reduceMotion', tr('Reduce Motion'), !!p.reduceMotion, tr('Menus appear in place, without growing or sliding.'), 'reduceMotion'),
+      onOff('reduceTransparency', tr('Reduce Transparency'), !!p.reduceTransparency, tr('Glass is less see-through, so text stands out.'), 'reduceTransparency')
+    );
     return { rows };
   }
 
@@ -193,6 +197,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           return setPrefs({ iconTint: to[0] });
         } });
     }
+    rows.push(onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours'));
     rows.push(onOff('ytStdIcon', tr('Standard YouTube Icon'), !!p.youtubeStandardIcon,
       tr('Use the standard red YouTube icon for YouTube AdFree.'), 'youtubeStandardIcon'));
     return { rows };
@@ -233,10 +238,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         [{ opt: 'turns', label: tr('Turns Pages') }, { opt: 'still', label: tr('Stays Still') }]),
       step('topShelfDetails', tr('Top Shelf Details'), tr(details[1]), tr('Off: open hint. Compact: genre and rating. Full: synopsis.'),
         (arg) => setPrefs({ topShelfDetails: pickFrom(DETAILS.map(([id]) => id), details[0], arg) }),
-        DETAILS.map(([id, lbl]) => ({ opt: id, label: tr(lbl) }))),
-      onOff('ytHdThumb', tr('High-Quality Previews (720p)'), p.ytHdThumb !== false,
-        tr('Load sharper 720p thumbnails for YouTube when available.'), 'ytHdThumb'),
-      onOff('calmColours', tr('Calm Colours'), p.calmColours !== false, tr('Dark app backgrounds, so ambient lights stay calm.'), 'calmColours')
+        DETAILS.map(([id, lbl]) => ({ opt: id, label: tr(lbl) })))
     ]);
     if (hidden) rows.push(inHome('hidden', tr('Hidden Apps'), String(hidden), tr('Apps you’ve hidden, to show them again.'), 'general'));
     return { rows };
@@ -292,6 +294,8 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
         YT_FEEDS.map(([id, lbl]) => Object.assign({ opt: id, label: tr(lbl) }, id !== 'trending' && !yt.connected ? { disabled: true } : {}))));
       rows.push(onOff('youtubeFallback', tr('Fallback to Trending'), p.youtubeFallback !== false,
         tr('Show trending videos if your feed is unavailable or disconnected.'), 'youtubeFallback'));
+      rows.push(onOff('ytHdThumb', tr('High-Quality Previews (720p)'), p.ytHdThumb !== false,
+        tr('Load sharper 720p thumbnails for YouTube when available.'), 'ytHdThumb'));
     }
     rows.push(inHome('tmdb', 'TMDB', a.tmdb.configured ? tr('Set Up') : tr('Not Set Up'), tr('What’s popular on your streaming apps.'), 'accounts'));
     return { rows, body: tr('Each app’s Continue Watching, or what’s popular on it,\nshows when you focus it in the top row.') };
@@ -343,36 +347,28 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
     const oled = !!isOled();
     const list = [
       Object.assign({ id: 'remote', name: tr('Remote'), about: tr('What the Home, Settings and Input buttons open.'), icon: 'remote' }, remote(h)),
-      Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Wallpaper, screensaver and screen idle timers.'), icon: 'brightness' }, display(p, oled)),
-      Object.assign({ id: 'tiles', name: tr('App Tiles'), about: tr('How every app’s tile looks.'), icon: 'tiles' }, tiles(p))
+      Object.assign({ id: 'display', name: oled ? tr('Display & OLED') : tr('Display'), about: tr('Wallpaper, screensaver, timers and visual effects.'), icon: 'brightness' }, display(p, oled)),
+      Object.assign({ id: 'tiles', name: tr('App Tiles'), about: tr('How app tiles and backgrounds look.'), icon: 'tiles' }, tiles(p))
     ];
     const ccRows = [];
     if (h.settingsKey.available && h.piccap) {
       ccRows.push(onOff('blurVideo', tr('Blur Over Video'), !!p.ccBlurVideo, tr('Pauses PicCap while the Control Center is open.'), 'ccBlurVideo'));
     }
     if (cc && Array.isArray(cc.catalog)) {
+      const placedMap = new Map((cc.controls || []).map((c) => [c.id, c.size]));
+      const savedMap = (cfg.controlSizes && typeof cfg.controlSizes === 'object') ? cfg.controlSizes : {};
       for (const e of cc.catalog) {
         if (!e.available || e.pinned) continue;
-        ccRows.push(toggle(`cc-${e.id}`, e.title, e.placed, e.group, async () => {
+        const rowObj = toggle(`cc-${e.id}`, e.title, e.placed, e.group, async () => {
           const cur = (cc.controls || []).map((c) => ({ id: c.id, size: c.size }));
-          const next = e.placed ? cur.filter((c) => c.id !== e.id) : cur.concat([{ id: e.id, size: e.sizes[0] || 'wide' }]);
+          const sz = (e.savedSize && e.sizes.includes(e.savedSize)) ? e.savedSize
+            : (savedMap[e.id] && e.sizes.includes(savedMap[e.id])) ? savedMap[e.id] : (e.sizes[0] || 'wide');
+          const next = e.placed ? cur.filter((c) => c.id !== e.id) : cur.concat([{ id: e.id, size: sz }]);
           await control.act('layout', undefined, { controls: next });
-        }));
-      }
-      const placedList = cc.controls || [];
-      for (const c of placedList) {
-        const e = (cc.catalog || []).find((x) => x.id === c.id);
-        if (!e || !Array.isArray(e.sizes) || e.sizes.length < 2) continue;
-        const name = c.name || c.title || c.id;
-        ccRows.push(step(`ccsize-${c.id}`, tr('Size: %s', name), tr(SIZE_NAMES[c.size] || c.size),
-          tr('Change how much space this control takes.'), async (arg) => {
-            const cur = (cc.controls || []).map((x) => ({ id: x.id, size: x.size }));
-            const item = cur.find((x) => x.id === c.id);
-            if (!item) return;
-            item.size = pickFrom(e.sizes, item.size, arg);
-            await control.act('layout', undefined, { controls: cur });
-          },
-          e.sizes.map((s) => ({ opt: s, label: tr(SIZE_NAMES[s] || s) }))));
+        });
+        rowObj.sizes = e.sizes;
+        rowObj.currentSize = placedMap.get(e.id) || e.savedSize || e.sizes[0] || 'wide';
+        ccRows.push(rowObj);
       }
       const autoSec = typeof p.ccAutoClose === 'number' ? p.ccAutoClose : AUTO_CLOSE_DEFAULT;
       ccRows.push(step('ccAutoClose', tr('Auto-Close'), autoCloseLabel(autoSec),
@@ -382,15 +378,12 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           return setPrefs({ ccAutoClose: nextSec });
         },
         AUTO_CLOSE.map((sec) => ({ opt: String(sec), label: autoCloseLabel(sec) }))));
-      ccRows.push(inHome('inputIcons', tr('Input Icons'), '', tr('Assign console or TV icons to each input.'), 'controlCenter'));
-      ccRows.push(onOff('inputDeviceInfo', tr('Show Input Device Info'), p.inputDeviceInfo !== false,
-        tr('Show detected device name after a dot in Inputs.'), 'inputDeviceInfo'));
       ccRows.push(action('ccReset', tr('Reset Control Center'), tr('Restore the default quick controls.'), () => control.act('reset')));
     }
     list.push({
       id: 'controlCenter',
       name: tr('Control Center'),
-      about: tr('Choose which controls appear in the Control Center.'),
+      about: tr('Choose which controls appear. Hold OK to resize a tile.'),
       icon: 'controls',
       rows: ccRows,
       body: h.settingsKey.available && h.piccap
@@ -398,14 +391,21 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
           'Blur Over Video pauses PicCap while the Control Center is open,\nso its glass can blur the video too.')
         : ''
     });
+    list.push({
+      id: 'inputs',
+      name: tr('Inputs'),
+      about: tr('Input icons, device names and HDMI labels.'),
+      icon: 'input',
+      rows: [
+        inHome('inputIcons', tr('Input Icons'), '', tr('Assign console or TV icons to each input.'), 'inputs'),
+        onOff('inputDeviceInfo', tr('Show Input Device Info'), p.inputDeviceInfo !== false,
+          tr('Show detected device name after a dot in Inputs.'), 'inputDeviceInfo')
+      ]
+    });
     const lang = languageRow();
     list.push(Object.assign({ id: 'general', name: tr('General'), icon: 'settings',
-      about: lang ? tr('Language, widgets, Top Shelf and hidden apps.') : tr('Sounds, widgets, Top Shelf and hidden apps.') },
+      about: lang ? tr('Language, keyboard, clock, weather and Top Shelf.') : tr('Keyboard, clock, weather, Top Shelf and hidden apps.') },
     general(p, ((cfg.layout || {}).hidden || []).length, lang)));
-    list.push({ id: 'accessibility', name: tr('Accessibility'), about: tr('Less motion, and less see-through glass.'), icon: 'access', rows: [
-      onOff('reduceMotion', tr('Reduce Motion'), !!p.reduceMotion, tr('Menus appear in place, without growing or sliding.'), 'reduceMotion'),
-      onOff('reduceTransparency', tr('Reduce Transparency'), !!p.reduceTransparency, tr('Glass is less see-through, so text stands out.'), 'reduceTransparency')
-    ] });
     list.push(Object.assign({ id: 'accounts', name: tr('Accounts'), about: tr('Continue Watching, and what’s popular on your apps.'), icon: 'person' },
       signIns(accounts(), installed)));
     list.push(Object.assign({ id: 'system', name: tr('System & Memory'), about: tr('RAM optimization, background services and time sync.'), icon: 'ram' },
