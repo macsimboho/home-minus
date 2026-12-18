@@ -723,6 +723,7 @@ const FILTER_KEYS = { [SETTINGS_KEY]: 'settings', [INPUT_KEY]: 'input' }; /* (th
 // after a change to their list: closed again (service/reload-guard.js)
 const serviceStartedAt = Date.now();
 let lastSuppressedAt = 0;
+let inputHookGuard = null;
 const reloadGuard = require('./reload-guard')({
   luna,
   subscribe: (uri, params) => service.subscribe(uri, params),
@@ -730,6 +731,7 @@ const reloadGuard = require('./reload-guard')({
   suppress: () => ({ settings: settingsKeyState().on, input: keyState(INPUT_KEY).on }),
   onSuppressed: (id) => {
     const now = Date.now();
+    if (inputHookGuard) inputHookGuard.scheduleSoon(500);
     if (now - serviceStartedAt < 10000 || now - lastSuppressedAt < 1500) return;
     if (overlayOpen || overlayBusy) return;
     lastSuppressedAt = now;
@@ -1638,6 +1640,7 @@ function watchPower() {
       if (uninstalling || !tvOn || !['Active Standby', 'Suspend', 'Power Off'].includes(previous)) return;
       log('power wake', previous, '-> Active');
       timeSync.nudge();
+      if (inputHookGuard) inputHookGuard.scheduleSoon(2000);
       const fromHome = homeBeforeStandby, cfg = readConfig();
       homeBeforeStandby = false;
       if (homeMode(cfg) === 'chooser') return; /* (Home Chooser's: what the TV wakes into is its to say) */
@@ -2184,6 +2187,8 @@ const homeSuppress = require('./homesuppress')({ luna, log, readConfig, isRoot, 
 homeSuppress.start();
 const sysTrim = require('./systrim')({ luna, log, readConfig, isRoot, foreground: () => lastForeground });
 sysTrim.start();
+inputHookGuard = require('./inputhook-guard')({ log, isRoot });
+inputHookGuard.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
 const tvStatus = require('./tvstatus')({ luna, log });
 const search = require('./search')({
