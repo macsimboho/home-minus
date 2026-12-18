@@ -7,6 +7,18 @@ const os = require('os');
 const path = require('path');
 const createInputHookGuard = require('../service/inputhook-guard');
 
+function rmrf(p) {
+  if (!fs.existsSync(p)) return;
+  const st = fs.lstatSync(p);
+  if (st.isDirectory()) {
+    const items = fs.readdirSync(p);
+    for (let i = 0; i < items.length; i++) rmrf(path.join(p, items[i]));
+    fs.rmdirSync(p);
+  } else {
+    fs.unlinkSync(p);
+  }
+}
+
 function makeSandbox() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'homemax-ihg-'));
   const procDir = path.join(dir, 'proc');
@@ -22,7 +34,7 @@ function makeSandbox() {
     fs.writeFileSync(path.join(p, 'comm'), comm + '\n');
     fs.writeFileSync(path.join(p, 'maps'), maps || '00400000-00410000 r-xp 00000000 /usr/sbin/' + comm + '\n');
   };
-  const cleanup = () => fs.rmSync(dir, { recursive: true, force: true });
+  const cleanup = () => rmrf(dir);
   return { dir, procDir, hookDir, addProc, cleanup };
 }
 
@@ -111,7 +123,7 @@ test('inputhook-guard: re-injects unhooked lginput2, verifies maps, and respects
     assert.deepEqual(injected, ['7081']);
 
     /* new lginput2 PID 8099 respawns inside 7081's cooldown: injected immediately */
-    fs.rmSync(path.join(sb.procDir, '7081'), { recursive: true, force: true });
+    rmrf(path.join(sb.procDir, '7081'));
     sb.addProc(8099, 'lginput2', '00400000-00410000 r-xp /usr/sbin/lginput2\n');
     assert.equal(await check(guard), true);
     assert.deepEqual(injected, ['7081', '8099']);
