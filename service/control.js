@@ -268,9 +268,15 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       setting('sound', 'soundMode', { names: SOUND_MODES })),
     { id: 'brightness',
       get title() { return isOled() ? tn('OLED Brightness') : tn('Backlight'); },
-      short: tn('Brightness'), icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'],
+      short: tn('Brightness'), kind: 'slider', icon: 'brightness', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'],
       available: (d) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).available(d),
-      read: (d, p) => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).read(d, p),
+      read: async (d, p) => {
+        const key = isOled() ? 'oledLight' : 'backlight';
+        const s = await setting('picture', key, { steps: BRIGHTNESS }).read(d, p);
+        const pct = Number.parseInt(String(s.value || '').replace('%', ''), 10);
+        const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : -1;
+        return Object.assign({}, s, { percent: clamped, min: 0, max: 100, step: 5, on: null });
+      },
       run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
       setting('picture', 'energySaving', { names: ENERGY, order: ['off', 'auto', 'max'], off: 'off' })), /* Off -> Auto -> Max */
@@ -407,6 +413,22 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         ok(await luna(`${SETTINGS}/setSystemSettings`, { category: 'picture', settings: { eyeComfortMode: v } }));
         lastEyeComfort = v;
         return { eyeComfort: v };
+      }
+      case 'brightness': {
+        const key = isOled() ? 'oledLight' : 'backlight';
+        const cur = await settings('picture', [key, 'energySaving']);
+        const curVal = Number(cur[key]);
+        let target;
+        if (value === 'up') target = (Number.isFinite(curVal) ? curVal : 50) + 5;
+        else if (value === 'down') target = (Number.isFinite(curVal) ? curVal : 50) - 5;
+        else if (value === 'next') target = Number(next(BRIGHTNESS.map(String), BRIGHTNESS.find((n) => n >= curVal) ? String(BRIGHTNESS.find((n) => n >= curVal)) : '100'));
+        else target = Number(value);
+        if (!Number.isFinite(target)) throw new Error('Backlight is 0 to 100');
+        target = Math.max(0, Math.min(100, Math.round(target)));
+        const payload = { [key]: target };
+        if (!isOled() && cur.energySaving && cur.energySaving !== 'off') payload.energySaving = 'off';
+        ok(await luna(`${SETTINGS}/setSystemSettings`, { category: 'picture', settings: payload }));
+        return { brightness: target, percent: target };
       }
       case 'input': {
         const inp = await inputs();

@@ -310,6 +310,11 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   tv.backlight = 100;
   await control.act('run', 'brightness');
   assert.equal(tv.backlight, 20, 'and the top level wraps to the first');
+  tv.energySaving = 'max';
+  const sliderRes = await control.act('brightness', 35);
+  assert.deepEqual(sliderRes, { brightness: 35, percent: 35 });
+  assert.equal(tv.backlight, 35, 'slider sets exact backlight percentage');
+  assert.equal(tv.energySaving, 'off', 'slider clears energySaving so backlight actually moves');
   tv.energySaving = 'off';
   await control.act('run', 'energySaving');
   assert.equal(tv.energySaving, 'auto', 'Off -> Auto');

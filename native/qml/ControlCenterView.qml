@@ -213,7 +213,7 @@ FocusScope {
             cid: c.id, size: c.size || "small", kind: c.kind || "", icon: c.icon || "controls", title: c.title || "",
             name: c.name || c.title || "", // the whole name (the tile's may be short): its options' title
             value: c.value || "", active: c.on === true, disc: c.kind === "switch" && c.on === false,
-            available: c.available !== false
+            available: c.available !== false, percent: typeof c.percent === "number" ? c.percent : -1
         };
     }
 
@@ -407,7 +407,7 @@ FocusScope {
         case "accessibility": openSettings("accessibility"); return;
         case "settings": openSettings(""); return;
         }
-        if (t.kind === "stepper" || t.kind === "switch") {
+        if (t.kind === "stepper" || t.kind === "switch" || t.kind === "slider") {
             if (t.kind === "switch") {
                 var nextOn = !t.active;
                 tiles.setProperty(i, "active", nextOn);
@@ -756,6 +756,18 @@ FocusScope {
             movePicked(dx, dy);
             return;
         }
+        if (!editing && dx !== 0 && focusIndex >= 0 && focusIndex < tiles.count) {
+            var curT = tiles.get(focusIndex);
+            if (curT.kind === "slider" && curT.available && curT.percent >= 0 && curT.size !== "small") {
+                var np = Math.max(0, Math.min(100, curT.percent + dx * 5));
+                if (np !== curT.percent) {
+                    tiles.setProperty(focusIndex, "percent", np);
+                    tiles.setProperty(focusIndex, "value", np + "%");
+                    run({ action: "brightness", value: np });
+                }
+                return;
+            }
+        }
         var to = nearest(focusCount(), rectOf, focusIndex, dx, dy);
         if (to >= 0) focusIndex = to;
         else if (dy < 0 && !editing) close(); // up past the top: it goes
@@ -1039,6 +1051,17 @@ FocusScope {
                 radius: tile.rad
                 color: view.white
                 opacity: tile.lit
+            }
+            Rectangle { // slider track (Backlight 0-100%)
+                visible: model.kind === "slider" && model.available && model.percent >= 0 && !tile.small
+                x: 18; width: parent.width - 36; height: 8; radius: 4
+                y: parent.height - 16
+                color: tile.lit > 0.5 ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.25)
+                Rectangle {
+                    height: parent.height; radius: 4
+                    width: model.percent <= 0 ? 0 : Math.max(height, parent.width * Math.min(1, model.percent / 100))
+                    color: tile.lit > 0.5 ? Qt.rgba(0, 0, 0, 0.82) : Qt.rgba(1, 1, 1, 0.90)
+                }
             }
             Rectangle { // editing: the one picked up, outlined; with Reduce Motion (no wobble), all of them
                 anchors.fill: parent

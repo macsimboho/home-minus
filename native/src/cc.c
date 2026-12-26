@@ -112,6 +112,10 @@ void parse_control(const char *json)
             c->on = cJSON_IsTrue(on);
             c->stateful = cJSON_IsBool(on);
             c->available = cJSON_IsTrue(cJSON_GetObjectItem(v, "available"));
+            {
+                cJSON *pct = cJSON_GetObjectItem(v, "percent");
+                c->percent = (pct && cJSON_IsNumber(pct)) ? (int)pct->valuedouble : -1;
+            }
             for (int k = 0; k < nold; k++) { /* the same control: its texts and motion stay */
                 CCItem *p = &old[k];
                 if (strcmp(p->id, c->id) || p->units != c->units) continue;
@@ -414,6 +418,23 @@ void cc_move(int dx, int dy)
         cc_move_picked(dx, dy);
         return;
     }
+    if (!S.cc.editing && dx != 0 && S.cc.index >= 0 && S.cc.index < S.cc.n) {
+        CCItem *sc = &S.cc.it[S.cc.index];
+        if (!strcmp(sc->kind, "slider") && sc->available && sc->percent >= 0 && sc->units != 1) {
+            int np = sc->percent + dx * 5;
+            if (np < 0) np = 0;
+            if (np > 100) np = 100;
+            if (np != sc->percent) {
+                sc->percent = np;
+                char val[16], body[96];
+                snprintf(val, sizeof val, "%d%%", np);
+                cc_texts(sc, sc->title_s, val);
+                snprintf(body, sizeof body, "{\"action\":\"brightness\",\"value\":%d}", np);
+                cc_post(body);
+            }
+            return;
+        }
+    }
     float x, y, w, h, best_d = 1e9f;
     int best = -1, n = S.cc.n + (S.cc.editing ? 2 : 0);
     if (!cc_rect(S.cc.index, &x, &y, &w, &h)) x = cc_grid_x(), y = cc_grid_y(), w = h = 0;
@@ -587,7 +608,7 @@ void cc_activate(void)
     } else if (!strcmp(c->id, "settings")) {
         cc_close();
         open_settings_sheet();
-    } else if (!strcmp(c->kind, "stepper") || !strcmp(c->kind, "switch")) { /* the service steps or switches it */
+    } else if (!strcmp(c->kind, "stepper") || !strcmp(c->kind, "switch") || !strcmp(c->kind, "slider")) { /* the service steps or switches it */
         if (!strcmp(c->kind, "switch")) {
             c->on = !c->on;
             c->stateful = 1;
@@ -668,6 +689,24 @@ void draw_control_center(void)
         if (lift > 0.01f) r_shadow(rx, ry, rw, rh, rad, 18, 8, 0.4f * lift * ti);
         cc_panel(rx, ry, rw, rh, rad, k, ti);
         if (g > 0.01f) r_shape(rx, ry, rw, rh, rad, 245, 245, 247, (Uint8)(255 * ti * g), 0, 1, 1);
+        if (!strcmp(c->kind, "slider") && c->available && c->percent >= 0) {
+            float frac = c->percent / 100.0f;
+            if (frac < 0.0f) frac = 0.0f;
+            if (frac > 1.0f) frac = 1.0f;
+            float bx = rx + 18 * sc, bw = rw - 36 * sc, bh = 8 * sc, by = ry + rh - 18 * sc;
+            if (c->w == 2 && c->h == 2) by = ry + rh - 16 * sc;
+            if (c->units != 1 && bw > 16) {
+                Uint8 tr_a = (Uint8)((g > 0.5f ? 38 : 64) * ti);
+                Uint8 fl_a = (Uint8)((g > 0.5f ? 210 : 230) * ti);
+                Uint8 fc = g > 0.5f ? 20 : 255;
+                r_shape(bx, by, bw, bh, bh / 2, fc, fc, fc, tr_a, 0, 1, 1);
+                if (frac > 0.01f) {
+                    float fw = bw * frac;
+                    if (fw < bh) fw = bh;
+                    r_shape(bx, by, fw, bh, bh / 2, fc, fc, fc, fl_a, 0, 1, 1);
+                }
+            }
+        }
         if (S.cc.editing && (S.reduce_motion || i == S.cc.picked)) /* still: an outline says it's editing */
             r_shape(rx, ry, rw, rh, rad, 255, 255, 255, (Uint8)(150 * ti), 2.0f, 1, 1);
         Uint8 col = (Uint8)(255 - 227 * g), ca = (Uint8)(255 * ti * (c->available ? 1 : 0.45f)); /* Not Available: dimmed */
