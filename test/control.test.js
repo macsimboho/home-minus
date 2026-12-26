@@ -319,7 +319,9 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   await control.act('run', 'energySaving');
   assert.equal(tv.energySaving, 'auto', 'Off steps to Auto');
   assert.equal(tv.backlight, 100, 'Energy Saving restores backlight to 100 so auto/max visibly work');
-  assert.equal((await control.state()).controls.find((c) => c.id === 'brightness').value, '100%', 'brightness always includes %');
+  const blockedTile = (await control.state()).controls.find((c) => c.id === 'brightness');
+  assert.equal(blockedTile.blockedBy, 'energySaving', 'brightness reports blockedBy energySaving while active');
+  assert.equal(blockedTile.percent, -1, 'slider hides numeric bar while Energy Saving controls backlight');
   assert.equal(tv.energySaving, 'auto', 'Off -> Auto');
   await control.act('run', 'energySaving');
   assert.equal(tv.energySaving, 'max', 'Auto -> Max');

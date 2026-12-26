@@ -277,9 +277,13 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
       read: async (d, p) => {
         const key = isOled() ? 'oledLight' : 'backlight';
         const s = await setting('picture', key, { steps: BRIGHTNESS }).read(d, p);
+        const es = !isOled() && ((p && p.picture && p.picture.energySaving) || (await settings('picture', ['energySaving'])).energySaving);
+        if (!isOled() && es && es !== 'off') {
+          return Object.assign({}, s, { value: tr(ENERGY[es] || String(es)), percent: -1, min: 0, max: 100, step: 5, on: null, blockedBy: 'energySaving' });
+        }
         const pct = Number.parseInt(String(s.value || '').replace('%', ''), 10);
         const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : -1;
-        return Object.assign({}, s, { value: clamped >= 0 ? tr('%d%%', clamped) : s.value, percent: clamped, min: 0, max: 100, step: 5, on: null });
+        return Object.assign({}, s, { value: clamped >= 0 ? tr('%d%%', clamped) : s.value, percent: clamped, min: 0, max: 100, step: 5, on: null, blockedBy: '' });
       },
       run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },

@@ -153,7 +153,7 @@ enum { CCSZ_NONE = 0, CCSZ_SMALL = 1, CCSZ_WIDE = 2, CCSZ_TALL = 3, CCSZ_LARGE =
 /* A control on show: what the service says it is, and where it's placed (cc_pack) */
 typedef struct {
     char id[24], kind[8], title_s[96], name_s[96], value_s[120]; /* name: the whole one (the tile's may be short) */
-    int icon, units, on, stateful, available, percent; /* units: 1=1x1 Small, 2=2x1 Wide, 3=1x2 Tall, 4=2x2 Large; stateful: it can be off; percent: slider 0..100 or -1 */
+    int icon, units, on, stateful, available, percent, blocked_energy; /* units: 1=1x1 Small, 2=2x1 Wide, 3=1x2 Tall, 4=2x2 Large; stateful: it can be off; percent: slider 0..100 or -1 */
     int col, row, w, h;              /* on the grid; row -1: no room for it */
     Tex *title, *value;
     int tw, th, vw, vh;

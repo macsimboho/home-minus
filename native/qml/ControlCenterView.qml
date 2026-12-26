@@ -226,7 +226,8 @@ FocusScope {
             cid: c.id, size: c.size || "small", kind: c.kind || "", icon: c.icon || "controls", title: c.title || "",
             name: c.name || c.title || "", // the whole name (the tile's may be short): its options' title
             value: c.value || "", active: c.on === true, disc: c.kind === "switch" && c.on === false,
-            available: c.available !== false, percent: typeof c.percent === "number" ? c.percent : -1
+            available: c.available !== false, percent: typeof c.percent === "number" ? c.percent : -1,
+            blockedBy: c.blockedBy || ""
         };
     }
 
@@ -243,6 +244,7 @@ FocusScope {
                     if (oldItem.percent >= 0) {
                         nextItem.percent = oldItem.percent;
                         nextItem.value = oldItem.percent + "%";
+                        nextItem.blockedBy = "";
                     }
                 }
                 tiles.set(i, nextItem);
@@ -782,10 +784,12 @@ FocusScope {
         }
         if (!editing && dx !== 0 && focusIndex >= 0 && focusIndex < tiles.count) {
             var curT = tiles.get(focusIndex);
-            if (curT.kind === "slider" && curT.available && curT.percent >= 0 && curT.size !== "small") {
-                var np = Math.max(0, Math.min(100, curT.percent + dx * 5));
-                if (np !== curT.percent) {
+            if (curT.kind === "slider" && curT.available && (curT.percent >= 0 || curT.blockedBy === "energySaving") && curT.size !== "small") {
+                var base = curT.percent >= 0 ? curT.percent : 50;
+                var np = Math.max(0, Math.min(100, base + dx * 5));
+                if (np !== curT.percent || curT.blockedBy !== "") {
                     tiles.setProperty(focusIndex, "percent", np);
+                    tiles.setProperty(focusIndex, "blockedBy", "");
                     tiles.setProperty(focusIndex, "value", np + "%");
                     pendingBrightness = np;
                     brightnessHeldAt = Date.now();
@@ -1087,6 +1091,26 @@ FocusScope {
                     height: parent.height; radius: 4
                     width: model.percent <= 0 ? 0 : Math.max(height, parent.width * Math.min(1, model.percent / 100))
                     color: tile.lit > 0.5 ? Qt.rgba(0, 0, 0, 0.82) : Qt.rgba(1, 1, 1, 0.90)
+                }
+            }
+            Item { // white/monochrome leaf badge when Energy Saving controls Backlight
+                visible: model.kind === "slider" && model.available && model.blockedBy === "energySaving"
+                width: 22; height: 22
+                x: parent.width - width - 16
+                y: 14
+                Image {
+                    id: leafBadge
+                    anchors.fill: parent
+                    source: "glyphs/energy.png"
+                    sourceSize: Qt.size(48, 48)
+                    smooth: true
+                    visible: false
+                }
+                ColorOverlay {
+                    anchors.fill: parent
+                    source: leafBadge
+                    color: tile.lit > 0.5 ? view.ink : "white"
+                    opacity: 0.86
                 }
             }
             Rectangle { // editing: the one picked up, outlined; with Reduce Motion (no wobble), all of them

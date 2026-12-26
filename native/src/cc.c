@@ -115,6 +115,7 @@ void parse_control(const char *json)
             {
                 cJSON *pct = cJSON_GetObjectItem(v, "percent");
                 c->percent = (pct && cJSON_IsNumber(pct)) ? (int)pct->valuedouble : -1;
+                c->blocked_energy = !strcmp(jstr(v, "blockedBy"), "energySaving");
             }
             int keep_slider = !strcmp(c->kind, "slider") && S.cc.slider_hold_until && SDL_GetTicks() < S.cc.slider_hold_until;
             for (int k = 0; k < nold; k++) { /* the same control: its texts and motion stay */
@@ -125,7 +126,10 @@ void parse_control(const char *json)
                 c->title = p->title, c->tw = p->tw, c->th = p->th, p->title = NULL;
                 c->value = p->value, c->vw = p->vw, c->vh = p->vh, p->value = NULL;
                 c->s = p->s, c->sv = p->sv, c->flash = p->flash, c->shake = p->shake;
-                if (keep_slider && p->percent >= 0) c->percent = p->percent;
+                if (keep_slider && p->percent >= 0) {
+                    c->percent = p->percent;
+                    c->blocked_energy = 0;
+                }
                 break;
             }
             if (keep_slider && c->percent >= 0) {
@@ -428,13 +432,15 @@ void cc_move(int dx, int dy)
     }
     if (!S.cc.editing && dx != 0 && S.cc.index >= 0 && S.cc.index < S.cc.n) {
         CCItem *sc = &S.cc.it[S.cc.index];
-        if (!strcmp(sc->kind, "slider") && sc->available && sc->percent >= 0 && sc->units != 1) {
-            int np = sc->percent + dx * 5;
+        if (!strcmp(sc->kind, "slider") && sc->available && (sc->percent >= 0 || sc->blocked_energy) && sc->units != 1) {
+            int base = sc->percent >= 0 ? sc->percent : 50;
+            int np = base + dx * 5;
             if (np < 0) np = 0;
             if (np > 100) np = 100;
-            if (np != sc->percent) {
+            if (np != sc->percent || sc->blocked_energy) {
                 Uint32 now = SDL_GetTicks();
                 sc->percent = np;
+                sc->blocked_energy = 0;
                 char val[16];
                 snprintf(val, sizeof val, "%d%%", np);
                 cc_texts(sc, sc->title_s, val);
@@ -723,6 +729,11 @@ void draw_control_center(void)
                     r_shape(bx, by, fw, bh, bh / 2, fc, fc, fc, fl_a, 0, 1, 1);
                 }
             }
+        }
+        if (!strcmp(c->kind, "slider") && c->available && c->blocked_energy) {
+            float ls = 20 * sc;
+            Uint8 lc = g > 0.5f ? 28 : 255;
+            r_image(cc_glyph(ICON_ENERGY, 0), rx + rw - ls - 16 * sc, ry + 14 * sc, ls, ls, lc, lc, lc, (Uint8)(220 * ti), 0);
         }
         if (S.cc.editing && (S.reduce_motion || i == S.cc.picked)) /* still: an outline says it's editing */
             r_shape(rx, ry, rw, rh, rad, 255, 255, 255, (Uint8)(150 * ti), 2.0f, 1, 1);
