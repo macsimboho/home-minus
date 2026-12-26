@@ -298,7 +298,7 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   const mem = memoryConfig({ controlCenter: [{ id: 'soundMode', size: 'wide' }, { id: 'brightness', size: 'wide' }, { id: 'energySaving', size: 'wide' }] });
   const { control, tv, calls } = fakeTv(mem);
   const st = await control.state();
-  assert.deepEqual(st.controls.slice(0, 3).map((c) => c.value), ['Standard', '47', 'Off']);
+  assert.deepEqual(st.controls.slice(0, 3).map((c) => c.value), ['Standard', '47%', 'Off']);
   await control.act('run', 'soundMode');
   assert.equal(tv.soundMode, 'movie');
   await control.act('run', 'soundMode');
@@ -317,6 +317,9 @@ test('control: steppers go through what the TV offers and wrap; brightness steps
   assert.equal(tv.energySaving, 'off', 'slider clears energySaving so backlight actually moves');
   tv.energySaving = 'off';
   await control.act('run', 'energySaving');
+  assert.equal(tv.energySaving, 'auto', 'Off steps to Auto');
+  assert.equal(tv.backlight, 100, 'Energy Saving restores backlight to 100 so auto/max visibly work');
+  assert.equal((await control.state()).controls.find((c) => c.id === 'brightness').value, '100%', 'brightness always includes %');
   assert.equal(tv.energySaving, 'auto', 'Off -> Auto');
   await control.act('run', 'energySaving');
   assert.equal(tv.energySaving, 'max', 'Auto -> Max');

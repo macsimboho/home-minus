@@ -569,6 +569,8 @@ typedef struct {
         int nmodes, mode, marquee;   /* mode: the one on (-1 unknown); marquee: a long value is scrolling */
         Uint32 focus_at;             /* when the focused control got focus: its long value scrolls from then */
         int ran;                     /* the control whose `run` is on its way (-1 none) */
+        int slider_dirty, slider_val; /* debounced slider update */
+        Uint32 slider_at, slider_hold_until;
         int to_network;              /* just opened: the focus goes to Wi-Fi once the list is in */
         /* editing, like iOS 18's: picked is the control being moved (-1 none) */
         int editing, picked;

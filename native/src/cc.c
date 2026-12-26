@@ -116,6 +116,7 @@ void parse_control(const char *json)
                 cJSON *pct = cJSON_GetObjectItem(v, "percent");
                 c->percent = (pct && cJSON_IsNumber(pct)) ? (int)pct->valuedouble : -1;
             }
+            int keep_slider = !strcmp(c->kind, "slider") && S.cc.slider_hold_until && SDL_GetTicks() < S.cc.slider_hold_until;
             for (int k = 0; k < nold; k++) { /* the same control: its texts and motion stay */
                 CCItem *p = &old[k];
                 if (strcmp(p->id, c->id) || p->units != c->units) continue;
@@ -124,9 +125,16 @@ void parse_control(const char *json)
                 c->title = p->title, c->tw = p->tw, c->th = p->th, p->title = NULL;
                 c->value = p->value, c->vw = p->vw, c->vh = p->vh, p->value = NULL;
                 c->s = p->s, c->sv = p->sv, c->flash = p->flash, c->shake = p->shake;
+                if (keep_slider && p->percent >= 0) c->percent = p->percent;
                 break;
             }
-            cc_texts(c, jstr(v, "title"), jstr(v, "value"));
+            if (keep_slider && c->percent >= 0) {
+                char vbuf[16];
+                snprintf(vbuf, sizeof vbuf, "%d%%", c->percent);
+                cc_texts(c, jstr(v, "title"), vbuf);
+            } else {
+                cc_texts(c, jstr(v, "title"), jstr(v, "value"));
+            }
         }
         for (int k = 0; k < nold; k++) {
             tex_free(&old[k].title);
@@ -425,12 +433,15 @@ void cc_move(int dx, int dy)
             if (np < 0) np = 0;
             if (np > 100) np = 100;
             if (np != sc->percent) {
+                Uint32 now = SDL_GetTicks();
                 sc->percent = np;
-                char val[16], body[96];
+                char val[16];
                 snprintf(val, sizeof val, "%d%%", np);
                 cc_texts(sc, sc->title_s, val);
-                snprintf(body, sizeof body, "{\"action\":\"brightness\",\"value\":%d}", np);
-                cc_post(body);
+                S.cc.slider_dirty = 1;
+                S.cc.slider_val = np;
+                S.cc.slider_at = now;
+                S.cc.slider_hold_until = now + 800;
             }
             return;
         }
@@ -688,6 +699,12 @@ void draw_control_center(void)
         float lift = i == S.cc.picked ? 1 : k;
         if (lift > 0.01f) r_shadow(rx, ry, rw, rh, rad, 18, 8, 0.4f * lift * ti);
         cc_panel(rx, ry, rw, rh, rad, k, ti);
+        if (S.cc.slider_dirty && now - S.cc.slider_at >= 140) {
+            char body[96];
+            snprintf(body, sizeof body, "{\"action\":\"brightness\",\"value\":%d}", S.cc.slider_val);
+            S.cc.slider_dirty = 0;
+            cc_post(body);
+        }
         if (g > 0.01f) r_shape(rx, ry, rw, rh, rad, 245, 245, 247, (Uint8)(255 * ti * g), 0, 1, 1);
         if (!strcmp(c->kind, "slider") && c->available && c->percent >= 0) {
             float frac = c->percent / 100.0f;

@@ -204,6 +204,19 @@ FocusScope {
     Text { visible: !!view.cc.debugFps; x: 60; y: 60; color: "#7CFC00"; font.pixelSize: 40; text: view.fps + " fps  ·  key " + view.lastKey.toString(16) + "  ·  sounds " + (view.sounds ? (view.sounds.ready ? "ready" : "loading") : "none"); z: 100 }
 
     ListModel { id: tiles }
+    property int pendingBrightness: -1
+    property double brightnessHeldAt: 0
+    Timer {
+        id: brightnessSend
+        interval: 140
+        repeat: false
+        onTriggered: {
+            if (view.pendingBrightness >= 0) {
+                view.run({ action: "brightness", value: view.pendingBrightness });
+                view.pendingBrightness = -1;
+            }
+        }
+    }
 
     // ---- the state
 
@@ -222,7 +235,18 @@ FocusScope {
         var list = state.controls || [], same = list.length === tiles.count, i;
         for (i = 0; same && i < list.length; i++) same = tiles.get(i).cid === list[i].id && tiles.get(i).size === list[i].size;
         if (same) {
-            for (i = 0; i < list.length; i++) tiles.set(i, tileOf(list[i]));
+            var holdSlider = (Date.now() - brightnessHeldAt) < 800;
+            for (i = 0; i < list.length; i++) {
+                var nextItem = tileOf(list[i]);
+                if (holdSlider && nextItem.kind === "slider") {
+                    var oldItem = tiles.get(i);
+                    if (oldItem.percent >= 0) {
+                        nextItem.percent = oldItem.percent;
+                        nextItem.value = oldItem.percent + "%";
+                    }
+                }
+                tiles.set(i, nextItem);
+            }
         } else {
             tiles.clear();
             for (i = 0; i < list.length; i++) {
@@ -763,7 +787,9 @@ FocusScope {
                 if (np !== curT.percent) {
                     tiles.setProperty(focusIndex, "percent", np);
                     tiles.setProperty(focusIndex, "value", np + "%");
-                    run({ action: "brightness", value: np });
+                    pendingBrightness = np;
+                    brightnessHeldAt = Date.now();
+                    brightnessSend.restart();
                 }
                 return;
             }

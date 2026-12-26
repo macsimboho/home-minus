@@ -241,6 +241,10 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
           v = next(values, cur);
         }
         ok(await luna(`${SETTINGS}/setSystemSettings`, { category, settings: { [key]: v } }));
+        if (category === 'picture' && key === 'energySaving' && !isOled() && v !== 'off') {
+          /* Energy Saving caps brightness relative to backlight: restore backlight to 100 so auto/max visibly work */
+          await luna(`${SETTINGS}/setSystemSettings`, { category: 'picture', settings: { backlight: 100 } }).catch(() => null);
+        }
         log('control:', key, v);
       }
     };
@@ -275,7 +279,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         const s = await setting('picture', key, { steps: BRIGHTNESS }).read(d, p);
         const pct = Number.parseInt(String(s.value || '').replace('%', ''), 10);
         const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : -1;
-        return Object.assign({}, s, { percent: clamped, min: 0, max: 100, step: 5, on: null });
+        return Object.assign({}, s, { value: clamped >= 0 ? clamped + '%' : s.value, percent: clamped, min: 0, max: 100, step: 5, on: null });
       },
       run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
