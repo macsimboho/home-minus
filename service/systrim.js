@@ -51,7 +51,7 @@ module.exports = function createSysTrim({
 
   async function applyVmTuning(enable) {
     const args = enable
-      ? ['-w', 'vm.swappiness=60', 'vm.vfs_cache_pressure=150', 'vm.page-cluster=0']
+      ? ['-w', 'vm.swappiness=15', 'vm.vfs_cache_pressure=150', 'vm.page-cluster=0']
       : ['-w', 'vm.swappiness=100', 'vm.vfs_cache_pressure=100', 'vm.page-cluster=3'];
     await exec('sysctl', args, 3000);
   }

@@ -258,6 +258,7 @@ module.exports = function createSettings({ log, readConfig, setPrefs, home, setH
       toggle('bgAirplay', tr('Disable AirPlay'), !p.bgAirplay, tr('Stops background AirPlay and HomeKit daemons to free RAM (root).'), () => setPrefs({ bgAirplay: !p.bgAirplay })),
       toggle('bgEpg', tr('Disable Live TV Guide (EPG)'), p.bgEpg === false, tr('Stops DVB channel guide and background tuner services to free RAM (root).'), () => setPrefs({ bgEpg: p.bgEpg === false })),
       toggle('bgIot', tr('Disable ThinQ IoT Client'), p.bgIot === false, tr('Stops LG ThinQ smart home background service to free RAM (root).'), () => setPrefs({ bgIot: p.bgIot === false })),
+      ...(elevated() ? [onOff('diagLogging', tr('Diagnostic Logging'), p.diagLogging === true, tr('Writes system metrics, crashes and app timings to flash storage (root).'), 'diagLogging')] : []),
       action('syncTime', tr('Sync Network Time'), tr('Set the TV clock from the internet right now.'),
         () => (syncTime ? syncTime(true) : Promise.resolve())),
       action('restartService', tr('Restart Service'), tr('Restarts the background Home Max service.'), () => (restartService ? restartService() : Promise.resolve()))

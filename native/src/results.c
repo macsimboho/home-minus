@@ -243,6 +243,7 @@ int handle_result(Result *r)
             S.bg_airplay = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "bgAirplay"));
             S.bg_epg_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgEpg"));
             S.bg_iot_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "bgIot"));
+            S.diag_log = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "diagLogging"));
             S.lg_keyboard = o && cJSON_IsTrue(cJSON_GetObjectItem(o, "lgKeyboard"));
             S.input_device_off = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "inputDeviceInfo"));
             int vivid = o && cJSON_IsFalse(cJSON_GetObjectItem(o, "calmColours"));

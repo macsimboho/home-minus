@@ -395,6 +395,9 @@ void settings_page(int page, int index)
             T("Stops DVB channel guide and background tuner services to free RAM (root)."));
         toggle_row(T("Disable ThinQ IoT Client"), S.bg_iot_off, ACT_BG_IOT, 0,
             T("Stops LG ThinQ smart home background service to free RAM (root)."));
+        if (S.svc_elevated)
+            toggle_row(T("Diagnostic Logging"), S.diag_log, ACT_DIAG_LOG, 0,
+                T("Writes system metrics, crashes and app timings to flash storage (root)."));
         row(T("Sync Network Time"), "", ACT_TIME_SYNC, 0, 0,
             T("Set the TV clock from the internet right now."));
         row(T("Restart Service"), "", ACT_SVC_RESTART, 0, 0, T("Restarts the background Home Max service."));

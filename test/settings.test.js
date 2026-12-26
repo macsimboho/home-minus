@@ -293,6 +293,7 @@ test('settings: System & Memory and About pages contain the right tools and work
     ['bgAirplay', 'toggle', undefined],
     ['bgEpg', 'toggle', undefined],
     ['bgIot', 'toggle', undefined],
+    ['diagLogging', 'toggle', undefined],
     ['syncTime', 'action', undefined],
     ['restartService', 'action', undefined]
   ]);

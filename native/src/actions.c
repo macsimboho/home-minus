@@ -646,6 +646,11 @@ void run_action(Action act, int arg, const char *id)
         net_post("/api/prefs", S.bg_iot_off ? "{\"bgIot\":false}" : "{\"bgIot\":true}", 0);
         toggle_row_set(!S.bg_iot_off);
         break;
+    case ACT_DIAG_LOG:
+        S.diag_log = !S.diag_log;
+        net_post("/api/prefs", S.diag_log ? "{\"diagLogging\":true}" : "{\"diagLogging\":false}", 0);
+        toggle_row_set(S.diag_log);
+        break;
     case ACT_SYSINFO:
         sysinfo_open();
         break;

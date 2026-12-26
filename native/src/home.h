@@ -244,7 +244,7 @@ typedef enum { ACT_NONE, ACT_MOVE, ACT_HIDE, ACT_DELETE_ASK, ACT_DELETE, ACT_UNH
                ACT_ABOUT_CODE, ACT_ABOUT_NOTICES, ACT_LANGUAGES, ACT_LANGUAGE, ACT_LANGUAGE_OFFER, ACT_LANGUAGE_REPORT,
                ACT_SCREENSAVER, ACT_SCREENSAVER_QR, ACT_WEATHER_PREF, ACT_WEATHER_QR, ACT_WEATHER_REFRESH, ACT_TIME_SYNC, ACT_SUPPRESS_HOME,
                ACT_SYSINFO, ACT_SYSINFO_CLEAR, ACT_SVC_RESTART, ACT_CC_TOGGLE, ACT_CC_ORDER, ACT_CC_LAYOUT_SIZE,
-               ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT,
+               ACT_TRIM_SYSTEM, ACT_BG_AIRPLAY, ACT_BG_EPG, ACT_BG_IOT, ACT_DIAG_LOG,
                ACT_FOLDER_OPEN, ACT_ADD_TO_FOLDER, ACT_FOLDER_PUT, ACT_FOLDER_NEW, ACT_FOLDER_REMOVE_APP, ACT_FOLDER_RENAME, ACT_FOLDER_SET_NAME, ACT_FOLDER_DELETE, ACT_FOLDER_ADD_APP, ACT_FOLDER_MOVE,
                ACT_TVSTATUS_BT, ACT_TVSTATUS_REFRESH,
                ACT_SEARCH_KB, ACT_SEARCH_QR, ACT_SEARCH_KEY, ACT_SEARCH_BACKSPACE, ACT_SEARCH_CLEAR, ACT_SEARCH_YOUTUBE, ACT_SEARCH_SETTING,
@@ -403,7 +403,7 @@ typedef struct {
     Action choice_act;
     int choice_arg;
     char choice_id[ID_LEN];
-    int sounds_off, suppress_off, boot_first_off, trim_off, bg_airplay, bg_epg_off, bg_iot_off; /* focus sounds / root trim toggles */
+    int sounds_off, suppress_off, boot_first_off, trim_off, bg_airplay, bg_epg_off, bg_iot_off, diag_log; /* focus sounds / root trim toggles */
     int yt_std_icon;
     Uint32 idle_dim_ms, idle_off_ms; /* OLED idle stages (0 = default) */
     int noflash_active, noflash_available; /* available: LG's home page can be replaced, or the key filter can take Home */

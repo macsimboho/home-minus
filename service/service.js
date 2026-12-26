@@ -2187,6 +2187,8 @@ const homeSuppress = require('./homesuppress')({ luna, log, readConfig, isRoot, 
 homeSuppress.start();
 const sysTrim = require('./systrim')({ luna, log, readConfig, isRoot, foreground: () => lastForeground });
 sysTrim.start();
+const diagControl = require('./diag')({ log, readConfig, isRoot });
+diagControl.start();
 inputHookGuard = require('./inputhook-guard')({ log, isRoot });
 inputHookGuard.start();
 const sysinfo = require('./sysinfo')({ luna, log, device: () => deviceInfo, foreground: () => lastForeground, homeSuppress });
@@ -2424,6 +2426,9 @@ function setPrefs(b) {
   if (typeof b.bootFirst === 'boolean') installBootScript();
   if (typeof b.trimSystem === 'boolean' || typeof b.bgAirplay === 'boolean' || typeof b.bgEpg === 'boolean' || typeof b.bgIot === 'boolean') {
     sysTrim.onPrefChange(b).catch(() => {});
+  }
+  if (typeof b.diagLogging === 'boolean') {
+    diagControl.apply(b.diagLogging);
   }
   if (typeof b.youtubeFeed === 'string' || typeof b.youtubeFallback === 'boolean') {
     youtube.onPrefChange(b);
