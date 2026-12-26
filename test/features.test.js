@@ -324,7 +324,7 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   assert.equal(res.bgEpg, true);
   assert.equal(res.bgIot, true);
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('preload-manager.service')));
-  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=60') && c.includes('vm.page-cluster=0')));
+  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=15') && c.includes('vm.page-cluster=0')));
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('airplay-adaptor.service')));
   assert.ok(cmds.some((c) => c[0] === 'killall' && c[1] === '-KILL' && c.includes('homekit')));
   assert.ok(cmds.some((c) => c[0] === 'kill' && c[1] === '-KILL' && c[2] === '9833'));
