@@ -279,7 +279,7 @@ module.exports = function createControl({ luna, log, readConfig = () => ({}), wr
         const s = await setting('picture', key, { steps: BRIGHTNESS }).read(d, p);
         const pct = Number.parseInt(String(s.value || '').replace('%', ''), 10);
         const clamped = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : -1;
-        return Object.assign({}, s, { value: clamped >= 0 ? clamped + '%' : s.value, percent: clamped, min: 0, max: 100, step: 5, on: null });
+        return Object.assign({}, s, { value: clamped >= 0 ? tr('%d%%', clamped) : s.value, percent: clamped, min: 0, max: 100, step: 5, on: null });
       },
       run: () => setting('picture', isOled() ? 'oledLight' : 'backlight', { steps: BRIGHTNESS }).run() },
     Object.assign({ id: 'energySaving', title: tn('Energy Saving'), icon: 'energy', group: tn('Picture & Sound'), sizes: ['wide', 'tall', 'large', 'small'] },
