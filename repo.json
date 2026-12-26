@@ -8,24 +8,24 @@
       "title": "Home Max",
       "manifest": {
         "id": "com.github.macsimboho.homemax",
-        "version": "0.38.11",
+        "version": "0.38.12",
         "type": "native",
         "title": "Home Max",
         "appDescription": "Home Max: a tvOS-style home screen for rooted LG TVs based on Home+, in a Liquid Glass look",
         "iconUri": "https://raw.githubusercontent.com/macsimboho/home-minus/main/docs/icon.png",
         "sourceUrl": "https://github.com/macsimboho/home-minus",
         "rootRequired": true,
-        "ipkUrl": "com.github.macsimboho.homemax_0.38.11_all.ipk",
-        "ipkSize": 1453334,
+        "ipkUrl": "com.github.macsimboho.homemax_0.38.12_all.ipk",
+        "ipkSize": 1453910,
         "ipkHash": {
-          "sha256": "367bf76247d3e8959fe98b4ba0c92c64420dc9d8206182d5c23c7c3137b8b3dd"
+          "sha256": "c196c148be5552f3c71a7c3166163d61e22160de3409c4e541490973dae5c3a9"
         }
       },
-      "version": "0.38.11",
+      "version": "0.38.12",
       "manifestUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax.manifest.json",
-      "ipkUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax_0.38.11_all.ipk",
+      "ipkUrl": "https://raw.githubusercontent.com/macsimboho/home-minus/gh-pages/com.github.macsimboho.homemax_0.38.12_all.ipk",
       "ipkHash": {
-        "sha256": "367bf76247d3e8959fe98b4ba0c92c64420dc9d8206182d5c23c7c3137b8b3dd"
+        "sha256": "c196c148be5552f3c71a7c3166163d61e22160de3409c4e541490973dae5c3a9"
       }
     }
   ],
