@@ -324,7 +324,7 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   assert.equal(res.bgEpg, true);
   assert.equal(res.bgIot, true);
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('preload-manager.service')));
-  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=15') && c.includes('vm.page-cluster=0')));
+  assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=35') && c.includes('vm.page-cluster=0')));
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('airplay-adaptor.service')));
   assert.ok(cmds.some((c) => c[0] === 'killall' && c[1] === '-KILL' && c.includes('homekit')));
   assert.ok(cmds.some((c) => c[0] === 'kill' && c[1] === '-KILL' && c[2] === '9833'));
@@ -338,6 +338,33 @@ test('systrim: trims safe services + airplay by default only on root, and toggle
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iepg.service')));
   assert.ok(cmds.some((c) => c[0] === 'systemctl' && c[1] === 'stop' && c.includes('iot-client.service')));
   assert.ok(cmds.some((c) => c[0] === 'sysctl' && c.includes('vm.swappiness=100')));
+});
+
+test('systrim: checkLowRam closes background heavy web apps only when MemAvailable < 160 MB', async () => {
+  const closed = [];
+  let avail = 120 * 1024;
+  let ts = 100000;
+  const st = require('../service/systrim')({
+    isRoot: () => true,
+    readConfig: () => ({ prefs: { trimSystem: true } }),
+    foreground: () => 'org.jellyfin.webos',
+    memAvailableKb: () => avail,
+    now: () => ts,
+    log: () => {},
+    luna: async (uri, params) => {
+      if (uri.endsWith('/running')) return { running: [{ id: 'org.jellyfin.webos' }, { id: 'youtube.leanback.v4' }, { id: 'com.github.macsimboho.homemax' }] };
+      if (uri.endsWith('/closeByAppId')) closed.push(params.id);
+      return { returnValue: true };
+    }
+  });
+  const res = await st.checkLowRam();
+  assert.deepEqual(res.closed, ['youtube.leanback.v4'], 'never closes foreground app or Home Max');
+  assert.deepEqual(closed, ['youtube.leanback.v4']);
+  ts += 10000;
+  assert.deepEqual((await st.checkLowRam()).closed, [], 'cooldown prevents repeat closing');
+  ts += 100000;
+  avail = 260 * 1024;
+  assert.deepEqual((await st.checkLowRam()).closed, [], 'no-op when plenty of RAM');
 });
 
 test('tvstatus: filters USB drives, paired BT audio, and notifications + connectBt', async () => {

@@ -2,6 +2,27 @@
 'use strict';
 
 const { execFile } = require('child_process');
+const fs = require('fs');
+
+const HEAVY_WEB_APPS = [
+  'youtube.leanback.v4',
+  'org.jellyfin.webos',
+  'com.webos.app.browser',
+  'com.webos.app.chromium'
+];
+const LOW_RAM_KB = 160 * 1024; /* 160 MB */
+const LOW_RAM_INTERVAL_MS = 45000;
+const LOW_RAM_COOLDOWN_MS = 90000;
+
+function readMemAvailableKb() {
+  try {
+    const raw = fs.readFileSync('/proc/meminfo', 'utf8');
+    const m = /^MemAvailable:\s+(\d+)/m.exec(raw);
+    return m ? Number(m[1]) : -1;
+  } catch (e) {
+    return -1;
+  }
+}
 
 // Non-essential LG daemons safe to stop on rooted webOS without altering read-only rootfs.
 // Note: remotediag/uploadd/rdxd/crashreportd are already exited after boot on webOS 6, and zram0
@@ -35,9 +56,12 @@ module.exports = function createSysTrim({
   readConfig,
   isRoot = () => typeof process.getuid === 'function' && process.getuid() === 0,
   foreground = () => '',
-  exec = runBin
+  exec = runBin,
+  memAvailableKb = readMemAvailableKb,
+  now = Date.now
 } = {}) {
   let busy = false;
+  let lastLowRamAt = 0;
 
   async function stopUnits(units) {
     if (!units.length) return;
@@ -51,9 +75,32 @@ module.exports = function createSysTrim({
 
   async function applyVmTuning(enable) {
     const args = enable
-      ? ['-w', 'vm.swappiness=15', 'vm.vfs_cache_pressure=150', 'vm.page-cluster=0']
+      ? ['-w', 'vm.swappiness=35', 'vm.vfs_cache_pressure=150', 'vm.page-cluster=0']
       : ['-w', 'vm.swappiness=100', 'vm.vfs_cache_pressure=100', 'vm.page-cluster=3'];
     await exec('sysctl', args, 3000);
+  }
+
+  async function checkLowRam() {
+    if (!isRoot() || !luna) return { checked: false, closed: [] };
+    const p = (readConfig && readConfig().prefs) || {};
+    if (p.trimSystem === false) return { checked: false, closed: [] };
+    const avail = memAvailableKb();
+    if (!(avail > 0) || avail >= LOW_RAM_KB) return { checked: true, availKb: avail, closed: [] };
+    const ts = now();
+    if (lastLowRamAt && ts - lastLowRamAt < LOW_RAM_COOLDOWN_MS) return { checked: true, availKb: avail, closed: [] };
+    lastLowRamAt = ts;
+    const fg = foreground();
+    const closed = [];
+    const r = await luna('luna://com.webos.applicationManager/running', {}).catch(() => null);
+    const running = r && Array.isArray(r.running) ? r.running : [];
+    for (let i = 0; i < running.length; i++) {
+      const id = running[i] && running[i].id;
+      if (!id || id === fg || HEAVY_WEB_APPS.indexOf(id) < 0) continue;
+      await luna('luna://com.webos.applicationManager/closeByAppId', { id }).catch(() => null);
+      closed.push(id);
+      log('systrim: low RAM (' + Math.round(avail / 1024) + ' MB) -> closed background ' + id);
+    }
+    return { checked: true, availKb: avail, closed };
   }
 
   async function disableAirplay() {
@@ -145,15 +192,18 @@ module.exports = function createSysTrim({
   }
 
   let timer = null;
+  let ramTimer = null;
   function start() {
     if (timer || !isRoot()) return;
     timer = setTimeout(() => { applyAll(null).catch(() => {}); }, 3500);
     if (timer.unref) timer.unref();
+    ramTimer = setInterval(() => { checkLowRam().catch(() => {}); }, LOW_RAM_INTERVAL_MS);
+    if (ramTimer.unref) ramTimer.unref();
   }
 
   function onPrefChange(b) {
     return applyAll(b);
   }
 
-  return { start, applyAll, onPrefChange, SAFE_TRIM_UNITS, EPG_UNITS, AIRPLAY_UNITS, IOT_UNITS };
+  return { start, applyAll, onPrefChange, checkLowRam, SAFE_TRIM_UNITS, EPG_UNITS, AIRPLAY_UNITS, IOT_UNITS, HEAVY_WEB_APPS };
 };
